@@ -8,6 +8,7 @@ import { SubjectFilterBar } from '../common/SubjectFilterBar';
 import { ExamCountdownBadge, ExamCountdownAction } from '../common/ExamCountdownBadge';
 import { SmartQuizBadge } from '../common/SmartQuizBadge';
 import { getQuizCardAccent, getQuizTypeDescriptor } from '../../utils/badgeHelper';
+import { parseISTDateMs } from '../../utils/countdown';
 
 const CertificateModal = lazy(() => import('./CertificateModal').then(m => ({ default: m.CertificateModal })));
 
@@ -477,8 +478,8 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
                     {/* Live Ticking Countdown Badge (Scheduled Contests & Tests) */}
                     <ExamCountdownBadge quiz={quiz} />
 
-                    {/* Scheduled Date & Window (If enabled by admin) */}
-                    {quiz.showDates !== false && quiz.scheduledStartDateTime && (
+                    {/* Scheduled Date & Window (Only for Live Contests or Upcoming Locked Quizzes) */}
+                    {quiz.showDates !== false && quiz.scheduledStartDateTime && (quiz.quizType === 'live_contest' || parseISTDateMs(quiz.scheduledStartDateTime) > Date.now()) && (
                       <div className="flex items-center gap-1.5 text-[11px] text-slate-500 font-mono">
                         <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                         <span>
@@ -501,13 +502,9 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
                         {quiz.title}
                       </h3>
                       <div className="flex items-center gap-1.5 text-xs text-slate-500 mt-1">
-                        <span className="inline-flex items-center gap-1 font-semibold text-slate-700 text-[11px]">
+                        <span className="inline-flex items-center gap-1 font-semibold text-slate-600 text-[11px]">
                           <span className={`w-1.5 h-1.5 rounded-full ${typeInfo.dotColorClass}`} />
                           {typeInfo.label}
-                        </span>
-                        <span className="text-slate-300">•</span>
-                        <span className="text-[11px] text-slate-500 truncate">
-                          {typeInfo.description}
                         </span>
                       </div>
                       <p className="text-xs text-slate-500 line-clamp-2 mt-1.5 leading-relaxed">
