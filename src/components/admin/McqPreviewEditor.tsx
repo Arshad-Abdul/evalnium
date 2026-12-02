@@ -38,10 +38,6 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
       ).sort((a, b) => a.localeCompare(b)),
     []
   );
-  const [category, setCategory] = useState<string>(() => {
-    const raw = (parseResult.category || '').trim();
-    return raw && raw !== 'General' ? raw : '';
-  });
   const existingCategories = useMemo(
     () =>
       Array.from(
@@ -58,6 +54,14 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
       ),
     []
   );
+  const [category, setCategory] = useState<string>(() => {
+    const raw = (parseResult.category || '').trim();
+    return raw && raw !== 'General' ? raw : '';
+  });
+  const [isCustomCategory, setIsCustomCategory] = useState<boolean>(() => {
+    const raw = (parseResult.category || '').trim();
+    return Boolean(raw && raw !== 'General' && !existingCategories.includes(raw));
+  });
   const [description, setDescription] = useState(parseResult.description || `Comprehensive assessment covering ${parseResult.questions.length} MCQs.`);
   const [difficulty, setDifficulty] = useState<DifficultyLevel>(parseResult.difficulty || 'Medium');
   const [timeLimitMinutes, setTimeLimitMinutes] = useState(parseResult.timeLimitMinutes ?? 15);
@@ -940,21 +944,55 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
 
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">
-              Catalog Folder / Category <span className="text-slate-400 font-normal">(Auto if blank)</span>
+              Catalog Folder / Category
             </label>
-            <input
-              type="text"
-              list="evalnium-existing-categories"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 text-sm font-semibold focus:border-indigo-500 focus:bg-white focus:outline-none"
-              placeholder="Auto (or pick / type custom folder)"
-            />
-            <datalist id="evalnium-existing-categories">
-              {existingCategories.map((c) => (
-                <option key={c} value={c} />
-              ))}
-            </datalist>
+            {!isCustomCategory ? (
+              <select
+                value={existingCategories.includes(category) ? category : ''}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === '__custom__') {
+                    setIsCustomCategory(true);
+                    setCategory('');
+                  } else {
+                    setCategory(val);
+                  }
+                }}
+                className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 text-sm font-semibold focus:border-indigo-500 focus:bg-white focus:outline-none cursor-pointer"
+              >
+                <option value="">Auto-detect from Title / Mode</option>
+                {existingCategories.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+                <option value="__custom__">+ Custom Folder...</option>
+              </select>
+            ) : (
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  autoFocus
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                  className="w-full p-2.5 rounded-xl bg-white border border-indigo-300 text-slate-900 text-sm font-semibold focus:border-indigo-500 focus:outline-none"
+                  placeholder="Type custom folder name..."
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsCustomCategory(false);
+                    if (!existingCategories.includes(category)) {
+                      setCategory('');
+                    }
+                  }}
+                  className="px-2.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+                  title="Back to folder dropdown"
+                >
+                  List
+                </button>
+              </div>
+            )}
           </div>
         </div>
 
