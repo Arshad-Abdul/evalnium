@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import type { Quiz, UserAnswer, QuizAttemptResult } from '../../types/quiz';
 import { ChevronLeft, ChevronRight, AlertTriangle, Send, Clock, X, ShieldAlert } from 'lucide-react';
-import { saveBookmarkedQuestion, removeBookmarkedQuestion } from './RevisionHubModal';
 import { ExamHeader } from '../exam/ExamHeader';
 import { QuestionPalette } from '../exam/QuestionPalette';
 import { QuestionCard } from '../exam/QuestionCard';
@@ -557,7 +556,6 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
   }, []);
 
   const handleToggleMarkForReview = useCallback((qId: string) => {
-    const qObj = activeQuestions.find(q => q.id === qId);
     setUserAnswers((prev) => {
       const existing = prev[qId] || {
         questionId: qId,
@@ -565,12 +563,11 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
         isMarkedForReview: false,
         timeSpentSeconds: 0,
       };
-      const nextState = !existing.isMarkedForReview;
-      if (!isPreview && nextState && qObj) saveBookmarkedQuestion(qObj, currentUser?.uid, quiz.id, quiz.title);
-      if (!isPreview && !nextState && qObj) removeBookmarkedQuestion(qObj.id, currentUser?.uid);
-      return { ...prev, [qId]: { ...existing, isMarkedForReview: nextState } };
+      // Keep "Mark for Review" strictly scoped to the live exam session
+      // (prevents mid-exam answer leaks in Revision Bank and avoids saving shuffled options).
+      return { ...prev, [qId]: { ...existing, isMarkedForReview: !existing.isMarkedForReview } };
     });
-  }, [activeQuestions, currentUser?.uid, isPreview, quiz.id, quiz.title]);
+  }, []);
 
   const canGoPrev = currentQuestionIndex > 0 && quiz.preventPreviousQuestionReturn !== true;
 

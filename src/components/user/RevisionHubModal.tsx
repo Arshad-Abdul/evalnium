@@ -94,7 +94,8 @@ export function saveBookmarkedQuestion(
     return [];
   }
   const existing = getStoredSavedEntries(uid);
-  const alreadySaved = existing.some((q) => q.id === question.id);
+  const targetQuizId = quizId || 'exam_quiz';
+  const alreadySaved = existing.some((q) => q.id === question.id && (q.quizId || 'exam_quiz') === targetQuizId);
   if (alreadySaved) return existing;
 
   const newEntry: SavedQuestionEntry = {
@@ -128,18 +129,18 @@ export function saveBookmarkedQuestion(
 }
 
 export function removeBookmarkedQuestion(qId: string, uid?: string): SavedQuestionEntry[] {
+  if (!uid) return [];
   const existing = getStoredSavedEntries(uid);
   const updated = existing.filter((q) => q.id !== qId);
   try {
-    localStorage.setItem(getBookmarksKey(uid), JSON.stringify(updated));
+    const key = getBookmarksKey(uid);
+    if (key) localStorage.setItem(key, JSON.stringify(updated));
   } catch { }
 
-  if (uid) {
-    fetch(`${getApiBase()}/bookmarks/${encodeURIComponent(qId)}?uid=${encodeURIComponent(uid)}`, {
-      method: 'DELETE',
-      credentials: 'include',
-    }).catch(() => {});
-  }
+  fetch(`${getApiBase()}/bookmarks/${encodeURIComponent(qId)}?uid=${encodeURIComponent(uid)}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  }).catch(() => {});
   return updated;
 }
 

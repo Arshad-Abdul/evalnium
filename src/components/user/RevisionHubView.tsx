@@ -330,14 +330,17 @@ export const RevisionHubView: React.FC<RevisionHubViewProps> = ({
       ) : (
         <div className="space-y-4">
           {filteredEntries.map((entry, idx) => {
-            const q = entry.question;
             const matchedQuiz = quizzes.find(
               (quiz) => quiz.id === entry.quizId || quiz.title === entry.quizTitle
             );
+            const liveQuestion = matchedQuiz?.questions?.find((lq) => lq.id === entry.question.id);
+            const q = liveQuestion && liveQuestion.correctOptionId
+              ? { ...entry.question, ...liveQuestion }
+              : entry.question;
 
             return (
               <div
-                key={entry.id}
+                key={`${entry.quizId || 'quiz'}_${entry.id}`}
                 className="p-4 sm:p-5 rounded-xl border border-slate-200 bg-white space-y-4 shadow-2xs hover:border-slate-300 transition-all"
               >
                 {/* Header Row: Q Number + Exam Paper Title + Topic + Actions */}

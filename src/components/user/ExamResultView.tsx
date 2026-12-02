@@ -44,7 +44,21 @@ export const ExamResultView: React.FC<ExamResultViewProps> = ({
   useEffect(() => {
     const existing = getStoredSavedEntries(currentUser?.uid);
     setBookmarkedIds(new Set(existing.map((e) => e.id)));
-  }, [currentUser?.uid]);
+
+    if (!currentUser?.uid || isPreview) return;
+    let isMounted = true;
+    fetch(`/api/bookmarks?uid=${encodeURIComponent(currentUser.uid)}`, { credentials: 'include' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((remote) => {
+        if (isMounted && Array.isArray(remote)) {
+          setBookmarkedIds(new Set(remote.map((item: any) => item.question?.id || item.id).filter(Boolean)));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      isMounted = false;
+    };
+  }, [currentUser?.uid, isPreview]);
   const [autoHindiMap, setAutoHindiMap] = useState<Record<string, {
     questionText?: string;
     options: Record<string, string>;

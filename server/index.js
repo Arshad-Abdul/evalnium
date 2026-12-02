@@ -4260,7 +4260,7 @@ app.post('/api/bookmarks', bookmarksLimiter, async (req, res) => {
   }
 
   try {
-    const id = `bm_${effectiveUid}_${safeQuestionId}`.slice(0, 150);
+    const id = `bm_${effectiveUid}_${safeQuizId || 'quiz'}_${safeQuestionId}`.slice(0, 150);
     const nowIso = new Date().toISOString();
     await pool.query(
       `INSERT INTO bookmarks (id, uid, question_id, quiz_id, quiz_title, question_json, bookmarked_at)
