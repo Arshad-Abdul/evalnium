@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Clock, Lock, Play, AlertCircle } from 'lucide-react';
 import type { Quiz, QuizAttemptResult } from '../../types/quiz';
-import { useExamCountdown } from '../../utils/countdown';
+import { useExamCountdown, parseISTDateMs } from '../../utils/countdown';
 
 interface ExamCountdownBadgeProps {
   quiz: Quiz;
@@ -38,8 +38,8 @@ const ExamCountdownBadgeInner: React.FC<{ quiz: Quiz; compact?: boolean }> = ({ 
   });
 
   const now = Date.now();
-  const startMs = quiz.scheduledStartDateTime ? new Date(quiz.scheduledStartDateTime).getTime() : 0;
-  const endMs = quiz.scheduledEndDateTime ? new Date(quiz.scheduledEndDateTime).getTime() : 0;
+  const startMs = quiz.scheduledStartDateTime ? parseISTDateMs(quiz.scheduledStartDateTime) : 0;
+  const endMs = quiz.scheduledEndDateTime ? parseISTDateMs(quiz.scheduledEndDateTime) : 0;
 
   // Phase 1: Upcoming Test (Start date is in the future)
   // The bottom action button (ExamCountdownAction) ALREADY displays the live countdown lock.
@@ -143,8 +143,8 @@ export const ExamCountdownAction: React.FC<ExamCountdownActionProps> = ({
   }, [quiz.id, quiz.timeLimitMinutes]);
 
   const now = Date.now();
-  const startMs = quiz.scheduledStartDateTime ? new Date(quiz.scheduledStartDateTime).getTime() : 0;
-  const endMs = quiz.scheduledEndDateTime ? new Date(quiz.scheduledEndDateTime).getTime() : 0;
+  const startMs = quiz.scheduledStartDateTime ? parseISTDateMs(quiz.scheduledStartDateTime) : 0;
+  const endMs = quiz.scheduledEndDateTime ? parseISTDateMs(quiz.scheduledEndDateTime) : 0;
 
   // 1. If active in-progress session exists and time remaining: Show Resume Test Button
   if (hasActiveSession) {

@@ -435,7 +435,7 @@ export const ExamResultView: React.FC<ExamResultViewProps> = ({
           })()}
 
           {/* Official QR-Code Verifiable Certificate */}
-          {quiz.enableCertificate !== false && result.passed && (
+          {quiz.enableCertificate !== false && Number(quiz.passingPercentage) > 0 && result.passed && (
             <button
               onClick={() => setShowCertModal(true)}
               className="px-4 py-2 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs flex items-center space-x-1.5 transition-all shadow-md cursor-pointer"

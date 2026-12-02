@@ -567,7 +567,10 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
                           })()}
 
                           <div className="flex items-center gap-1.5">
-                            {attempt.passed && quizzes.find(q => q.id === attempt.quizId)?.enableCertificate !== false && (
+                            {(() => {
+                              const certQuiz = quizzes.find(q => q.id === attempt.quizId);
+                              return attempt.passed && certQuiz?.enableCertificate !== false && Number(certQuiz?.passingPercentage) > 0;
+                            })() && (
                               <button
                                 type="button"
                                 onClick={() => setSelectedCertAttempt(attempt)}

@@ -29,6 +29,7 @@ import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { LegalPolicyModal } from './components/common/LegalPolicyModal';
 import { CookieConsentBanner } from './components/common/CookieConsentBanner';
 import { NotFoundView } from './components/common/NotFoundView';
+import { parseISTDateMs } from './utils/countdown';
 
 // Resilient lazy loader: handles chunk loading retries and legacy port synchronization
 const lazyWithRetry = <T extends React.ComponentType<any>>(componentImport: () => Promise<{ default: T }>) =>
@@ -799,6 +800,10 @@ function MainAppContent() {
 
   const candidateVisibleQuizzes = quizzes.filter(q => {
     if (!q.isPublished) return false;
+    if (q.publishAt) {
+      const pubMs = parseISTDateMs(q.publishAt);
+      if (!isNaN(pubMs) && pubMs > 0 && Date.now() < pubMs) return false;
+    }
     if (q.allowedEmails && q.allowedEmails.length > 0) {
       if (!currentUser || !currentUser.email) return false;
       const lowerEmails = q.allowedEmails.map(e => e.toLowerCase());

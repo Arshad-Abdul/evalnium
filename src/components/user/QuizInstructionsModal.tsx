@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { getQuizTypeDescriptor } from '../../utils/badgeHelper';
+import { parseISTDateMs } from '../../utils/countdown';
 
 interface QuizInstructionsModalProps {
   quiz: Quiz;
@@ -30,8 +31,8 @@ export const QuizInstructionsModal: React.FC<QuizInstructionsModalProps> = ({
   const hasPassingCutoff = Boolean(quiz.passingPercentage && quiz.passingPercentage > 0);
 
   const now = Date.now();
-  const startMs = quiz.scheduledStartDateTime ? new Date(quiz.scheduledStartDateTime).getTime() : 0;
-  const endMs = quiz.scheduledEndDateTime ? new Date(quiz.scheduledEndDateTime).getTime() : 0;
+  const startMs = quiz.scheduledStartDateTime ? parseISTDateMs(quiz.scheduledStartDateTime) : 0;
+  const endMs = quiz.scheduledEndDateTime ? parseISTDateMs(quiz.scheduledEndDateTime) : 0;
   const isLockedBeforeStart = startMs > 0 && now < startMs;
   const isContestEnded = quiz.quizType === 'live_contest' && endMs > 0 && now >= endMs;
 
