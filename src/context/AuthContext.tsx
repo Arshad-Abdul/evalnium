@@ -86,6 +86,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     refreshSession();
   }, [refreshSession]);
 
+  useEffect(() => {
+    const handleSessionExpired = () => {
+      setCurrentUser(null);
+      setIsAdminAuthenticated(false);
+      try {
+        localStorage.removeItem(AUTH_USER_CACHE_KEY);
+      } catch {}
+    };
+    window.addEventListener('evalnium:session-expired', handleSessionExpired);
+    return () => window.removeEventListener('evalnium:session-expired', handleSessionExpired);
+  }, []);
+
   const registerCandidate = async (
     name: string,
     email: string,

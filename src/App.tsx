@@ -320,8 +320,16 @@ function MainAppContent() {
     } catch { }
   };
 
+  const lastUserActivityRef = useRef<number>(Date.now());
+
   const sendHeartbeat = async () => {
     try {
+      // Do not keep background/minimized or 15m+ idle tabs marked as LIVE (except during active exam)
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (examPhaseRef.current !== 'running' && Date.now() - lastUserActivityRef.current > 15 * 60 * 1000) {
+        return;
+      }
+
       const clientId = getClientId();
       const isAdminSession = Boolean(isAdminAuthenticated || activeTab === 'admin');
       const currentPage = examPhase === 'running'
@@ -356,9 +364,24 @@ function MainAppContent() {
         const data = await res.json();
         setTotalVisitors(data.totalVisitors || 0);
         setActiveVisitorsCount(data.activeVisitorsCount || 0);
+        if (data.sessionExpired) {
+          window.dispatchEvent(new Event('evalnium:session-expired'));
+        }
       }
     } catch { }
   };
+
+  // Track real user interaction for idle heartbeat cutoff
+  useEffect(() => {
+    const markActive = () => {
+      lastUserActivityRef.current = Date.now();
+    };
+    const events: Array<keyof WindowEventMap> = ['mousemove', 'keydown', 'scroll', 'touchstart', 'click'];
+    events.forEach((ev) => window.addEventListener(ev, markActive, { passive: true }));
+    return () => {
+      events.forEach((ev) => window.removeEventListener(ev, markActive));
+    };
+  }, []);
 
   // Log visit and run heartbeat
   useEffect(() => {

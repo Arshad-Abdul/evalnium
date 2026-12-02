@@ -733,9 +733,11 @@ async function initDatabase() {
         is_verified TINYINT(1) DEFAULT 1,
         created_at VARCHAR(100),
         avatar LONGTEXT DEFAULT NULL,
-        terms_accepted_at VARCHAR(100) DEFAULT NULL
+        terms_accepted_at VARCHAR(100) DEFAULT NULL,
+        active_session_token VARCHAR(128) DEFAULT NULL
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
     `);
+    try { await pool.query(`ALTER TABLE users ADD COLUMN active_session_token VARCHAR(128) DEFAULT NULL;`); } catch { }
 
     await pool.query(`
       CREATE TABLE IF NOT EXISTS visitor_logs (
@@ -1214,15 +1216,23 @@ app.use(async (req, res, next) => {
     try {
       const session = JSON.parse(sessionCookie);
       if (session?.uid && pool) {
-        const [rows] = await pool.query('SELECT uid, name, email, role FROM users WHERE uid = ?', [session.uid]);
+        const [rows] = await pool.query('SELECT uid, name, email, role, active_session_token FROM users WHERE uid = ?', [session.uid]);
         if (rows.length > 0) {
-          req.candidateUser = rows[0];
-          // If the user in DB is NOT an admin, forcefully wipe and ignore any admin session cookie
-          if (rows[0].role !== 'admin') {
-            if (req.signedCookies?.evalnium_admin_session) {
-              delete req.signedCookies.evalnium_admin_session;
-              if (req.cookies) delete req.cookies.evalnium_admin_session;
-              res.clearCookie('evalnium_admin_session', { path: '/' });
+          // Single-device limit: if user logged in elsewhere, revoke this older session
+          if (rows[0].active_session_token && session.sessionToken !== rows[0].active_session_token) {
+            delete req.signedCookies.evalnium_session;
+            if (req.cookies) delete req.cookies.evalnium_session;
+            res.clearCookie('evalnium_session', { path: '/' });
+            req.sessionRevoked = true;
+          } else {
+            req.candidateUser = rows[0];
+            // If the user in DB is NOT an admin, forcefully wipe and ignore any admin session cookie
+            if (rows[0].role !== 'admin') {
+              if (req.signedCookies?.evalnium_admin_session) {
+                delete req.signedCookies.evalnium_admin_session;
+                if (req.cookies) delete req.cookies.evalnium_admin_session;
+                res.clearCookie('evalnium_admin_session', { path: '/' });
+              }
             }
           }
         }
@@ -1686,13 +1696,17 @@ app.post('/api/users/register', candidateRegistrationLimiter, async (req, res) =
     const [rows] = await pool.query('SELECT * FROM users WHERE email = ?', [normalizedEmail]);
     const user = rows[0];
 
+    // Generate single-device session token and enforce 12-hour cookie expiry
+    const sessionToken = crypto.randomBytes(24).toString('hex');
+    await pool.query('UPDATE users SET active_session_token = ? WHERE uid = ?', [sessionToken, user.uid]);
+
     // Set Cryptographically Signed HTTP-Only session cookie (CWE-565 / CWE-614)
-    res.cookie('evalnium_session', JSON.stringify({ uid: user.uid, email: user.email }), {
+    res.cookie('evalnium_session', JSON.stringify({ uid: user.uid, email: user.email, sessionToken }), {
       httpOnly: true,
       secure: isHttpsRequest(req),
       sameSite: 'lax',
       signed: true,
-      maxAge: 24 * 60 * 60 * 1000 // 1 day
+      maxAge: 12 * 60 * 60 * 1000 // 12 hours
     });
     res.clearCookie('evalnium_admin_session');
 
@@ -1792,13 +1806,17 @@ app.post('/api/users/login', candidateLoginLimiter, async (req, res) => {
       return res.status(401).json({ error: 'Incorrect password entered.' });
     }
 
+    // Generate single-device session token and enforce 12-hour cookie expiry
+    const sessionToken = crypto.randomBytes(24).toString('hex');
+    await pool.query('UPDATE users SET active_session_token = ? WHERE uid = ?', [sessionToken, user.uid]);
+
     // Set Cryptographically Signed HTTP-Only session cookie (CWE-565 / CWE-614)
-    res.cookie('evalnium_session', JSON.stringify({ uid: user.uid, email: user.email }), {
+    res.cookie('evalnium_session', JSON.stringify({ uid: user.uid, email: user.email, sessionToken }), {
       httpOnly: true,
       secure: isHttpsRequest(req),
       sameSite: 'lax',
       signed: true,
-      maxAge: 24 * 60 * 60 * 1000 // 1 day
+      maxAge: 12 * 60 * 60 * 1000 // 12 hours
     });
     res.clearCookie('evalnium_admin_session');
 
@@ -2017,7 +2035,7 @@ app.get('/api/users/me', async (req, res) => {
         const session = JSON.parse(sessionCookie);
         const [rows] = await pool.query(
           `SELECT 
-            uid, name, email, role, 
+            uid, name, email, role, active_session_token,
             target_exam as targetExam, phone, institution, 
             gender, occupation_status as occupationStatus, designation, university_institute as universityInstitute, city, address, 
             avatar as avatarUrl,
@@ -2026,13 +2044,18 @@ app.get('/api/users/me', async (req, res) => {
           [session.uid]
         );
         if (rows.length > 0) {
-          currentUser = rows[0];
-          // STRICT SECURITY: A candidate account can NEVER inherit admin privileges.
-          // If the logged-in user does not have explicit 'admin' role in MySQL,
-          // revoke any admin authentication flag and clear the admin cookie.
-          if (currentUser.role !== 'admin') {
-            isAdminAuthenticated = false;
-            res.clearCookie('evalnium_admin_session', { path: '/' });
+          if (rows[0].active_session_token && session.sessionToken !== rows[0].active_session_token) {
+            res.clearCookie('evalnium_session', { path: '/' });
+          } else {
+            const { active_session_token: _ignored, ...safeUser } = rows[0];
+            currentUser = safeUser;
+            // STRICT SECURITY: A candidate account can NEVER inherit admin privileges.
+            // If the logged-in user does not have explicit 'admin' role in MySQL,
+            // revoke any admin authentication flag and clear the admin cookie.
+            if (currentUser.role !== 'admin') {
+              isAdminAuthenticated = false;
+              res.clearCookie('evalnium_admin_session', { path: '/' });
+            }
           }
         }
       } catch (parseErr) {
@@ -3075,8 +3098,11 @@ app.post('/api/site/heartbeat', async (req, res) => {
     }
 
     const authenticatedCandidate = getAuthenticatedCandidate(req);
-    const verifiedEmail = authenticatedCandidate?.email || (isAdminAuthenticatedRequest(req) ? (email || null) : null);
-    const verifiedRegistered = Boolean(authenticatedCandidate) || (isAdminAuthenticatedRequest(req) ? Boolean(isRegistered) : false);
+    const isAdminReq = isAdminAuthenticatedRequest(req);
+    const verifiedEmail = authenticatedCandidate?.email || (isAdminReq ? (email || null) : null);
+    const verifiedRegistered = Boolean(authenticatedCandidate) || (isAdminReq ? Boolean(isRegistered) : false);
+    const verifiedName = authenticatedCandidate ? (name || 'Candidate') : (isAdminReq ? (name || 'Administrator') : 'Guest Candidate');
+    const sessionExpired = Boolean(!authenticatedCandidate && !isAdminReq && (isRegistered || req.sessionRevoked));
 
     let rawIp = req.ip || req.socket?.remoteAddress || '127.0.0.1';
     if (rawIp.substr(0, 7) === "::ffff:") {
@@ -3090,9 +3116,9 @@ app.post('/api/site/heartbeat', async (req, res) => {
     const nowIso = new Date().toISOString();
 
     activeVisitors.set(clientId, {
-      name: name || 'Guest Candidate',
+      name: verifiedName,
       email: verifiedEmail,
-      role: role === 'admin' && isAdminAuthenticatedRequest(req) ? 'admin' : (authenticatedCandidate ? 'candidate' : 'guest'),
+      role: role === 'admin' && isAdminReq ? 'admin' : (authenticatedCandidate ? 'candidate' : 'guest'),
       isRegistered: verifiedRegistered,
       ip: rawIp,
       country: country,
@@ -3123,7 +3149,7 @@ app.post('/api/site/heartbeat', async (req, res) => {
         visit_count = IFNULL(visitor_logs.visit_count, 0) + 1,
         duration_seconds = GREATEST(0, IFNULL(TIMESTAMPDIFF(SECOND, STR_TO_DATE(SUBSTRING(visitor_logs.first_seen, 1, 19), '%Y-%m-%dT%T'), STR_TO_DATE(SUBSTRING(VALUES(last_seen), 1, 19), '%Y-%m-%dT%T')), 0))`,
       [
-        clientId, rawIp, country, name || 'Guest Candidate', verifiedEmail, verifiedRegistered ? 1 : 0,
+        clientId, rawIp, country, verifiedName, verifiedEmail, verifiedRegistered ? 1 : 0,
         browser, os, deviceType, currentPage || 'Exam Portal', nowIso, nowIso
       ]
     );
@@ -3135,7 +3161,8 @@ app.post('/api/site/heartbeat', async (req, res) => {
     res.json({
       success: true,
       totalVisitors: total,
-      activeVisitorsCount: liveCandidateCount
+      activeVisitorsCount: liveCandidateCount,
+      sessionExpired
     });
   } catch (err) {
     res.json({
