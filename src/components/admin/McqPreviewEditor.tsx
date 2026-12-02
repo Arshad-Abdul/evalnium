@@ -27,33 +27,47 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
   const [title, setTitle] = useState(parseResult.title || sourceFileName.replace(/\.[^/.]+$/, ''));
   const [slug, setSlug] = useState<string>(parseResult.slug || '');
   const [topic, setTopic] = useState(parseResult.topic || 'General Knowledge');
-  const existingTopics = useMemo(
-    () =>
-      Array.from(
-        new Set(
-          getStoredQuizzes()
-            .map((q) => (q.topic || '').replace(/\s+/g, ' ').trim())
-            .filter(Boolean)
-        )
-      ).sort((a, b) => a.localeCompare(b)),
-    []
-  );
-  const existingCategories = useMemo(
-    () =>
-      Array.from(
-        new Set([
-          'Daily Quiz',
-          'PYQ Archive',
-          'Full Mock Test',
-          'Topic & Practice Tests',
-          'Live Contest',
-          ...getStoredQuizzes()
-            .map((q) => (q.category || '').replace(/\s+/g, ' ').trim())
-            .filter((c) => c && c !== 'General'),
-        ])
-      ),
-    []
-  );
+  const existingTopics = useMemo(() => {
+    let savedCustomTopics: string[] = [];
+    try {
+      const raw = localStorage.getItem('evalnium_custom_topics');
+      if (raw) savedCustomTopics = JSON.parse(raw);
+    } catch { /* ignore */ }
+    return Array.from(
+      new Set([
+        'General Knowledge',
+        'Library and Information Science',
+        ...savedCustomTopics,
+        ...getStoredQuizzes()
+          .map((q) => (q.topic || '').replace(/\s+/g, ' ').trim())
+          .filter(Boolean),
+      ])
+    ).sort((a, b) => a.localeCompare(b));
+  }, []);
+  const [isCustomTopic, setIsCustomTopic] = useState<boolean>(() => {
+    const raw = (parseResult.topic || 'General Knowledge').trim();
+    return Boolean(raw && !existingTopics.includes(raw));
+  });
+  const existingCategories = useMemo(() => {
+    let savedCustomCategories: string[] = [];
+    try {
+      const raw = localStorage.getItem('evalnium_custom_categories');
+      if (raw) savedCustomCategories = JSON.parse(raw);
+    } catch { /* ignore */ }
+    return Array.from(
+      new Set([
+        'Daily Quiz',
+        'PYQ Archive',
+        'Full Mock Test',
+        'Topic & Practice Tests',
+        'Live Contest',
+        ...savedCustomCategories,
+        ...getStoredQuizzes()
+          .map((q) => (q.category || '').replace(/\s+/g, ' ').trim())
+          .filter((c) => c && c !== 'General'),
+      ])
+    );
+  }, []);
   const [category, setCategory] = useState<string>(() => {
     const raw = (parseResult.category || '').trim();
     return raw && raw !== 'General' ? raw : '';
@@ -588,7 +602,75 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
       }
     }
 
+    // Persist custom topic & category permanently in localStorage for future dropdowns
+    try {
+      const cleanTopic = topic.replace(/\s+/g, ' ').trim();
+      if (cleanTopic) {
+        const prevTopics: string[] = JSON.parse(localStorage.getItem('evalnium_custom_topics') || '[]');
+        if (!prevTopics.includes(cleanTopic)) {
+          localStorage.setItem('evalnium_custom_topics', JSON.stringify([...prevTopics, cleanTopic]));
+        }
+      }
+      const cleanCategory = category.replace(/\s+/g, ' ').trim();
+      if (cleanCategory && cleanCategory !== 'General') {
+        const prevCats: string[] = JSON.parse(localStorage.getItem('evalnium_custom_categories') || '[]');
+        if (!prevCats.includes(cleanCategory)) {
+          localStorage.setItem('evalnium_custom_categories', JSON.stringify([...prevCats, cleanCategory]));
+        }
+      }
+    } catch { /* ignore storage quota errors */ }
+
     onSaveQuiz(buildQuizObject(activeMode));
+  };
+
+  const applyCategoryDefaults = (selectedCategory: string) => {
+    if (selectedCategory === 'Daily Quiz') {
+      setQuizType('scheduled_unlock');
+      setPassingPercentage(40);
+      setNegativeMarks(0);
+      setMaxAttempts(0);
+      setEnablePracticeMode(false);
+      setLockOptionOnSelect(false);
+      setEnableAntiCheating(false);
+      setEnableCertificate(true);
+    } else if (selectedCategory === 'Live Contest') {
+      setQuizType('live_contest');
+      setPassingPercentage(40);
+      setNegativeMarks(0.25);
+      setMaxAttempts(1);
+      setEnablePracticeMode(false);
+      setLockOptionOnSelect(false);
+      setEnableAntiCheating(true);
+      setEnableCertificate(true);
+    } else if (selectedCategory === 'PYQ Archive') {
+      setQuizType('practice');
+      setPassingPercentage(40);
+      setNegativeMarks(0);
+      setMaxAttempts(0);
+      setEnablePracticeMode(true);
+      setLockOptionOnSelect(true);
+      setEnableAntiCheating(false);
+      setEnableCertificate(true);
+    } else if (selectedCategory === 'Full Mock Test') {
+      setQuizType('practice');
+      setPassingPercentage(40);
+      setNegativeMarks(0.25);
+      setMaxAttempts(0);
+      setEnablePracticeMode(false);
+      setLockOptionOnSelect(false);
+      setEnableAntiCheating(false);
+      setEnableCertificate(true);
+    } else if (selectedCategory === 'Topic & Practice Tests') {
+      setQuizType('unranked_practice');
+      setTimeLimitMinutes(0);
+      setPassingPercentage(0);
+      setNegativeMarks(0);
+      setMaxAttempts(0);
+      setEnablePracticeMode(true);
+      setLockOptionOnSelect(false);
+      setEnableAntiCheating(false);
+      setEnableCertificate(false);
+    }
   };
 
   const handleOpenPreview = () => {
@@ -927,19 +1009,53 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
 
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">Subject / Topic</label>
-            <input
-              type="text"
-              list="evalnium-existing-topics"
-              value={topic}
-              onChange={(e) => setTopic(e.target.value)}
-              className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 text-sm font-semibold focus:border-indigo-500 focus:bg-white focus:outline-none"
-              placeholder="e.g. Library and Information Science"
-            />
-            <datalist id="evalnium-existing-topics">
-              {existingTopics.map((t) => (
-                <option key={t} value={t} />
-              ))}
-            </datalist>
+            {!isCustomTopic ? (
+              <select
+                value={existingTopics.includes(topic) ? topic : ''}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === '__custom__') {
+                    setIsCustomTopic(true);
+                    setTopic('');
+                  } else {
+                    setTopic(val);
+                  }
+                }}
+                className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 text-sm font-semibold focus:border-indigo-500 focus:bg-white focus:outline-none cursor-pointer"
+              >
+                {!existingTopics.includes(topic) && <option value="">Select Subject / Topic...</option>}
+                {existingTopics.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+                <option value="__custom__">+ Custom Subject / Topic...</option>
+              </select>
+            ) : (
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  autoFocus
+                  value={topic}
+                  onChange={(e) => setTopic(e.target.value)}
+                  className="w-full p-2.5 rounded-xl bg-white border border-indigo-300 text-slate-900 text-sm font-semibold focus:border-indigo-500 focus:outline-none"
+                  placeholder="Type custom subject / topic..."
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsCustomTopic(false);
+                    if (!existingTopics.includes(topic)) {
+                      setTopic(existingTopics[0] || 'General Knowledge');
+                    }
+                  }}
+                  className="px-2.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+                  title="Back to subject dropdown"
+                >
+                  List
+                </button>
+              </div>
+            )}
           </div>
 
           <div>
@@ -956,6 +1072,7 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
                     setCategory('');
                   } else {
                     setCategory(val);
+                    applyCategoryDefaults(val);
                   }
                 }}
                 className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 text-sm font-semibold focus:border-indigo-500 focus:bg-white focus:outline-none cursor-pointer"
