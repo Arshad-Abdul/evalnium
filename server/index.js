@@ -1054,7 +1054,7 @@ async function initDatabase() {
           WHERE a.actor_name = r.candidate_name 
             AND a.event_type = 'exam_submit' 
             AND a.action_title LIKE CONCAT('%', r.quiz_title, '%')
-            AND a.created_at = r.attempted_at
+            AND LEFT(a.created_at, 19) = LEFT(r.attempted_at, 19)
         )
       `);
       if (unsyncedResults.length > 0) {
@@ -3886,7 +3886,7 @@ app.get('/api/admin/stats', async (req, res) => {
       WHERE attempted_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 14 DAY) AND attempted_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)
     `);
 
-    // 4. Live Activity Feed (Merges In-Memory Event Stream + Active Exam Sessions + Recent Database Submissions)
+    // 4. Live Activity Feed (Persistent MySQL Audit Logs + Active Exam Sessions + Recent Submissions)
     const liveSessionsList = Array.from(activeSessions.values()).map(s => ({
       id: `live_${s.quizId}_${s.candidateEmail || s.candidateName}`,
       type: 'live',
@@ -3901,12 +3901,29 @@ app.get('/api/admin/stats', async (req, res) => {
       timestamp: r.attempted_at
     }));
 
+    let persistedEvents = [];
+    try {
+      const [auditRows] = await pool.query(
+        `SELECT id, event_type, action_title, created_at 
+         FROM activity_audit_logs 
+         WHERE event_type != 'exam_submit'
+         ORDER BY created_at DESC, id DESC 
+         LIMIT 15`
+      );
+      persistedEvents = auditRows.map(row => ({
+        id: `audit_${row.id}`,
+        type: row.event_type || 'event',
+        message: row.action_title,
+        timestamp: row.created_at
+      }));
+    } catch { }
+
     // Deduplicate any overlapping messages by unique signature
     const seenSignatures = new Set();
-    const rawFeed = [...globalActivityLog, ...liveSessionsList, ...completedList];
+    const rawFeed = [...liveSessionsList, ...persistedEvents, ...globalActivityLog, ...completedList];
     const liveActivityFeed = rawFeed
       .filter(item => {
-        const signature = `${item.type}_${item.message}`;
+        const signature = `${item.type}_${item.message}_${String(item.timestamp || '').slice(0, 16)}`;
         if (seenSignatures.has(signature)) return false;
         seenSignatures.add(signature);
         return true;
