@@ -1,6 +1,6 @@
 import React, { useState, lazy, Suspense } from 'react';
 import type { Quiz, QuizAttemptResult } from '../../types/quiz';
-import { Search, BookOpen, Clock, Play, History, X, Lock, Award, AlertCircle, LayoutGrid, List, Calendar, Share2, Check } from 'lucide-react';
+import { Search, BookOpen, Clock, Play, History, X, Lock, Award, AlertCircle, LayoutGrid, List, Calendar, Share2, Check, ArrowLeft, FolderOpen, ChevronRight } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { HeroBannerCarousel } from '../home/HeroBannerCarousel';
 import { CatalogAdCard } from './CatalogAdCard';
@@ -29,7 +29,7 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [selectedTopic, setSelectedTopic] = useState<string>('All');
   const [selectedDifficulty, setSelectedDifficulty] = useState<string>('All');
-  const [selectedCategory, setSelectedCategory] = useState<'all' | 'daily' | 'pyq' | 'practice' | 'contest'>('all');
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [showHistoryModal, setShowHistoryModal] = useState<boolean>(false);
   const [selectedCertAttempt, setSelectedCertAttempt] = useState<QuizAttemptResult | null>(null);
@@ -94,11 +94,53 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
   });
 
   const normalizeTopic = (value?: string) => (value || '').replace(/\s+/g, ' ').trim();
+  const resolveCatalogCategory = (q: Quiz): string => {
+    const explicit = (q.category || '').replace(/\s+/g, ' ').trim();
+    if (explicit && explicit.toLowerCase() !== 'general' && explicit.toLowerCase() !== 'auto') {
+      return explicit;
+    }
+    const title = (q.title || '').toLowerCase();
+    if (q.quizType === 'live_contest') return 'Live Contest';
+    if (q.quizType === 'scheduled_unlock' || /daily\s*quiz|\bday[\s-]*\d+/i.test(title)) return 'Daily Quiz';
+    if (/\bpyq\b|previous\s*year|solved\s*paper|\b20\d\d\s*pyq\b/i.test(title)) return 'PYQ Archive';
+    return 'Topic & Practice Tests';
+  };
+
+  const getCategoryMeta = (catName: string) => {
+    const lower = catName.toLowerCase();
+    if (lower.includes('contest')) {
+      return {
+        description: 'Strict timed competitions with single-attempt leaderboard ranking.',
+        accentClass: 'border-l-amber-500',
+        badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+      };
+    }
+    if (lower.includes('daily')) {
+      return {
+        description: 'Scheduled daily practice series with live unlock countdowns.',
+        accentClass: 'border-l-indigo-600',
+        badgeClass: 'bg-indigo-50 text-indigo-800 border-indigo-200',
+      };
+    }
+    if (lower.includes('pyq') || lower.includes('previous') || lower.includes('past')) {
+      return {
+        description: 'Previous year solved question papers for exam pattern mastery.',
+        accentClass: 'border-l-emerald-600',
+        badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+      };
+    }
+    return {
+      description: 'Self-paced mock tests and topic-wise practice assessments.',
+      accentClass: 'border-l-slate-700',
+      badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
+    };
+  };
+
   const publishedQuizzes = quizzes.filter(q => {
     if (!q.isPublished) return false;
     if (q.publishAt) {
-      const pubMs = new Date(q.publishAt).getTime();
-      if (!isNaN(pubMs) && Date.now() < pubMs) return false;
+      const pubMs = parseISTDateMs(q.publishAt);
+      if (!isNaN(pubMs) && pubMs > 0 && Date.now() < pubMs) return false;
     }
     if (q.allowedEmails && q.allowedEmails.length > 0) {
       if (!currentUser || !currentUser.email) return false;
@@ -110,8 +152,34 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
     return true;
   });
 
+  const categoryMap = publishedQuizzes.reduce<Record<string, Quiz[]>>((acc, q) => {
+    const cat = resolveCatalogCategory(q);
+    if (!acc[cat]) acc[cat] = [];
+    acc[cat].push(q);
+    return acc;
+  }, {});
+
+  const preferredOrder = ['Live Contest', 'Daily Quiz', 'PYQ Archive', 'Full Mock Test', 'Topic & Practice Tests'];
+  const categoryFolders = Object.entries(categoryMap)
+    .sort(([a], [b]) => {
+      const ia = preferredOrder.indexOf(a);
+      const ib = preferredOrder.indexOf(b);
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      return a.localeCompare(b);
+    })
+    .map(([name, items]) => ({ name, count: items.length, items }));
+
+  const isSearching = searchTerm.trim().length > 0;
+  const isInsideFolder = selectedCategory !== null || isSearching;
+  const activeFolderQuizzes =
+    selectedCategory && selectedCategory !== '__all__' && !isSearching
+      ? (categoryMap[selectedCategory] || [])
+      : publishedQuizzes;
+
   const subjectItems = Object.entries(
-    publishedQuizzes.reduce<Record<string, number>>((acc, q) => {
+    activeFolderQuizzes.reduce<Record<string, number>>((acc, q) => {
       const name = normalizeTopic(q.topic);
       if (name) {
         acc[name] = (acc[name] || 0) + 1;
@@ -120,40 +188,16 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
     }, {})
   ).map(([name, count]) => ({ name, count }));
 
-  const countDaily = publishedQuizzes.filter(q => q.quizType === 'scheduled_unlock' || /daily\s*quiz|\bday[\s-]*\d+/i.test(q.title || '')).length;
-  const countPyq = publishedQuizzes.filter(q => /\bpyq\b|previous\s*year|solved\s*paper|\b20\d\d\s*pyq\b/i.test(q.title || '')).length;
-  const countUnranked = publishedQuizzes.filter(q => q.quizType === 'unranked_practice').length;
-  const countContests = publishedQuizzes.filter(q => q.quizType === 'live_contest').length;
-
-  const categoryPills: Array<{ id: 'all' | 'daily' | 'pyq' | 'practice' | 'contest'; label: string; icon: string; count: number }> = [
-    { id: 'all', label: 'All Tests', icon: '📝', count: publishedQuizzes.length },
-    ...(countDaily > 0 ? [{ id: 'daily' as const, label: 'Daily Quizzes', icon: '⚡', count: countDaily }] : []),
-    ...(countPyq > 0 ? [{ id: 'pyq' as const, label: 'PYQ Archive', icon: '📚', count: countPyq }] : []),
-    ...(countUnranked > 0 ? [{ id: 'practice' as const, label: 'Practice Only', icon: '🛡️', count: countUnranked }] : []),
-    ...(countContests > 0 ? [{ id: 'contest' as const, label: 'Live Contests', icon: '🏆', count: countContests }] : []),
-  ];
-
-  const filteredQuizzes = publishedQuizzes.filter(quiz => {
+  const filteredQuizzes = activeFolderQuizzes.filter(quiz => {
     const matchesSearch = quiz.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
       quiz.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      normalizeTopic(quiz.topic).toLowerCase().includes(searchTerm.toLowerCase());
+      normalizeTopic(quiz.topic).toLowerCase().includes(searchTerm.toLowerCase()) ||
+      resolveCatalogCategory(quiz).toLowerCase().includes(searchTerm.toLowerCase());
     const matchesTopic = selectedTopic === 'All' || normalizeTopic(quiz.topic) === selectedTopic;
     const effectiveDifficulty = quiz.difficulty || 'Medium';
     const matchesDifficulty = selectedDifficulty === 'All' || effectiveDifficulty === selectedDifficulty;
 
-    let matchesCategory = true;
-    const title = (quiz.title || '').toLowerCase();
-    if (selectedCategory === 'daily') {
-      matchesCategory = quiz.quizType === 'scheduled_unlock' || /daily\s*quiz|\bday[\s-]*\d+/i.test(title);
-    } else if (selectedCategory === 'pyq') {
-      matchesCategory = /\bpyq\b|previous\s*year|solved\s*paper|\b20\d\d\s*pyq\b/i.test(title);
-    } else if (selectedCategory === 'practice') {
-      matchesCategory = quiz.quizType === 'unranked_practice';
-    } else if (selectedCategory === 'contest') {
-      matchesCategory = quiz.quizType === 'live_contest';
-    }
-
-    return matchesSearch && matchesTopic && matchesDifficulty && matchesCategory;
+    return matchesSearch && matchesTopic && matchesDifficulty;
   });
 
   return (
@@ -194,96 +238,151 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
       {/* Unified Search & Filter Strip */}
       <div className="portal-card p-3 sm:p-4 space-y-3">
         <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-          {/* Search Input */}
+          {/* Search Input with Clear Button */}
           <div className="relative flex-1 md:max-w-md">
             <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400 pointer-events-none" />
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search exams by title or subject..."
-              className="w-full pl-9 pr-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs sm:text-[13px] text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:bg-white transition-colors"
+              placeholder="Search exams by title, category, or subject..."
+              className="w-full pl-9 pr-8 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs sm:text-[13px] text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:bg-white transition-colors"
             />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => setSearchTerm('')}
+                className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                aria-label="Clear search"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
 
-          {/* Difficulty Filter & View Mode Toggle */}
-          <div className="flex items-center justify-between sm:justify-end gap-2">
-            <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200/70 overflow-x-auto max-w-full no-scrollbar">
-              {['All', 'Easy', 'Medium', 'Hard'].map((diff) => (
+          {!isInsideFolder ? (
+            <div className="flex items-center justify-between sm:justify-end gap-2">
+              <span className="text-xs text-slate-500">
+                {categoryFolders.length} {categoryFolders.length === 1 ? 'category' : 'categories'}
+              </span>
+              {publishedQuizzes.length > 0 && (
                 <button
-                  key={diff}
                   type="button"
-                  onClick={() => setSelectedDifficulty(diff)}
-                  className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${selectedDifficulty === diff
-                      ? 'bg-white text-slate-900 shadow-2xs font-semibold'
-                      : 'text-slate-600 hover:text-slate-900'
-                    }`}
+                  onClick={() => {
+                    setSelectedCategory('__all__');
+                    setSelectedTopic('All');
+                    setSelectedDifficulty('All');
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition-colors cursor-pointer"
                 >
-                  {diff}
+                  View All ({publishedQuizzes.length})
                 </button>
-              ))}
+              )}
             </div>
-
-            <div className="flex items-center gap-0.5 bg-slate-100 p-1 rounded-lg border border-slate-200/70 shrink-0" role="group" aria-label="Layout view">
-              <button
-                type="button"
-                onClick={() => setViewMode('grid')}
-                className={`p-1.5 rounded-md transition-colors cursor-pointer ${viewMode === 'grid'
-                    ? 'bg-white text-slate-900 shadow-2xs'
-                    : 'text-slate-500 hover:text-slate-800'
-                  }`}
-                title="Grid view"
-                aria-label="Grid view"
-              >
-                <LayoutGrid className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('list')}
-                className={`p-1.5 rounded-md transition-colors cursor-pointer ${viewMode === 'list'
-                    ? 'bg-white text-slate-900 shadow-2xs'
-                    : 'text-slate-500 hover:text-slate-800'
-                  }`}
-                title="Compact list view"
-                aria-label="List view"
-              >
-                <List className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Dynamic Category Pill Bar (Only shows when multiple categories exist - Zero clutter) */}
-        {categoryPills.length > 1 && (
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">
-            {categoryPills.map((pill) => {
-              const isSelected = selectedCategory === pill.id;
-              return (
-                <button
-                  key={pill.id}
-                  type="button"
-                  onClick={() => setSelectedCategory(pill.id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${isSelected
-                      ? 'bg-slate-900 text-white shadow-2xs'
-                      : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-                    }`}
-                >
-                  <span>{pill.icon}</span>
-                  <span>{pill.label}</span>
-                  <span
-                    className={`font-mono text-[10px] px-1.5 py-0.2 rounded-full ${isSelected ? 'bg-white/20 text-white' : 'bg-white text-slate-600'
+          ) : (
+            /* Difficulty Filter & View Mode Toggle */
+            <div className="flex items-center justify-between sm:justify-end gap-2">
+              <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200/70 overflow-x-auto max-w-full no-scrollbar">
+                {['All', 'Easy', 'Medium', 'Hard'].map((diff) => (
+                  <button
+                    key={diff}
+                    type="button"
+                    onClick={() => setSelectedDifficulty(diff)}
+                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${selectedDifficulty === diff
+                        ? 'bg-white text-slate-900 shadow-2xs font-semibold'
+                        : 'text-slate-600 hover:text-slate-900'
                       }`}
                   >
-                    {pill.count}
-                  </span>
+                    {diff}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-0.5 bg-slate-100 p-1 rounded-lg border border-slate-200/70 shrink-0" role="group" aria-label="Layout view">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('grid')}
+                  className={`p-1.5 rounded-md transition-colors cursor-pointer ${viewMode === 'grid'
+                      ? 'bg-white text-slate-900 shadow-2xs'
+                      : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                  title="Grid view"
+                  aria-label="Grid view"
+                >
+                  <LayoutGrid className="w-3.5 h-3.5" />
                 </button>
-              );
-            })}
+                <button
+                  type="button"
+                  onClick={() => setViewMode('list')}
+                  className={`p-1.5 rounded-md transition-colors cursor-pointer ${viewMode === 'list'
+                      ? 'bg-white text-slate-900 shadow-2xs'
+                      : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                  title="Compact list view"
+                  aria-label="List view"
+                >
+                  <List className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Folder Breadcrumb & Subject Filter Strip (Only when inside a category or searching) */}
+        {isInsideFolder && (
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedCategory(null);
+                  setSearchTerm('');
+                  setSelectedTopic('All');
+                  setSelectedDifficulty('All');
+                }}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>All Categories</span>
+              </button>
+              <span className="text-xs font-bold text-slate-900">
+                {isSearching
+                  ? `Search results (${filteredQuizzes.length})`
+                  : selectedCategory === '__all__'
+                    ? `All Papers (${filteredQuizzes.length})`
+                    : `${selectedCategory} (${filteredQuizzes.length})`}
+              </span>
+            </div>
+
+            {categoryFolders.length > 1 && !isSearching && (
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                {categoryFolders.map((folder) => {
+                  const isActive = selectedCategory === folder.name;
+                  return (
+                    <button
+                      key={folder.name}
+                      type="button"
+                      onClick={() => {
+                        setSelectedCategory(folder.name);
+                        setSelectedTopic('All');
+                      }}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                        isActive
+                          ? 'bg-slate-900 text-white'
+                          : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                      }`}
+                    >
+                      {folder.name} ({folder.count})
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 
         {/* Subject Filter Strip */}
-        {subjectItems.length > 0 && (
+        {isInsideFolder && subjectItems.length > 1 && (
           <SubjectFilterBar
             allLabel="All"
             items={subjectItems}
@@ -294,8 +393,54 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
         )}
       </div>
 
-      {/* Exam Cards Grid */}
-      {filteredQuizzes.length === 0 ? (
+      {/* Category Hub Landing View OR Exam Cards Grid */}
+      {!isInsideFolder ? (
+        categoryFolders.length === 0 ? (
+          <div className="portal-card p-10 sm:p-12 text-center space-y-2.5">
+            <BookOpen className="w-8 h-8 mx-auto text-slate-300" />
+            <h3 className="text-sm font-bold text-slate-900">No published test papers yet</h3>
+            <p className="text-xs text-slate-500 max-w-sm mx-auto">
+              Check back soon for upcoming mock tests and daily practice quizzes.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {categoryFolders.map((folder) => {
+              const meta = getCategoryMeta(folder.name);
+              return (
+                <button
+                  key={folder.name}
+                  type="button"
+                  onClick={() => {
+                    setSelectedCategory(folder.name);
+                    setSelectedTopic('All');
+                    setSelectedDifficulty('All');
+                  }}
+                  className={`portal-card-interactive p-5 text-left border-l-4 ${meta.accentClass} flex items-center justify-between gap-4 cursor-pointer group`}
+                >
+                  <div className="space-y-1.5 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <FolderOpen className="w-4 h-4 text-slate-500 shrink-0" />
+                      <h3 className="text-base font-bold text-slate-900 truncate">
+                        {folder.name}
+                      </h3>
+                      <span className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-semibold border ${meta.badgeClass}`}>
+                        {folder.count} {folder.count === 1 ? 'Paper' : 'Papers'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-500 line-clamp-1">
+                      {meta.description}
+                    </p>
+                  </div>
+                  <div className="w-8 h-8 rounded-lg bg-slate-100 group-hover:bg-slate-900 group-hover:text-white text-slate-600 flex items-center justify-center shrink-0 transition-colors">
+                    <ChevronRight className="w-4 h-4" />
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )
+      ) : filteredQuizzes.length === 0 ? (
         <div className="portal-card p-10 sm:p-12 text-center space-y-2.5">
           <BookOpen className="w-8 h-8 mx-auto text-slate-300" />
           <h3 className="text-sm font-bold text-slate-900">No matching test papers</h3>
@@ -348,19 +493,15 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
                   </h3>
 
                   <div className="flex items-center gap-1.5 text-xs text-slate-500 mt-0.5">
-                    <span className="inline-flex items-center gap-1 font-semibold text-slate-700 text-[11px]">
+                    <span className="inline-flex items-center gap-1 font-semibold text-slate-600 text-[11px]">
                       <span className={`w-1.5 h-1.5 rounded-full ${typeInfo.dotColorClass}`} />
                       {typeInfo.label}
-                    </span>
-                    <span className="text-slate-300">•</span>
-                    <span className="text-[11px] text-slate-500 truncate">
-                      {typeInfo.description}
                     </span>
                   </div>
 
                   <ExamCountdownBadge quiz={quiz} compact />
 
-                  {quiz.showDates !== false && quiz.scheduledStartDateTime && (
+                  {quiz.showDates !== false && quiz.scheduledStartDateTime && (quiz.quizType === 'live_contest' || parseISTDateMs(quiz.scheduledStartDateTime) > Date.now()) && (
                     <div className="flex items-center gap-1.5 text-[11px] text-slate-500 font-mono">
                       <Calendar className="w-3 h-3 text-slate-400 shrink-0" />
                       <span>

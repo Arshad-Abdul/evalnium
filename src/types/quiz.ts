@@ -138,6 +138,7 @@ export interface ParseResult {
   title?: string;
   description?: string;
   topic?: string;
+  category?: string;
   difficulty?: DifficultyLevel;
   timeLimitMinutes?: number;
   passingPercentage?: number;

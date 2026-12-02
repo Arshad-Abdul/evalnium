@@ -665,6 +665,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       title: quiz.title,
       description: quiz.description,
       topic: quiz.topic,
+      category: quiz.category,
       difficulty: quiz.difficulty,
       timeLimitMinutes: quiz.timeLimitMinutes,
       passingPercentage: quiz.passingPercentage,

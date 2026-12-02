@@ -38,7 +38,26 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
       ).sort((a, b) => a.localeCompare(b)),
     []
   );
-  const [category] = useState('General');
+  const [category, setCategory] = useState<string>(() => {
+    const raw = (parseResult.category || '').trim();
+    return raw && raw !== 'General' ? raw : '';
+  });
+  const existingCategories = useMemo(
+    () =>
+      Array.from(
+        new Set([
+          'Daily Quiz',
+          'PYQ Archive',
+          'Full Mock Test',
+          'Topic & Practice Tests',
+          'Live Contest',
+          ...getStoredQuizzes()
+            .map((q) => (q.category || '').replace(/\s+/g, ' ').trim())
+            .filter((c) => c && c !== 'General'),
+        ])
+      ),
+    []
+  );
   const [description, setDescription] = useState(parseResult.description || `Comprehensive assessment covering ${parseResult.questions.length} MCQs.`);
   const [difficulty, setDifficulty] = useState<DifficultyLevel>(parseResult.difficulty || 'Medium');
   const [timeLimitMinutes, setTimeLimitMinutes] = useState(parseResult.timeLimitMinutes ?? 15);
@@ -859,7 +878,7 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
           )}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">Quiz Title</label>
             <input
@@ -872,18 +891,37 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">Topic Tag (Category / Subject)</label>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Subject / Topic</label>
             <input
               type="text"
               list="evalnium-existing-topics"
               value={topic}
               onChange={(e) => setTopic(e.target.value)}
               className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 text-sm font-semibold focus:border-indigo-500 focus:bg-white focus:outline-none"
-              placeholder="e.g. Library and Information Science, Classification, Cataloguing"
+              placeholder="e.g. Library and Information Science"
             />
             <datalist id="evalnium-existing-topics">
               {existingTopics.map((t) => (
                 <option key={t} value={t} />
+              ))}
+            </datalist>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              Catalog Folder / Category <span className="text-slate-400 font-normal">(Auto if blank)</span>
+            </label>
+            <input
+              type="text"
+              list="evalnium-existing-categories"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 text-sm font-semibold focus:border-indigo-500 focus:bg-white focus:outline-none"
+              placeholder="Auto (or pick / type custom folder)"
+            />
+            <datalist id="evalnium-existing-categories">
+              {existingCategories.map((c) => (
+                <option key={c} value={c} />
               ))}
             </datalist>
           </div>
