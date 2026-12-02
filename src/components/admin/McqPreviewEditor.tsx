@@ -5,7 +5,7 @@ import { getStoredQuizzes } from '../../utils/storage';
 import { detectAndExtractMatchFollowing, healMatchOption, healOptionText, extractComprehensionPassage, getItemPrefix, cleanItemText, formatPremiseStatements } from '../../utils/parsers';
 import { calculateTimeRemaining, addMinutesToDateTimeLocal } from '../../utils/countdown';
 import { resolveSmartBadge, getQuizCardAccent } from '../../utils/badgeHelper';
-import { Mail, Trash2, Plus, ArrowLeft, Save, Sparkles, HelpCircle, Layers, Clock, Award, Shuffle, ShieldAlert, X, Languages, Eye, EyeOff, BookOpen, Lock, Fingerprint, Tag } from 'lucide-react';
+import { Mail, Trash2, Plus, ArrowLeft, Save, ListChecks, HelpCircle, Layers, Clock, Award, Shuffle, ShieldAlert, X, Languages, Eye, EyeOff, BookOpen, Lock, Fingerprint, Tag } from 'lucide-react';
 import { QuizPreviewModal } from './QuizPreviewModal';
 
 
@@ -595,51 +595,6 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
     setPreviewQuiz(buildQuizObject(publishMode));
   };
 
-  const applyExamPreset = (preset: 'daily' | 'contest' | 'pyq' | 'unranked') => {
-    if (preset === 'daily') {
-      setCategory('Daily Quiz');
-      setQuizType('scheduled_unlock');
-      setPassingPercentage(40);
-      setNegativeMarks(0);
-      setMaxAttempts(0);
-      setEnablePracticeMode(false);
-      setLockOptionOnSelect(false);
-      setEnableAntiCheating(false);
-      setEnableCertificate(true);
-    } else if (preset === 'contest') {
-      setCategory('Live Contest');
-      setQuizType('live_contest');
-      setPassingPercentage(40);
-      setNegativeMarks(0.25);
-      setMaxAttempts(1);
-      setEnablePracticeMode(false);
-      setLockOptionOnSelect(false);
-      setEnableAntiCheating(true);
-      setEnableCertificate(true);
-    } else if (preset === 'pyq') {
-      setCategory('PYQ Archive');
-      setQuizType('practice');
-      setPassingPercentage(40);
-      setNegativeMarks(0);
-      setMaxAttempts(0);
-      setEnablePracticeMode(true);
-      setLockOptionOnSelect(true);
-      setEnableAntiCheating(false);
-      setEnableCertificate(true);
-    } else if (preset === 'unranked') {
-      setCategory('Topic & Practice Tests');
-      setQuizType('unranked_practice');
-      setTimeLimitMinutes(0);
-      setPassingPercentage(0);
-      setNegativeMarks(0);
-      setMaxAttempts(0);
-      setEnablePracticeMode(true);
-      setLockOptionOnSelect(false);
-      setEnableAntiCheating(false);
-      setEnableCertificate(false);
-    }
-  };
-
   const validCount = questions.filter(q => q.questionText && q.options.length >= 2).length;
 
   // Whitelist Tag Input Helper Actions
@@ -688,14 +643,14 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
   };
 
   const renderSaveActionButtons = () => (
-    <div className="flex items-center space-x-2.5">
+    <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
       <button
         type="button"
         onClick={handleOpenPreview}
-        className="px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 text-xs font-semibold flex items-center space-x-1.5 transition-all cursor-pointer shadow-2xs"
+        className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer shadow-2xs"
         title="Preview how this exam looks to students before publishing"
       >
-        <Eye className="w-3.5 h-3.5 text-slate-600" />
+        <Eye className="w-3.5 h-3.5 text-slate-600 shrink-0" />
         <span>Preview</span>
       </button>
 
@@ -703,20 +658,20 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
         <button
           type="button"
           onClick={() => handleSaveForm('draft')}
-          className="px-3.5 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 text-xs font-semibold flex items-center space-x-1.5 transition-all cursor-pointer"
+          className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer"
           title="Save as Draft: hidden from candidates"
         >
-          <EyeOff className="w-3.5 h-3.5 text-slate-500" />
+          <EyeOff className="w-3.5 h-3.5 text-slate-500 shrink-0" />
           <span>Save as Draft</span>
         </button>
       ) : (
         <button
           type="button"
           onClick={() => handleSaveForm('immediate')}
-          className="px-3.5 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 text-xs font-semibold flex items-center space-x-1.5 transition-all cursor-pointer"
+          className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer"
           title="Make live immediately in student catalog"
         >
-          <Eye className="w-3.5 h-3.5 text-slate-500" />
+          <Eye className="w-3.5 h-3.5 text-slate-500 shrink-0" />
           <span>Make Live Now</span>
         </button>
       )}
@@ -724,7 +679,7 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
       <button
         type="button"
         onClick={() => handleSaveForm()}
-        className={`px-5 py-2.5 rounded-xl text-white text-xs font-bold shadow-md flex items-center space-x-2 transition-all cursor-pointer ${
+        className={`px-4 py-2 rounded-xl text-white text-xs font-bold shadow-sm flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer ${
           publishMode === 'immediate'
             ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/20'
             : publishMode === 'scheduled'
@@ -734,19 +689,19 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
       >
         {publishMode === 'immediate' && (
           <>
-            <Eye className="w-4 h-4" />
-            <span>Save & Publish Live</span>
+            <Eye className="w-3.5 h-3.5 shrink-0" />
+            <span>Save &amp; Publish Live</span>
           </>
         )}
         {publishMode === 'scheduled' && (
           <>
-            <Clock className="w-4 h-4" />
-            <span>Save & Schedule Auto-Publish</span>
+            <Clock className="w-3.5 h-3.5 shrink-0" />
+            <span>Save &amp; Schedule</span>
           </>
         )}
         {publishMode === 'draft' && (
           <>
-            <Save className="w-4 h-4" />
+            <Save className="w-3.5 h-3.5 shrink-0" />
             <span>Save as Draft</span>
           </>
         )}
@@ -755,38 +710,35 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
   );
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {/* Top Header & Actions */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-xs">
-        <div className="flex items-center space-x-3">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white px-5 py-4 rounded-2xl border border-slate-200 shadow-xs">
+        <div className="flex items-center gap-3 min-w-0 flex-1">
           <button
             onClick={onBack}
-            className="p-2 rounded-xl bg-slate-100 text-slate-600 hover:text-slate-900 hover:bg-slate-200 transition-colors"
+            className="p-2 rounded-xl bg-slate-100 text-slate-600 hover:text-slate-900 hover:bg-slate-200 transition-colors shrink-0"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
-          <div>
-            <div className="flex items-center space-x-2">
-              <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">
-                Imported from {sourceFileName}
-              </span>
-              <span className="text-xs text-slate-500 font-semibold">
-                {validCount} of {questions.length} Valid MCQs
-              </span>
-            </div>
-            <h2 className="text-xl font-bold text-slate-900 mt-0.5">MCQ Verification & Exam Settings</h2>
+          <div className="min-w-0">
+            <h2 className="text-lg sm:text-xl font-bold text-slate-900 truncate">MCQ Verification &amp; Exam Settings</h2>
+            <p className="text-xs text-slate-500 mt-0.5 truncate" title={sourceFileName}>
+              Source: <span className="font-medium text-slate-700">{sourceFileName}</span>
+              <span className="mx-1.5 text-slate-300">·</span>
+              <span className="font-semibold text-emerald-700">{validCount} of {questions.length} valid</span>
+            </p>
           </div>
         </div>
 
-        <div className="flex items-center space-x-3">
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
           <button
             onClick={() => {
               handleAddEmptyQuestion();
               setActiveEditorTab('questions');
             }}
-            className="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-100 text-xs font-bold flex items-center space-x-2 cursor-pointer"
+            className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <Plus className="w-4 h-4 text-indigo-600" />
+            <Plus className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
             <span>Add Question</span>
           </button>
 
@@ -794,31 +746,31 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
         </div>
       </div>
 
-      {/* Clean 2-Tab Navigation: Settings vs Questions Verification */}
-      <div className="flex items-center gap-2 bg-white p-1.5 rounded-xl border border-slate-200 shadow-2xs w-fit">
+      {/* Clean Segmented Tabs: Settings vs Questions */}
+      <div className="inline-flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
         <button
           type="button"
           onClick={() => setActiveEditorTab('settings')}
-          className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
+          className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
             activeEditorTab === 'settings'
-              ? 'bg-slate-900 text-white shadow-xs'
-              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              ? 'bg-white text-slate-900 shadow-xs'
+              : 'text-slate-600 hover:text-slate-900'
           }`}
         >
           <Layers className="w-3.5 h-3.5" />
-          <span>1. Exam Settings &amp; Rules</span>
+          <span>Exam Settings</span>
         </button>
         <button
           type="button"
           onClick={() => setActiveEditorTab('questions')}
-          className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
+          className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
             activeEditorTab === 'questions'
-              ? 'bg-slate-900 text-white shadow-xs'
-              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              ? 'bg-white text-slate-900 shadow-xs'
+              : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          <Sparkles className="w-3.5 h-3.5" />
-          <span>2. Verify Questions ({questions.length})</span>
+          <ListChecks className="w-3.5 h-3.5" />
+          <span>Questions ({questions.length})</span>
         </button>
       </div>
 
@@ -826,45 +778,10 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
       {activeEditorTab === 'settings' && (
       <>
       <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <h3 className="text-base font-bold text-slate-900 flex items-center space-x-2">
-            <Layers className="w-5 h-5 text-indigo-600" />
-            <span>Quiz Information & Advanced Controls</span>
-          </h3>
-
-          {/* 1-Click Quick Exam Presets */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-semibold text-slate-500 mr-1">Quick Presets:</span>
-            <button
-              type="button"
-              onClick={() => applyExamPreset('daily')}
-              className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-[11px] font-semibold transition-colors cursor-pointer"
-            >
-              Daily Quiz
-            </button>
-            <button
-              type="button"
-              onClick={() => applyExamPreset('contest')}
-              className="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-semibold transition-colors cursor-pointer"
-            >
-              Live Contest
-            </button>
-            <button
-              type="button"
-              onClick={() => applyExamPreset('pyq')}
-              className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-semibold transition-colors cursor-pointer"
-            >
-              PYQ Paper
-            </button>
-            <button
-              type="button"
-              onClick={() => applyExamPreset('unranked')}
-              className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 text-[11px] font-semibold transition-colors cursor-pointer"
-            >
-              Unranked Practice
-            </button>
-          </div>
-        </div>
+        <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+          <Layers className="w-4 h-4 text-slate-600" />
+          <span>Quiz Information &amp; Advanced Controls</span>
+        </h3>
 
         {/* Publication Status & Auto-Publishing Engine */}
         <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
@@ -2209,7 +2126,7 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
               />
               <div>
                 <span className="block text-xs font-bold text-slate-900 flex items-center space-x-1">
-                  <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+                  <BookOpen className="w-3.5 h-3.5 text-emerald-600" />
                   <span>Instant Practice Mode</span>
                 </span>
                 <span className="text-[10px] text-slate-500">Show instant answer explanation on selection</span>
@@ -2336,19 +2253,19 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
       {/* Extracted MCQ Items List */}
       {activeEditorTab === 'questions' && (
       <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h3 className="text-base font-bold text-slate-900 flex items-center space-x-2">
-            <Sparkles className="w-5 h-5 text-indigo-600" />
-            <span>Extracted Questions ({questions.length})</span>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+            <ListChecks className="w-4 h-4 text-slate-600" />
+            <span>Questions ({questions.length})</span>
           </h3>
-          <div className="flex flex-col items-end space-y-2">
-            <div className="flex items-center space-x-2 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl">
-              <span className="text-[10px] font-bold text-emerald-800 uppercase">Set Marks for ALL Questions:</span>
+          <div className="flex flex-col items-end space-y-1.5">
+            <div className="flex items-center space-x-2 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl">
+              <span className="text-[10px] font-bold text-slate-600 uppercase">Set Marks for All:</span>
               <input
                 type="number"
                 min="1"
                 placeholder="Ex: 2"
-                className="w-16 p-1 rounded-lg border border-emerald-300 text-xs font-bold text-center focus:outline-none bg-white"
+                className="w-16 p-1 rounded-lg border border-slate-300 text-xs font-bold text-center focus:outline-none focus:border-indigo-500 bg-white"
                 onBlur={(e) => {
                   const val = parseInt(e.target.value);
                   if (val > 0) {
@@ -2478,11 +2395,11 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
                     <button
                       type="button"
                       onClick={() => handleAutoExtractPassage(q.tempId)}
-                      className="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 text-xs font-bold flex items-center space-x-1.5 transition-all shadow-2xs"
+                      className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-semibold flex items-center space-x-1.5 transition-all"
                       title="Auto-isolate reading passage from question statement"
                     >
-                      <BookOpen className="w-3.5 h-3.5 text-blue-600" />
-                      <span>Extract Passage 📖</span>
+                      <BookOpen className="w-3.5 h-3.5 text-slate-600" />
+                      <span>Extract Passage</span>
                     </button>
                   )}
                   {q.passage === undefined && (
@@ -2491,7 +2408,7 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
                       onClick={() => {
                         setQuestions(prev => prev.map(item => item.tempId === q.tempId ? { ...item, passage: '' } : item));
                       }}
-                      className="text-[11px] font-bold text-slate-500 hover:text-indigo-600 flex items-center gap-1"
+                      className="text-[11px] font-semibold text-slate-500 hover:text-indigo-600 flex items-center gap-1"
                     >
                       <Plus className="w-3 h-3" />
                       <span>Add Passage</span>
@@ -2500,35 +2417,35 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
                   <button
                     type="button"
                     onClick={() => handleAutoTranslateQuestion(q.tempId || '')}
-                    className="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold flex items-center space-x-1.5 transition-all shadow-2xs"
+                    className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-semibold flex items-center space-x-1.5 transition-all"
                     title="Automatically generate Hindi translation"
                   >
-                    <Languages className="w-3.5 h-3.5 text-amber-600" />
-                    <span>Translate to Hindi ✨</span>
+                    <Languages className="w-3.5 h-3.5 text-slate-600" />
+                    <span>Translate to Hindi</span>
                   </button>
                 </div>
               </div>
 
               <textarea
-                rows={2}
+                rows={4}
                 value={q.questionText}
                 onChange={(e) => handleUpdateQuestionText(q.tempId || '', e.target.value)}
                 placeholder="Enter Question Text..."
-                className="w-full p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 font-semibold text-sm focus:border-indigo-500 focus:bg-white focus:outline-none"
+                className="w-full p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 font-semibold text-sm leading-relaxed focus:border-indigo-500 focus:bg-white focus:outline-none"
               />
 
               {/* Hindi Question Field */}
               <div className="space-y-1">
-                <span className="text-[11px] font-bold text-amber-800 flex items-center space-x-1">
-                  <Languages className="w-3 h-3 text-amber-600" />
-                  <span>हिन्दी प्रश्न (Hindi Question Text - Optional / Auto):</span>
+                <span className="text-[11px] font-semibold text-slate-600 flex items-center space-x-1">
+                  <Languages className="w-3 h-3 text-slate-500" />
+                  <span>हिन्दी प्रश्न (Hindi Question Text - Optional):</span>
                 </span>
                 <textarea
                   rows={2}
                   value={q.questionHindi || ''}
                   onChange={(e) => handleUpdateQuestionHindi(q.tempId || '', e.target.value)}
-                  placeholder="हिन्दी प्रश्न यहाँ दर्ज करें (या 'Translate to Hindi ✨' पर क्लिक करें)..."
-                  className="w-full p-2.5 rounded-xl bg-amber-50/40 border border-amber-200 text-slate-800 font-medium text-xs focus:border-amber-500 focus:bg-white focus:outline-none"
+                  placeholder="हिन्दी प्रश्न यहाँ दर्ज करें (या 'Translate to Hindi' पर क्लिक करें)..."
+                  className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-800 font-medium text-xs focus:border-indigo-500 focus:bg-white focus:outline-none"
                 />
               </div>
 
@@ -2599,7 +2516,7 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
                     className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] flex items-center space-x-1 shadow-2xs transition-colors cursor-pointer"
                     title="Automatically extract List I & List II columns from the question text above"
                   >
-                    <Sparkles className="w-3.5 h-3.5" />
+                    <ListChecks className="w-3.5 h-3.5" />
                     <span>Auto-Extract Columns from Text</span>
                   </button>
                 </div>
@@ -2813,9 +2730,9 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
                 <button
                   type="button"
                   onClick={() => handleGenerateDefaultOptions(q.tempId || '')}
-                  className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all cursor-pointer"
+                  className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-all cursor-pointer"
                 >
-                  ✨ Auto-Generate (A, B, C, D)
+                  Auto-Generate (A, B, C, D)
                 </button>
               </div>
               <span className="text-[10px] text-slate-500 font-medium">
