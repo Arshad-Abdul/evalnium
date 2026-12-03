@@ -2768,6 +2768,20 @@ app.get('/api/quizzes/:id/paper', async (req, res) => {
     const gate = await authorizeQuizAccess(req, q, { checkScheduleStart: true });
     if (!gate.allowed) return res.status(gate.status).json({ error: gate.error });
 
+    if (!gate.isAdmin) {
+      const maxAllowed = q.quiz_type === 'live_contest' ? 1 : Number(q.max_attempts || 0);
+      const caller = getAuthenticatedCandidate(req);
+      if (maxAllowed > 0 && caller?.email) {
+        const [[{ used }]] = await pool.query(
+          'SELECT COUNT(*) as used FROM results WHERE quiz_id = ? AND LOWER(candidate_email) = LOWER(?)',
+          [q.id, caller.email]
+        );
+        if (Number(used) >= maxAllowed) {
+          return res.status(403).json({ error: `Attempt limit reached (${used}/${maxAllowed}) for this exam.` });
+        }
+      }
+    }
+
     const stripAnswers = !gate.isAdmin && !Boolean(q.enable_practice_mode);
     const questions = await loadQuizQuestions(q.id, { stripAnswers });
     res.json({ quizId: q.id, questions });

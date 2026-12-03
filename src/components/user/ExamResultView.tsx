@@ -413,7 +413,16 @@ export const ExamResultView: React.FC<ExamResultViewProps> = ({
         {/* Action Controls */}
         <div className="flex items-center justify-end space-x-3 pt-2 border-t border-slate-100">
           {(() => {
-            const attemptsUsed = result.attemptsCount || 1;
+            const targetEmail = (currentUser?.email || result.candidateEmail || '').toLowerCase().trim();
+            const targetName = (currentUser?.name || result.candidateName || '').toLowerCase().trim();
+            const storedAttemptCount = getStoredResults().filter((r) => {
+              if (r.quizId !== quiz.id) return false;
+              if (targetEmail && r.candidateEmail) {
+                return r.candidateEmail.toLowerCase().trim() === targetEmail;
+              }
+              return Boolean(targetName) && r.candidateName.toLowerCase().trim() === targetName;
+            }).length;
+            const attemptsUsed = Math.max(result.attemptsCount || 1, storedAttemptCount);
             const retakeLocked =
               quiz.quizType === 'live_contest' ||
               (quiz.maxAttempts && quiz.maxAttempts > 0 && attemptsUsed >= quiz.maxAttempts);

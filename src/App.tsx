@@ -812,11 +812,27 @@ function MainAppContent() {
   };
 
   const handleRetakeExam = () => {
-    if (selectedQuiz) {
-      examPhaseRef.current = 'instructions';
-      setExamPhase('instructions');
-      syncUrl(`/exam/${encodeURIComponent(selectedQuiz.id)}`);
+    if (!selectedQuiz) return;
+    const maxAllowed = selectedQuiz.quizType === 'live_contest' ? 1 : (selectedQuiz.maxAttempts || 0);
+    if (maxAllowed > 0) {
+      const targetEmail = (currentUser?.email || '').toLowerCase().trim();
+      const targetName = (currentUser?.name || candidateName || '').toLowerCase().trim();
+      const used = attemptsHistory.filter((r) => {
+        if (r.quizId !== selectedQuiz.id) return false;
+        if (targetEmail && r.candidateEmail) return r.candidateEmail.toLowerCase().trim() === targetEmail;
+        return Boolean(targetName) && r.candidateName.toLowerCase().trim() === targetName;
+      }).length;
+      if (used >= maxAllowed) {
+        setPortalNotice(`Attempt limit reached (${used}/${maxAllowed}) for "${selectedQuiz.title}".`);
+        setExamPhase('catalog');
+        examPhaseRef.current = 'catalog';
+        syncUrl('/');
+        return;
+      }
     }
+    examPhaseRef.current = 'instructions';
+    setExamPhase('instructions');
+    syncUrl(`/exam/${encodeURIComponent(selectedQuiz.id)}`);
   };
 
   const handleGoHome = () => {
