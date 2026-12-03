@@ -34,7 +34,7 @@ import { CookieConsentBanner } from './components/common/CookieConsentBanner';
 import { NotFoundView } from './components/common/NotFoundView';
 import { parseISTDateMs } from './utils/countdown';
 
-// Resilient lazy loader: handles chunk loading retries and legacy port synchronization
+// Resilient lazy loader: handles chunk loading retries, legacy port sync, and auto-reload on new deploys
 const lazyWithRetry = <T extends React.ComponentType<any>>(componentImport: () => Promise<{ default: T }>) =>
   lazy(async () => {
     try {
@@ -48,7 +48,24 @@ const lazyWithRetry = <T extends React.ComponentType<any>>(componentImport: () =
       }
       // Wait 300ms and retry once
       await new Promise(res => setTimeout(res, 300));
-      return await componentImport();
+      try {
+        return await componentImport();
+      } catch (retryError: any) {
+        const msg = String(retryError?.message || error?.message || '');
+        const isChunkError =
+          msg.includes('dynamically imported module') ||
+          msg.includes('Loading chunk') ||
+          msg.includes('module script');
+        if (typeof window !== 'undefined' && isChunkError) {
+          const lastReload = Number(sessionStorage.getItem('evalnium_chunk_reload_ts') || '0');
+          if (Date.now() - lastReload > 15000) {
+            sessionStorage.setItem('evalnium_chunk_reload_ts', String(Date.now()));
+            window.location.reload();
+            return { default: (() => null) as unknown as T };
+          }
+        }
+        throw retryError;
+      }
     }
   });
 
