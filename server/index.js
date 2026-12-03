@@ -1211,11 +1211,15 @@ initDatabase();
 // STRICT ROLE SEGREGATION & SESSION SANITIZATION MIDDLEWARE
 // Ensures ordinary candidates/students can NEVER inherit or hold administrative privileges
 const CANDIDATE_SESSION_MAX_AGE_MS = 12 * 60 * 60 * 1000;
+const ACTIVE_EXAM_GRACE_MS = 6 * 60 * 60 * 1000;
 
-function isCandidateSessionExpiredOrInvalid(session, dbRow) {
+function isCandidateSessionExpiredOrInvalid(session, dbRow, allowExamGrace = false) {
   if (!session || !session.uid || !session.sessionToken || !session.issuedAt) return true;
-  if (Date.now() - Number(session.issuedAt) > CANDIDATE_SESSION_MAX_AGE_MS) return true;
   if (dbRow?.active_session_token && session.sessionToken !== dbRow.active_session_token) return true;
+  const maxAge = allowExamGrace
+    ? CANDIDATE_SESSION_MAX_AGE_MS + ACTIVE_EXAM_GRACE_MS
+    : CANDIDATE_SESSION_MAX_AGE_MS;
+  if (Date.now() - Number(session.issuedAt) > maxAge) return true;
   return false;
 }
 
@@ -1227,8 +1231,13 @@ app.use(async (req, res, next) => {
       if (session?.uid && pool) {
         const [rows] = await pool.query('SELECT uid, name, email, role, active_session_token FROM users WHERE uid = ?', [session.uid]);
         if (rows.length > 0) {
-          // Enforce 12-hour max session age, issuedAt presence (revokes legacy cookies), and single-device token
-          if (isCandidateSessionExpiredOrInvalid(session, rows[0])) {
+          const allowExamGrace =
+            req.path === '/api/results' ||
+            req.path === '/api/sessions/heartbeat' ||
+            (req.path === '/api/site/heartbeat' && Boolean(req.body?.inActiveExam));
+          // Enforce 12-hour max session age (with active-exam grace so students never get logged out mid-exam),
+          // issuedAt presence (revokes legacy cookies), and single-device token
+          if (isCandidateSessionExpiredOrInvalid(session, rows[0], allowExamGrace)) {
             delete req.signedCookies.evalnium_session;
             if (req.cookies) delete req.cookies.evalnium_session;
             res.clearCookie('evalnium_session', { path: '/' });

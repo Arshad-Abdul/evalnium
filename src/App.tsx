@@ -343,6 +343,7 @@ function MainAppContent() {
         email: isAdminSession && !currentUser ? null : (currentUser?.email || null),
         role: isAdminSession ? 'admin' : (currentUser?.role || 'guest'),
         isRegistered: Boolean(currentUser),
+        inActiveExam: examPhaseRef.current === 'running',
         currentPage,
         clientCountry: 'India'
       });
@@ -365,7 +366,7 @@ function MainAppContent() {
         const data = await res.json();
         setTotalVisitors(data.totalVisitors || 0);
         setActiveVisitorsCount(data.activeVisitorsCount || 0);
-        if (data.sessionExpired) {
+        if (data.sessionExpired && examPhaseRef.current !== 'running') {
           window.dispatchEvent(new Event('evalnium:session-expired'));
         }
       }
