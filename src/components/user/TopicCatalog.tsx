@@ -1,4 +1,4 @@
-import React, { useState, lazy, Suspense } from 'react';
+import React, { useEffect, useState, lazy, Suspense } from 'react';
 import type { Quiz, QuizAttemptResult } from '../../types/quiz';
 import { Search, BookOpen, Clock, Play, History, X, Lock, Award, AlertCircle, LayoutGrid, List, Calendar, Share2, Check, ArrowLeft, FolderOpen, ChevronRight } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -54,7 +54,36 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [selectedTopic, setSelectedTopic] = useState<string>('All');
   const [selectedDifficulty, setSelectedDifficulty] = useState<string>('All');
-  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(() => {
+    if (typeof window !== 'undefined' && window.history.state?.catalogFolder) {
+      return window.history.state.catalogFolder;
+    }
+    return null;
+  });
+
+  useEffect(() => {
+    const handlePopState = (e: PopStateEvent) => {
+      const folder = e.state?.catalogFolder ?? null;
+      setSelectedCategory(folder);
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  const openCategoryFolder = (folderName: string | null) => {
+    if (folderName === null) {
+      if (typeof window !== 'undefined' && window.history.state?.catalogFolder) {
+        window.history.back();
+      } else {
+        setSelectedCategory(null);
+      }
+      return;
+    }
+    setSelectedCategory(folderName);
+    if (typeof window !== 'undefined' && window.history.state?.catalogFolder !== folderName) {
+      window.history.pushState({ ...(window.history.state || {}), catalogFolder: folderName }, '', window.location.href);
+    }
+  };
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [showHistoryModal, setShowHistoryModal] = useState<boolean>(false);
   const [selectedCertAttempt, setSelectedCertAttempt] = useState<QuizAttemptResult | null>(null);
@@ -294,7 +323,7 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    setSelectedCategory('__all__');
+                    openCategoryFolder('__all__');
                     setSelectedTopic('All');
                     setSelectedDifficulty('All');
                   }}
@@ -360,7 +389,7 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  setSelectedCategory(null);
+                  openCategoryFolder(null);
                   setSearchTerm('');
                   setSelectedTopic('All');
                   setSelectedDifficulty('All');
@@ -390,6 +419,9 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
                       onClick={() => {
                         setSelectedCategory(folder.name);
                         setSelectedTopic('All');
+                        if (typeof window !== 'undefined') {
+                          window.history.replaceState({ ...(window.history.state || {}), catalogFolder: folder.name }, '', window.location.href);
+                        }
                       }}
                       className={`px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                         isActive
@@ -437,7 +469,7 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
                   key={folder.name}
                   type="button"
                   onClick={() => {
-                    setSelectedCategory(folder.name);
+                    openCategoryFolder(folder.name);
                     setSelectedTopic('All');
                     setSelectedDifficulty('All');
                   }}
