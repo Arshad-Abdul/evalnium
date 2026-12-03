@@ -2502,6 +2502,62 @@ async function ensureUniqueQuizSlug(conn, desiredSlug, quizId) {
   }
 }
 
+async function upsertTaxonomySetting(connection, settingKey, rawValue) {
+  const clean = String(rawValue || '').replace(/\s+/g, ' ').trim();
+  if (!clean || clean === 'General') return;
+  const [rows] = await connection.query(
+    'SELECT setting_value FROM system_settings WHERE setting_key = ?',
+    [settingKey]
+  );
+  let list = [];
+  if (rows.length > 0 && rows[0].setting_value) {
+    try {
+      const parsed = JSON.parse(rows[0].setting_value);
+      if (Array.isArray(parsed)) list = parsed;
+    } catch { /* ignore malformed JSON */ }
+  }
+  if (!list.includes(clean)) {
+    list.push(clean);
+    await connection.query(
+      'INSERT INTO system_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = ?',
+      [settingKey, JSON.stringify(list), JSON.stringify(list)]
+    );
+  }
+}
+
+app.get('/api/quizzes/taxonomies', async (req, res) => {
+  try {
+    const [settingRows] = await pool.query(
+      "SELECT setting_key, setting_value FROM system_settings WHERE setting_key IN ('custom_topics', 'custom_categories')"
+    );
+    const settingsMap = new Map();
+    for (const row of settingRows) {
+      try {
+        const parsed = JSON.parse(row.setting_value || '[]');
+        if (Array.isArray(parsed)) settingsMap.set(row.setting_key, parsed);
+      } catch { /* ignore */ }
+    }
+
+    const [topicRows] = await pool.query('SELECT DISTINCT topic FROM quizzes WHERE topic IS NOT NULL AND topic != ""');
+    const [catRows] = await pool.query('SELECT DISTINCT category FROM quizzes WHERE category IS NOT NULL AND category != "" AND category != "General"');
+
+    const topics = Array.from(new Set([
+      ...(settingsMap.get('custom_topics') || []),
+      ...topicRows.map(r => String(r.topic).replace(/\s+/g, ' ').trim()).filter(Boolean)
+    ])).sort((a, b) => a.localeCompare(b));
+
+    const categories = Array.from(new Set([
+      ...(settingsMap.get('custom_categories') || []),
+      ...catRows.map(r => String(r.category).replace(/\s+/g, ' ').trim()).filter(c => c && c !== 'General')
+    ]));
+
+    res.json({ topics, categories });
+  } catch (err) {
+    console.error('❌ GET /api/quizzes/taxonomies error:', err);
+    res.status(500).json({ error: 'Failed to load taxonomies' });
+  }
+});
+
 // 1. Quizzes (with Granular Admin Settings & Rules)
 app.get('/api/quizzes', async (req, res) => {
   try {
@@ -2748,6 +2804,10 @@ app.post('/api/quizzes', authenticateAdmin, async (req, res) => {
       'UPDATE results SET topic = ?, quiz_title = ? WHERE quiz_id = ?',
       [normalizedTopic, q.title, q.id]
     );
+
+    // Permanently record subject/topic and folder/category in MySQL system_settings
+    await upsertTaxonomySetting(connection, 'custom_topics', normalizedTopic);
+    await upsertTaxonomySetting(connection, 'custom_categories', q.category);
 
     // Replace questions
     await connection.query('DELETE FROM questions WHERE quiz_id = ?', [q.id]);

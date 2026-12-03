@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { ParsedQuestion, ParseResult, Quiz, DifficultyLevel, ListOrderStyle } from '../../types/quiz';
 import { translateToHindi } from '../../utils/translator';
 import { getStoredQuizzes } from '../../utils/storage';
@@ -27,47 +27,35 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
   const [title, setTitle] = useState(parseResult.title || sourceFileName.replace(/\.[^/.]+$/, ''));
   const [slug, setSlug] = useState<string>(parseResult.slug || '');
   const [topic, setTopic] = useState(parseResult.topic || 'General Knowledge');
-  const existingTopics = useMemo(() => {
-    let savedCustomTopics: string[] = [];
-    try {
-      const raw = localStorage.getItem('evalnium_custom_topics');
-      if (raw) savedCustomTopics = JSON.parse(raw);
-    } catch { /* ignore */ }
-    return Array.from(
+  const [existingTopics, setExistingTopics] = useState<string[]>(() =>
+    Array.from(
       new Set([
         'General Knowledge',
         'Library and Information Science',
-        ...savedCustomTopics,
         ...getStoredQuizzes()
           .map((q) => (q.topic || '').replace(/\s+/g, ' ').trim())
           .filter(Boolean),
       ])
-    ).sort((a, b) => a.localeCompare(b));
-  }, []);
+    ).sort((a, b) => a.localeCompare(b))
+  );
   const [isCustomTopic, setIsCustomTopic] = useState<boolean>(() => {
     const raw = (parseResult.topic || 'General Knowledge').trim();
     return Boolean(raw && !existingTopics.includes(raw));
   });
-  const existingCategories = useMemo(() => {
-    let savedCustomCategories: string[] = [];
-    try {
-      const raw = localStorage.getItem('evalnium_custom_categories');
-      if (raw) savedCustomCategories = JSON.parse(raw);
-    } catch { /* ignore */ }
-    return Array.from(
+  const [existingCategories, setExistingCategories] = useState<string[]>(() =>
+    Array.from(
       new Set([
         'Daily Quiz',
         'PYQ Archive',
         'Full Mock Test',
         'Topic & Practice Tests',
         'Live Contest',
-        ...savedCustomCategories,
         ...getStoredQuizzes()
           .map((q) => (q.category || '').replace(/\s+/g, ' ').trim())
           .filter((c) => c && c !== 'General'),
       ])
-    );
-  }, []);
+    )
+  );
   const [category, setCategory] = useState<string>(() => {
     const raw = (parseResult.category || '').trim();
     return raw && raw !== 'General' ? raw : '';
@@ -76,6 +64,27 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
     const raw = (parseResult.category || '').trim();
     return Boolean(raw && raw !== 'General' && !existingCategories.includes(raw));
   });
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/quizzes/taxonomies', { credentials: 'include' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        if (Array.isArray(data.topics)) {
+          setExistingTopics((prev) =>
+            Array.from(new Set([...prev, ...data.topics])).sort((a, b) => a.localeCompare(b))
+          );
+        }
+        if (Array.isArray(data.categories)) {
+          setExistingCategories((prev) =>
+            Array.from(new Set([...prev, ...data.categories]))
+          );
+        }
+      })
+      .catch(() => { /* ignore network errors */ });
+    return () => { active = false; };
+  }, []);
   const [description, setDescription] = useState(parseResult.description || `Comprehensive assessment covering ${parseResult.questions.length} MCQs.`);
   const [difficulty, setDifficulty] = useState<DifficultyLevel>(parseResult.difficulty || 'Medium');
   const [timeLimitMinutes, setTimeLimitMinutes] = useState(parseResult.timeLimitMinutes ?? 15);
@@ -601,24 +610,6 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
         }
       }
     }
-
-    // Persist custom topic & category permanently in localStorage for future dropdowns
-    try {
-      const cleanTopic = topic.replace(/\s+/g, ' ').trim();
-      if (cleanTopic) {
-        const prevTopics: string[] = JSON.parse(localStorage.getItem('evalnium_custom_topics') || '[]');
-        if (!prevTopics.includes(cleanTopic)) {
-          localStorage.setItem('evalnium_custom_topics', JSON.stringify([...prevTopics, cleanTopic]));
-        }
-      }
-      const cleanCategory = category.replace(/\s+/g, ' ').trim();
-      if (cleanCategory && cleanCategory !== 'General') {
-        const prevCats: string[] = JSON.parse(localStorage.getItem('evalnium_custom_categories') || '[]');
-        if (!prevCats.includes(cleanCategory)) {
-          localStorage.setItem('evalnium_custom_categories', JSON.stringify([...prevCats, cleanCategory]));
-        }
-      }
-    } catch { /* ignore storage quota errors */ }
 
     onSaveQuiz(buildQuizObject(activeMode));
   };
