@@ -555,6 +555,7 @@ async function initDatabase() {
         author VARCHAR(100),
         enable_certificate TINYINT(1) DEFAULT 1,
         enable_anti_cheating TINYINT(1) DEFAULT 0,
+        enable_camera_proctoring TINYINT(1) DEFAULT 0,
         timing_mode VARCHAR(50) DEFAULT 'quiz',
         sectional_config_json LONGTEXT,
         question_time_limit_seconds INT DEFAULT 60,
@@ -618,6 +619,7 @@ async function initDatabase() {
       `ALTER TABLE quizzes ADD COLUMN prevent_question_copy TINYINT(1) DEFAULT 1;`,
       `ALTER TABLE quizzes ADD COLUMN prevent_screenshot TINYINT(1) DEFAULT 1;`,
       `ALTER TABLE quizzes ADD COLUMN enable_watermark TINYINT(1) DEFAULT 1;`,
+      `ALTER TABLE quizzes ADD COLUMN enable_camera_proctoring TINYINT(1) DEFAULT 0;`,
       `ALTER TABLE quizzes ADD COLUMN hide_result_questions TINYINT(1) DEFAULT 0;`,
       `ALTER TABLE questions ADD COLUMN passage LONGTEXT DEFAULT NULL;`,
       `ALTER TABLE questions ADD COLUMN list_i_title VARCHAR(255) DEFAULT NULL;`,
@@ -2645,6 +2647,7 @@ app.get('/api/quizzes', async (req, res) => {
         author: q.author,
         enableCertificate: Boolean(q.enable_certificate),
         enableAntiCheating: Boolean(q.enable_anti_cheating),
+        enableCameraProctoring: Boolean(q.enable_camera_proctoring),
         timingMode: q.timing_mode || 'quiz',
         sectionalConfig: JSON.parse(q.sectional_config_json || '[]'),
         questionTimeLimitSeconds: q.question_time_limit_seconds || 60,
@@ -2895,23 +2898,23 @@ app.post('/api/quizzes', authenticateAdmin, async (req, res) => {
     await connection.query(
       `INSERT INTO quizzes (
         id, slug, title, description, topic, category, difficulty, time_limit_minutes, passing_percentage, negative_marks, quiz_type, scheduled_start_datetime, scheduled_end_datetime, is_published, created_at, updated_at, author,
-        enable_certificate, enable_anti_cheating, timing_mode, sectional_config_json, question_time_limit_seconds, prevent_prev_section, prevent_early_next_section, prevent_prev_question, prevent_early_next_question,
+        enable_certificate, enable_anti_cheating, enable_camera_proctoring, timing_mode, sectional_config_json, question_time_limit_seconds, prevent_prev_section, prevent_early_next_section, prevent_prev_question, prevent_early_next_question,
         shuffle_questions, shuffle_options, enable_practice_mode, lock_option_on_select, default_language_mode, access_code, allowed_emails, question_view_mode, max_attempts, allow_manual_early_move, result_announcement_datetime, auto_email_results, max_tab_switches, prevent_question_copy, prevent_screenshot, enable_watermark, hide_result_questions,
         publish_at, custom_badge, badge_expires_at, show_badge, show_timer, show_dates
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON DUPLICATE KEY UPDATE 
         slug=?, title=?, description=?, topic=?, category=?, difficulty=?, time_limit_minutes=?, passing_percentage=?, negative_marks=?, quiz_type=?, scheduled_start_datetime=?, scheduled_end_datetime=?, is_published=?, updated_at=?,
-        enable_certificate=?, enable_anti_cheating=?, timing_mode=?, sectional_config_json=?, question_time_limit_seconds=?, prevent_prev_section=?, prevent_early_next_section=?, prevent_prev_question=?, prevent_early_next_question=?,
+        enable_certificate=?, enable_anti_cheating=?, enable_camera_proctoring=?, timing_mode=?, sectional_config_json=?, question_time_limit_seconds=?, prevent_prev_section=?, prevent_early_next_section=?, prevent_prev_question=?, prevent_early_next_question=?,
         shuffle_questions=?, shuffle_options=?, enable_practice_mode=?, lock_option_on_select=?, default_language_mode=?, access_code=?, allowed_emails=?, question_view_mode=?, max_attempts=?, allow_manual_early_move=?, result_announcement_datetime=?, auto_email_results=?, max_tab_switches=?, prevent_question_copy=?, prevent_screenshot=?, enable_watermark=?, hide_result_questions=?,
         publish_at=?, custom_badge=?, badge_expires_at=?, show_badge=?, show_timer=?, show_dates=?`,
       [
         q.id, finalSlug, q.title, q.description, normalizedTopic, q.category || 'General', q.difficulty || 'Medium', q.timeLimitMinutes, q.passingPercentage, q.negativeMarks, q.quizType || 'practice', q.scheduledStartDateTime || null, q.scheduledEndDateTime || null, q.isPublished ? 1 : 0, q.createdAt, q.updatedAt, q.author || 'Admin',
-        q.enableCertificate !== false ? 1 : 0, q.enableAntiCheating ? 1 : 0, q.timingMode || 'quiz', JSON.stringify(q.sectionalConfig || []), q.questionTimeLimitSeconds || 60, q.preventPreviousSectionReturn ? 1 : 0, q.preventEarlyNextSection ? 1 : 0, q.preventPreviousQuestionReturn ? 1 : 0, q.preventEarlyNextQuestion ? 1 : 0,
+        q.enableCertificate !== false ? 1 : 0, q.enableAntiCheating ? 1 : 0, q.enableCameraProctoring ? 1 : 0, q.timingMode || 'quiz', JSON.stringify(q.sectionalConfig || []), q.questionTimeLimitSeconds || 60, q.preventPreviousSectionReturn ? 1 : 0, q.preventEarlyNextSection ? 1 : 0, q.preventPreviousQuestionReturn ? 1 : 0, q.preventEarlyNextQuestion ? 1 : 0,
         q.shuffleQuestions !== false ? 1 : 0, q.shuffleOptions !== false ? 1 : 0, q.enablePracticeMode ? 1 : 0, q.lockOptionOnSelect ? 1 : 0, q.defaultLanguageMode || 'en', q.accessCode || null, q.allowedEmails ? JSON.stringify(q.allowedEmails) : null, q.questionViewMode || 'both', q.maxAttempts || 0, q.allowManualEarlyMove ? 1 : 0, q.resultAnnouncementDateTime || null, q.autoEmailResults !== false ? 1 : 0, q.maxTabSwitches || 3, q.preventQuestionCopy !== false ? 1 : 0, q.preventScreenshot !== false ? 1 : 0, q.enableWatermark !== false ? 1 : 0, q.hideResultQuestions ? 1 : 0,
         q.publishAt || null, q.customBadge || null, q.badgeExpiresAt || null, q.showBadge !== false ? 1 : 0, q.showCountdown !== false ? 1 : 0, q.showDates !== false ? 1 : 0,
 
         finalSlug, q.title, q.description, normalizedTopic, q.category || 'General', q.difficulty || 'Medium', q.timeLimitMinutes, q.passingPercentage, q.negativeMarks, q.quizType || 'practice', q.scheduledStartDateTime || null, q.scheduledEndDateTime || null, q.isPublished ? 1 : 0, q.updatedAt,
-        q.enableCertificate !== false ? 1 : 0, q.enableAntiCheating ? 1 : 0, q.timingMode || 'quiz', JSON.stringify(q.sectionalConfig || []), q.questionTimeLimitSeconds || 60, q.preventPreviousSectionReturn ? 1 : 0, q.preventEarlyNextSection ? 1 : 0, q.preventPreviousQuestionReturn ? 1 : 0, q.preventEarlyNextQuestion ? 1 : 0,
+        q.enableCertificate !== false ? 1 : 0, q.enableAntiCheating ? 1 : 0, q.enableCameraProctoring ? 1 : 0, q.timingMode || 'quiz', JSON.stringify(q.sectionalConfig || []), q.questionTimeLimitSeconds || 60, q.preventPreviousSectionReturn ? 1 : 0, q.preventEarlyNextSection ? 1 : 0, q.preventPreviousQuestionReturn ? 1 : 0, q.preventEarlyNextQuestion ? 1 : 0,
         q.shuffleQuestions !== false ? 1 : 0, q.shuffleOptions !== false ? 1 : 0, q.enablePracticeMode ? 1 : 0, q.lockOptionOnSelect ? 1 : 0, q.defaultLanguageMode || 'en', q.accessCode || null, q.allowedEmails ? JSON.stringify(q.allowedEmails) : null, q.questionViewMode || 'both', q.maxAttempts || 0, q.allowManualEarlyMove ? 1 : 0, q.resultAnnouncementDateTime || null, q.autoEmailResults !== false ? 1 : 0, q.maxTabSwitches || 3, q.preventQuestionCopy !== false ? 1 : 0, q.preventScreenshot !== false ? 1 : 0, q.enableWatermark !== false ? 1 : 0, q.hideResultQuestions ? 1 : 0,
         q.publishAt || null, q.customBadge || null, q.badgeExpiresAt || null, q.showBadge !== false ? 1 : 0, q.showCountdown !== false ? 1 : 0, q.showDates !== false ? 1 : 0
       ]
@@ -3115,7 +3118,8 @@ app.post('/api/sessions/heartbeat', (req, res) => {
     topic,
     percentageComplete,
     userAnswers,
-    questionsCount
+    questionsCount,
+    tabSwitchCount
   } = req.body;
   if (!quizId || !candidateName) return res.status(400).json({ error: 'Missing required fields' });
 
@@ -3147,6 +3151,7 @@ app.post('/api/sessions/heartbeat', (req, res) => {
     percentageComplete: Number(percentageComplete || 0),
     userAnswers: (userAnswers && typeof userAnswers === 'object') ? userAnswers : (prevSession?.userAnswers || {}),
     questionsCount: Number(questionsCount || (prevSession ? prevSession.questionsCount : 0)),
+    tabSwitchCount: Math.max(Number(tabSwitchCount || 0), Number(prevSession?.tabSwitchCount || 0)),
     startedAt,
     lastSeen: now
   });
@@ -3200,7 +3205,8 @@ app.get('/api/sessions/active-exam/:quizId', (req, res) => {
     timeRemaining: session.timeRemaining,
     timeLimitMinutes: session.timeLimitMinutes,
     isUntimed: session.isUntimed,
-    userAnswers: session.userAnswers
+    userAnswers: session.userAnswers,
+    tabSwitchCount: Number(session.tabSwitchCount || 0)
   });
 });
 
@@ -5102,6 +5108,36 @@ app.post('/api/proctoring/log', proctoringLogLimiter, async (req, res) => {
     });
 
     res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Admin-only endpoint to inspect all captured proctoring snapshots & violation logs
+app.get('/api/proctoring/logs', authenticateAdmin, async (req, res) => {
+  try {
+    const limit = Math.min(200, Math.max(1, parseInt(req.query.limit || '100', 10)));
+    const [rows] = await pool.query(
+      `SELECT id, session_id, quiz_id, candidate_name, candidate_email, violation_type, details, snapshot_base64, created_at
+       FROM proctoring_logs
+       ORDER BY id DESC
+       LIMIT ?`,
+      [limit]
+    );
+    res.json({
+      success: true,
+      logs: rows.map(r => ({
+        id: r.id,
+        sessionId: r.session_id,
+        quizId: r.quiz_id,
+        candidateName: r.candidate_name,
+        candidateEmail: r.candidate_email,
+        violationType: r.violation_type,
+        details: r.details,
+        snapshotBase64: r.snapshot_base64 || null,
+        createdAt: r.created_at,
+      })),
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

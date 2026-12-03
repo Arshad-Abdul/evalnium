@@ -156,9 +156,23 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
     !isLastSection &&
     sectionTimeRemainingSeconds > 0;
 
-  const [tabSwitchCount, setTabSwitchCount] = useState(0);
+  const [tabSwitchCount, setTabSwitchCount] = useState<number>(() => {
+    if (!isPreview) {
+      try {
+        const saved = localStorage.getItem(sessionKey);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (typeof parsed.tabSwitchCount === 'number') return parsed.tabSwitchCount;
+        }
+      } catch { }
+    }
+    return 0;
+  });
+  const [lastViolationEvent, setLastViolationEvent] = useState<{ id: number; type: string; details: string } | null>(null);
   const [showAntiCheatWarning, setShowAntiCheatWarning] = useState(false);
   const [isWindowBlurred, setIsWindowBlurred] = useState(false);
+  const graceUntilRef = React.useRef<number>(Date.now() + 8000);
+  const isCameraPromptPendingRef = React.useRef<boolean>(false);
 
   const currentQuestion = activeQuestions[currentQuestionIndex] || activeQuestions[0];
   const currentAnswer = userAnswers[currentQuestion?.id] || {
@@ -221,10 +235,14 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
     const maxViolations = quiz.maxTabSwitches || 3;
     const originalWidth = window.innerWidth;
 
-    const triggerViolation = () => {
+    const triggerViolation = (type: string, details: string) => {
+      if (type === 'WINDOW_BLUR' && (Date.now() < graceUntilRef.current || isCameraPromptPendingRef.current)) {
+        return;
+      }
       setTabSwitchCount((prev) => {
         const nextCount = prev + 1;
         setShowAntiCheatWarning(true);
+        setLastViolationEvent({ id: Date.now() + Math.random(), type, details });
         if (nextCount >= maxViolations) {
           alert(`🚨 ANTI-CHEATING VIOLATION: ${maxViolations} violation${maxViolations > 1 ? 's' : ''} detected. Exam is being automatically submitted now.`);
           handleForceSubmit();
@@ -234,15 +252,23 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
     };
 
     // Tab switch / window minimize
-    const handleVisibilityChange = () => { if (document.hidden) triggerViolation(); };
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        triggerViolation('TAB_SWITCH', 'Candidate switched away from the active examination browser tab.');
+      }
+    };
     // Alt+Tab / clicking another app — only count if tab is still visible to avoid double-counting
-    const handleWindowBlur = () => { if (!document.hidden) triggerViolation(); };
+    const handleWindowBlur = () => {
+      if (!document.hidden) {
+        triggerViolation('WINDOW_BLUR', 'Candidate navigated outside the examination window.');
+      }
+    };
     // Significant resize = probable split-screen; use a flag to avoid counting every drag tick
     let resizeFired = false;
     const handleWindowResize = () => {
       if (!resizeFired && window.innerWidth < originalWidth * 0.70) {
         resizeFired = true;
-        triggerViolation();
+        triggerViolation('WINDOW_RESIZE', 'Significant window resize / split-screen detected during examination.');
         setTimeout(() => { resizeFired = false; }, 10000);
       }
     };
@@ -343,16 +369,17 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
     };
   }, [quiz.preventQuestionCopy, quiz.preventScreenshot]);
 
-  // Save progress & userAnswers to LocalStorage on state update
+  // Save progress, userAnswers & tabSwitchCount to LocalStorage on state update
   useEffect(() => {
     if (isPreview) return;
     try {
       localStorage.setItem(sessionKey, JSON.stringify({
         startTime: examStartTime,
         userAnswers,
+        tabSwitchCount,
       }));
     } catch { }
-  }, [userAnswers, examStartTime, sessionKey, isPreview]);
+  }, [userAnswers, tabSwitchCount, examStartTime, sessionKey, isPreview]);
 
   // 1. Prevent accidental window / tab close or refresh
   useEffect(() => {
@@ -443,7 +470,8 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
           topic: quiz.topic,
           percentageComplete: Math.round((Object.keys(userAnswers).length / Math.max(1, activeQuestions.length)) * 100),
           userAnswers,
-          questionsCount: activeQuestions.length
+          questionsCount: activeQuestions.length,
+          tabSwitchCount
         })
       }).catch(() => { });
     };
@@ -454,7 +482,20 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
     return () => {
       clearInterval(heartbeatInterval);
     };
-  }, [quiz.id, quiz.title, quiz.topic, quiz.timeLimitMinutes, isUntimed, candidateName, currentUser?.email, timeRemainingSeconds, userAnswers, activeQuestions.length]);
+  }, [quiz.id, quiz.title, quiz.topic, quiz.timeLimitMinutes, isUntimed, candidateName, currentUser?.email, timeRemainingSeconds, userAnswers, activeQuestions.length, tabSwitchCount]);
+
+  // Restore server-side tabSwitchCount on refresh so violations cannot be cleared by reloading
+  useEffect(() => {
+    if (isPreview || !quiz.enableAntiCheating) return;
+    fetch(`/api/sessions/active-exam/${encodeURIComponent(quiz.id)}`, { credentials: 'include' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.active && typeof data.tabSwitchCount === 'number' && data.tabSwitchCount > 0) {
+          setTabSwitchCount((prev) => Math.max(prev, data.tabSwitchCount));
+        }
+      })
+      .catch(() => { });
+  }, [quiz.id, quiz.enableAntiCheating, isPreview]);
 
   // Per-question timer
   useEffect(() => {
@@ -824,7 +865,15 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
             candidateName={candidateName}
             candidateEmail={currentUser?.email}
             enabled={Boolean(quiz.enableAntiCheating)}
-            enableCameraProctoring={Boolean(quiz.enableAntiCheating)}
+            enableCameraProctoring={Boolean(quiz.enableCameraProctoring)}
+            violationCount={tabSwitchCount}
+            lastViolation={lastViolationEvent}
+            onCameraPromptPendingChange={(pending) => {
+              isCameraPromptPendingRef.current = pending;
+              if (!pending) {
+                graceUntilRef.current = Math.max(graceUntilRef.current, Date.now() + 1500);
+              }
+            }}
           />
         </div>
       )}

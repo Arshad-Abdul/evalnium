@@ -130,6 +130,7 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
     parseResult.enableCertificate !== undefined ? Boolean(parseResult.enableCertificate) : true
   );
   const [enableAntiCheating, setEnableAntiCheating] = useState(parseResult.enableAntiCheating ?? false);
+  const [enableCameraProctoring, setEnableCameraProctoring] = useState(parseResult.enableCameraProctoring ?? false);
   const [maxAttempts, setMaxAttempts] = useState<number>(parseResult.maxAttempts ?? 0);
   const [maxTabSwitches, setMaxTabSwitches] = useState<number>(parseResult.maxTabSwitches ?? 3);
   const [resultAnnouncementDateTime, setResultAnnouncementDateTime] = useState<string>(parseResult.resultAnnouncementDateTime || '');
@@ -505,6 +506,7 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
       // Granular Admin Controls
       enableCertificate,
       enableAntiCheating,
+      enableCameraProctoring,
       maxAttempts,
       maxTabSwitches,
       resultAnnouncementDateTime: resultAnnouncementDateTime || undefined,
@@ -1645,10 +1647,30 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
               <input
                 type="checkbox"
                 checked={enableAntiCheating}
-                onChange={(e) => setEnableAntiCheating(e.target.checked)}
+                onChange={(e) => {
+                  setEnableAntiCheating(e.target.checked);
+                  if (!e.target.checked) setEnableCameraProctoring(false);
+                }}
                 className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500"
               />
             </label>
+
+            {enableAntiCheating && (
+              <label className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between cursor-pointer hover:border-slate-300 ml-3 sm:ml-4">
+                <div>
+                  <span className="text-xs font-bold text-slate-900 block">📷 Enable Camera Proctoring (Webcam Snapshots)</span>
+                  <span className="text-[11px] text-slate-500 font-medium block">
+                    Captures a webcam photo into MySQL on each violation (viewable in Admin Activity Logs → Camera Snapshots)
+                  </span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={enableCameraProctoring}
+                  onChange={(e) => setEnableCameraProctoring(e.target.checked)}
+                  className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500"
+                />
+              </label>
+            )}
 
             {/* Anti-Piracy Question Copy Protection */}
             <label className="p-3 rounded-xl bg-white border border-slate-200 flex items-center justify-between cursor-pointer hover:border-slate-300">

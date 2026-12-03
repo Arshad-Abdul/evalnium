@@ -7,7 +7,9 @@ interface ProctoringMonitorProps {
   candidateEmail?: string;
   enabled?: boolean;
   enableCameraProctoring?: boolean;
-  onViolationAlert?: (message: string) => void;
+  violationCount?: number;
+  lastViolation?: { id: number; type: string; details: string } | null;
+  onCameraPromptPendingChange?: (pending: boolean) => void;
 }
 
 export const ProctoringMonitor: React.FC<ProctoringMonitorProps> = ({
@@ -15,8 +17,10 @@ export const ProctoringMonitor: React.FC<ProctoringMonitorProps> = ({
   candidateName,
   candidateEmail,
   enabled = true,
-  enableCameraProctoring = true,
-  onViolationAlert,
+  enableCameraProctoring = false,
+  violationCount = 0,
+  lastViolation = null,
+  onCameraPromptPendingChange,
 }) => {
   // If anti-cheating / proctoring is disabled for this quiz, completely disable component and listeners
   const isEnabled = Boolean(enabled);
@@ -26,9 +30,8 @@ export const ProctoringMonitor: React.FC<ProctoringMonitorProps> = ({
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [stream, setStream] = useState<MediaStream | null>(null);
+  const lastHandledViolationIdRef = useRef<number>(0);
   const [cameraActive, setCameraActive] = useState(false);
-  const [violationCount, setViolationCount] = useState(0);
   const [showWarningModal, setShowWarningModal] = useState(false);
   const [warningMessage, setWarningMessage] = useState('');
 
@@ -41,16 +44,21 @@ export const ProctoringMonitor: React.FC<ProctoringMonitorProps> = ({
 
   const sessionId = useRef(`proc_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`).current;
 
-  // Initialize Camera Stream if supported and enabled
+  // Initialize Camera Stream if supported and enabled (with permission-popup blur grace)
   useEffect(() => {
-    if (!isEnabled || !enableCameraProctoring) return;
+    if (!isEnabled || !enableCameraProctoring) {
+      onCameraPromptPendingChange?.(false);
+      return;
+    }
 
     let localStream: MediaStream | null = null;
+    let graceTimer: ReturnType<typeof setTimeout> | null = null;
+    onCameraPromptPendingChange?.(true);
+
     navigator.mediaDevices
       ?.getUserMedia({ video: { width: 320, height: 240 }, audio: false })
       .then((s) => {
         localStream = s;
-        setStream(s);
         setCameraActive(true);
         if (videoRef.current) {
           videoRef.current.srcObject = s;
@@ -59,14 +67,21 @@ export const ProctoringMonitor: React.FC<ProctoringMonitorProps> = ({
       .catch((err) => {
         console.warn('Webcam proctoring not permitted or not available:', err.message);
         setCameraActive(false);
+      })
+      .finally(() => {
+        graceTimer = setTimeout(() => {
+          onCameraPromptPendingChange?.(false);
+        }, 1500);
       });
 
     return () => {
+      if (graceTimer) clearTimeout(graceTimer);
+      onCameraPromptPendingChange?.(false);
       if (localStream) {
         localStream.getTracks().forEach((track) => track.stop());
       }
     };
-  }, [enableCameraProctoring]);
+  }, [isEnabled, enableCameraProctoring]);
 
   const captureSnapshot = (): string | null => {
     if (!videoRef.current || !canvasRef.current || !cameraActive) return null;
@@ -86,64 +101,32 @@ export const ProctoringMonitor: React.FC<ProctoringMonitorProps> = ({
     return null;
   };
 
-  const logViolation = async (violationType: string, details: string) => {
-    const snapshotBase64 = captureSnapshot();
-    setViolationCount((prev) => prev + 1);
-
-    setWarningMessage(details);
-    setShowWarningModal(true);
-    if (onViolationAlert) onViolationAlert(details);
-
-    try {
-      await fetch(`${getApiBaseUrl()}/proctoring/log`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          sessionId,
-          quizId,
-          candidateName,
-          candidateEmail,
-          violationType,
-          details,
-          snapshotBase64,
-        }),
-      });
-    } catch (e) {
-      console.error('Failed to dispatch proctoring violation log:', e);
-    }
-  };
-
-  // Window Blur & Tab Switch Listeners
+  // Synced violation handler: reacts to ExamRunner's single source of truth so counts never mismatch
   useEffect(() => {
-    if (!isEnabled) return;
+    if (!isEnabled || !lastViolation || lastViolation.id === lastHandledViolationIdRef.current) return;
+    lastHandledViolationIdRef.current = lastViolation.id;
 
-    const handleVisibilityChange = () => {
-      if (document.hidden) {
-        logViolation('TAB_SWITCH', 'Candidate switched away from the active examination browser tab.');
-      }
-    };
+    const snapshotBase64 = captureSnapshot();
+    setWarningMessage(lastViolation.details);
+    setShowWarningModal(true);
 
-    const handleWindowBlur = () => {
-      logViolation('WINDOW_BLUR', 'Candidate navigated outside the examination window.');
-    };
-
-    const handleFullscreenChange = () => {
-      if (!document.fullscreenElement) {
-        logViolation('FULLSCREEN_EXIT', 'Candidate exited full-screen examination mode.');
-      }
-    };
-
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    window.addEventListener('blur', handleWindowBlur);
-    document.addEventListener('fullscreenchange', handleFullscreenChange);
-
-    return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-      window.removeEventListener('blur', handleWindowBlur);
-      document.removeEventListener('fullscreenchange', handleFullscreenChange);
-    };
-  }, [quizId, candidateName]);
+    fetch(`${getApiBaseUrl()}/proctoring/log`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({
+        sessionId,
+        quizId,
+        candidateName,
+        candidateEmail,
+        violationType: lastViolation.type,
+        details: lastViolation.details,
+        snapshotBase64,
+      }),
+    }).catch((e) => {
+      console.error('Failed to dispatch proctoring violation log:', e);
+    });
+  }, [isEnabled, lastViolation, quizId, candidateName, candidateEmail]);
 
   return (
     <>

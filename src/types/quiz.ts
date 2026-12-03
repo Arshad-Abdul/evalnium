@@ -64,6 +64,7 @@ export interface Quiz {
   // --- Granular Admin Settings & Rules ---
   enableCertificate?: boolean;
   enableAntiCheating?: boolean;
+  enableCameraProctoring?: boolean;
   maxAttempts?: number; // 0 or undefined = unlimited
   maxTabSwitches?: number; // violations before auto-submit, default 3
   resultAnnouncementDateTime?: string; // ISO string; if set and in future, results are hidden
@@ -156,6 +157,7 @@ export interface ParseResult {
   // Granular Admin Controls
   enableCertificate?: boolean;
   enableAntiCheating?: boolean;
+  enableCameraProctoring?: boolean;
   maxAttempts?: number;
   timingMode?: 'quiz' | 'sectional' | 'question';
   questionTimeLimitSeconds?: number;

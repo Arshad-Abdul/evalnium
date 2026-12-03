@@ -23,7 +23,8 @@ import {
   Radio,
   FileText,
   SlidersHorizontal,
-  ArrowUpDown
+  ArrowUpDown,
+  Camera
 } from 'lucide-react';
 import { ConfirmModal } from '../common/ConfirmModal';
 
@@ -85,6 +86,22 @@ export const AuditLogsManager: React.FC = () => {
   const [viewMode, setViewMode] = useState<'table' | 'terminal'>('table');
   const [autoRefresh, setAutoRefresh] = useState<boolean>(true);
   const [selectedLog, setSelectedLog] = useState<AuditLogItem | null>(null);
+  const [showSnapshotsModal, setShowSnapshotsModal] = useState(false);
+  const [snapshots, setSnapshots] = useState<any[]>([]);
+  const [loadingSnapshots, setLoadingSnapshots] = useState(false);
+
+  const openSnapshotsModal = async () => {
+    setShowSnapshotsModal(true);
+    setLoadingSnapshots(true);
+    try {
+      const res = await fetch('/api/proctoring/logs?limit=100', { credentials: 'include' });
+      if (res.ok) {
+        const data = await res.json();
+        setSnapshots(Array.isArray(data?.logs) ? data.logs : []);
+      }
+    } catch { /* ignore */ }
+    setLoadingSnapshots(false);
+  };
   const [purging, setPurging] = useState<boolean>(false);
   const [pendingPurge, setPendingPurge] = useState<{ daysVal: string; message: string } | null>(null);
 
@@ -550,6 +567,14 @@ export const AuditLogsManager: React.FC = () => {
                   {t.label}
                 </button>
               ))}
+              <button
+                type="button"
+                onClick={openSnapshotsModal}
+                className="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all border bg-slate-900 text-white border-slate-900 hover:bg-slate-800 flex items-center gap-1 cursor-pointer"
+              >
+                <Camera className="w-3 h-3" />
+                <span>Camera Snapshots</span>
+              </button>
             </div>
 
             {/* Severity Filter */}
@@ -944,6 +969,70 @@ export const AuditLogsManager: React.FC = () => {
               >
                 Close Inspector
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showSnapshotsModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-4xl w-full p-5 sm:p-6 space-y-4 my-auto max-h-[88vh] flex flex-col">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <Camera className="w-5 h-5 text-indigo-600" />
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">Proctoring Camera Snapshots (MySQL)</h3>
+                  <p className="text-[11px] text-slate-500">Captured automatically during candidate anti-cheating violations</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSnapshotsModal(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="overflow-y-auto flex-1 space-y-3 pr-1">
+              {loadingSnapshots ? (
+                <div className="py-12 text-center text-xs font-mono text-slate-500">Loading snapshots from MySQL...</div>
+              ) : snapshots.length === 0 ? (
+                <div className="py-12 text-center text-xs text-slate-500">No proctoring violation logs recorded yet.</div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {snapshots.map((snap) => (
+                    <div key={snap.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+                      {snap.snapshotBase64 ? (
+                        <img
+                          src={snap.snapshotBase64}
+                          alt={`Snapshot of ${snap.candidateName}`}
+                          className="w-full h-36 object-cover rounded-lg border border-slate-200 bg-slate-900"
+                        />
+                      ) : (
+                        <div className="w-full h-36 rounded-lg border border-dashed border-slate-300 bg-white flex flex-col items-center justify-center text-[11px] text-slate-400">
+                          <Camera className="w-5 h-5 mb-1 opacity-50" />
+                          <span>No Camera Image (Tab Shield)</span>
+                        </div>
+                      )}
+                      <div className="space-y-0.5 text-xs">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="font-bold text-slate-900 truncate">{snap.candidateName}</span>
+                          <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-mono text-[10px] font-bold shrink-0">
+                            {snap.violationType}
+                          </span>
+                        </div>
+                        {snap.candidateEmail && (
+                          <p className="text-[11px] text-slate-500 truncate">{snap.candidateEmail}</p>
+                        )}
+                        <p className="text-[10px] text-slate-400 font-mono">
+                          {snap.createdAt ? new Date(snap.createdAt).toLocaleString() : ''}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </div>

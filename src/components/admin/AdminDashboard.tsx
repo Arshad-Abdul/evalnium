@@ -690,6 +690,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       // Granular Admin Controls
       enableCertificate: quiz.enableCertificate,
       enableAntiCheating: quiz.enableAntiCheating,
+      enableCameraProctoring: quiz.enableCameraProctoring,
       maxAttempts: quiz.maxAttempts,
       maxTabSwitches: quiz.maxTabSwitches,
       resultAnnouncementDateTime: quiz.resultAnnouncementDateTime,
