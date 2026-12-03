@@ -3207,9 +3207,9 @@ app.post('/api/site/heartbeat', async (req, res) => {
       ON DUPLICATE KEY UPDATE
         ip_address = VALUES(ip_address),
         country = VALUES(country),
-        candidate_name = IF(VALUES(is_registered) = 1, VALUES(candidate_name), 'Guest Candidate'),
-        candidate_email = IF(VALUES(is_registered) = 1, VALUES(candidate_email), NULL),
-        is_registered = VALUES(is_registered),
+        candidate_name = IF(VALUES(candidate_name) NOT IN ('Guest Candidate', 'Anonymous Guest', ''), VALUES(candidate_name), visitor_logs.candidate_name),
+        candidate_email = IF(VALUES(candidate_email) IS NOT NULL AND VALUES(candidate_email) != '', VALUES(candidate_email), visitor_logs.candidate_email),
+        is_registered = IF(VALUES(is_registered) = 1, 1, visitor_logs.is_registered),
         browser = VALUES(browser),
         os = VALUES(os),
         device_type = VALUES(device_type),
