@@ -142,8 +142,8 @@ export const ExamHeader: React.FC<ExamHeaderProps> = ({
 
   return (
     <div className="sticky top-0 z-30 -mx-3 sm:-mx-6 lg:-mx-8 px-3 sm:px-6 lg:px-8 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-2xs">
-      {/* ===== DESKTOP / TABLET SPACIOUS HEADER (md and above) ===== */}
-      <div className="hidden md:flex max-w-7xl mx-auto min-h-[3.75rem] py-1.5 items-center justify-between gap-3 lg:gap-4">
+      {/* ===== DESKTOP SPACIOUS HEADER (lg and above) ===== */}
+      <div className="hidden lg:flex max-w-7xl mx-auto min-h-[3.75rem] py-1.5 items-center justify-between gap-4">
         {/* Left: Subject Code, Paper Title & Quiz Type Under Heading */}
         <div className="flex flex-col justify-center min-w-0 flex-1 overflow-hidden py-0.5">
           <div className="flex items-center gap-2 min-w-0">
@@ -294,8 +294,8 @@ export const ExamHeader: React.FC<ExamHeaderProps> = ({
         </div>
       </div>
 
-      {/* ===== MOBILE OPTIMIZED DEDICATED 2-ROW HEADER (< md) ===== */}
-      <div className="md:hidden py-1.5 space-y-1.5">
+      {/* ===== MOBILE & TABLET DEDICATED 2-ROW HEADER (< lg) ===== */}
+      <div className="lg:hidden py-1.5 space-y-1.5">
         {/* Row 1: Exit Button + Title + Timer + Submit */}
         <div className="flex items-center justify-between gap-1.5">
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
@@ -310,7 +310,7 @@ export const ExamHeader: React.FC<ExamHeaderProps> = ({
                 <LogOut className="w-3.5 h-3.5 text-rose-500" />
               </button>
             )}
-            <h2 className="font-bold text-slate-900 text-xs truncate leading-snug" title={title}>
+            <h2 className="font-bold text-slate-900 text-xs sm:text-sm truncate leading-snug" title={title}>
               {title}
             </h2>
           </div>
