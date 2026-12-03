@@ -6,6 +6,7 @@ interface AuthContextType {
   isAdminAuthenticated: boolean;
   registerCandidate: (name: string, email: string, password?: string, extraData?: CandidateRegistrationData, verificationToken?: string) => Promise<UserProfile>;
   loginCandidate: (email: string, password?: string) => Promise<UserProfile>;
+  loginWithGoogle: (credential: string) => Promise<UserProfile>;
   resetPassword: (email: string, otpOrToken: string, newPassword: string) => Promise<void>;
   checkCandidateExists: (email: string) => Promise<boolean>;
   loginAdmin: (passcode: string) => Promise<boolean>;
@@ -212,6 +213,46 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return user;
   };
 
+  const loginWithGoogle = async (credential: string): Promise<UserProfile> => {
+    const res = await fetch('/api/auth/google', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ credential }),
+      credentials: 'include',
+    });
+
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.error || 'Google Sign-In failed');
+    }
+
+    const data = await res.json();
+    const user: UserProfile = {
+      uid: data.uid,
+      name: data.name,
+      email: data.email,
+      role: data.role,
+      avatarUrl: data.avatarUrl || data.avatar || undefined,
+      targetExam: data.targetExam,
+      phone: data.phone,
+      institution: data.institution,
+      gender: data.gender,
+      occupationStatus: data.occupationStatus,
+      designation: data.designation,
+      universityInstitute: data.universityInstitute,
+      city: data.city,
+      address: data.address,
+      createdAt: data.createdAt,
+    };
+
+    setCurrentUser(user);
+    try {
+      localStorage.setItem(AUTH_USER_CACHE_KEY, JSON.stringify(user));
+    } catch {}
+    setIsAdminAuthenticated(false);
+    return user;
+  };
+
   const resetPassword = async (email: string, otpOrToken: string, newPassword: string): Promise<void> => {
     const isHexToken = /^[a-f0-9]{64}$/i.test(otpOrToken.trim());
     const res = await fetch(`${getApiUrl()}/reset-password`, {
@@ -322,6 +363,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isAdminAuthenticated,
         registerCandidate,
         loginCandidate,
+        loginWithGoogle,
         resetPassword,
         checkCandidateExists,
         loginAdmin,

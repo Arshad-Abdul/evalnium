@@ -120,7 +120,7 @@ interface AuthModalProps {
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess, initialTab = 'signin' }) => {
-  const { registerCandidate, loginCandidate, resetPassword, checkCandidateExists } = useAuth();
+  const { registerCandidate, loginCandidate, loginWithGoogle, resetPassword, checkCandidateExists } = useAuth();
   const [tab, setTab] = useState<'signin' | 'register' | 'forgot_password'>(initialTab || 'signin');
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [showNewPassword, setShowNewPassword] = useState<boolean>(false);
@@ -152,6 +152,66 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   const otpInputRefs = useRef<(HTMLInputElement | null)[]>([]);
+  const googleBtnRef = useRef<HTMLDivElement | null>(null);
+  const [googleClientId, setGoogleClientId] = useState<string>(
+    () => (import.meta as any).env?.VITE_GOOGLE_CLIENT_ID || ''
+  );
+
+  useEffect(() => {
+    if (googleClientId) return;
+    fetch('/api/auth/google-config')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.clientId) setGoogleClientId(data.clientId);
+      })
+      .catch(() => {});
+  }, [googleClientId]);
+
+  useEffect(() => {
+    if (!isOpen || step !== 'details' || tab === 'forgot_password' || !googleClientId) return;
+    let cancelled = false;
+    let attempts = 0;
+
+    const tryInitGoogle = () => {
+      if (cancelled) return;
+      const g = (window as any).google;
+      if (g?.accounts?.id && googleBtnRef.current) {
+        g.accounts.id.initialize({
+          client_id: googleClientId,
+          callback: async (response: { credential?: string }) => {
+            if (!response?.credential) return;
+            setOtpError(null);
+            setIsLoading(true);
+            try {
+              await loginWithGoogle(response.credential);
+              onClose();
+              if (onSuccess) onSuccess();
+            } catch (err: any) {
+              setOtpError(err?.message || 'Google Sign-In failed. Please try again.');
+            } finally {
+              setIsLoading(false);
+            }
+          },
+        });
+        googleBtnRef.current.innerHTML = '';
+        g.accounts.id.renderButton(googleBtnRef.current, {
+          theme: 'outline',
+          size: 'large',
+          shape: 'rectangular',
+          width: Math.min(340, Math.max(240, googleBtnRef.current.clientWidth || 320)),
+          text: tab === 'register' ? 'signup_with' : 'continue_with',
+        });
+        return;
+      }
+      if (attempts < 20) {
+        attempts++;
+        setTimeout(tryInitGoogle, 250);
+      }
+    };
+
+    tryInitGoogle();
+    return () => { cancelled = true; };
+  }, [isOpen, step, tab, googleClientId, loginWithGoogle, onClose, onSuccess]);
 
   const getApiUrl = () => {
     if (typeof window !== 'undefined') {
@@ -490,6 +550,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
         {step === 'details' && (
           <>
             {tab !== 'forgot_password' ? (
+              <>
               <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200">
                 <button
                   type="button"
@@ -520,6 +581,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
                   Create Account
                 </button>
               </div>
+
+              {googleClientId && (
+                <div className="space-y-3 pt-1">
+                  <div ref={googleBtnRef} className="w-full flex justify-center min-h-[40px]" />
+                  <div className="relative flex items-center">
+                    <div className="flex-grow border-t border-slate-200" />
+                    <span className="px-2.5 text-[11px] font-medium text-slate-400 bg-white">
+                      or continue with email
+                    </span>
+                    <div className="flex-grow border-t border-slate-200" />
+                  </div>
+                </div>
+              )}
+              </>
             ) : (
               <div className="flex items-center">
                 <button

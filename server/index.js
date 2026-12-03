@@ -1875,6 +1875,112 @@ app.post('/api/users/login', candidateLoginLimiter, async (req, res) => {
   }
 });
 
+app.get('/api/auth/google-config', (req, res) => {
+  const clientId = (process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID || '').trim();
+  res.json({ clientId });
+});
+
+app.post('/api/auth/google', candidateLoginLimiter, async (req, res) => {
+  try {
+    const { credential } = req.body || {};
+    if (!credential || typeof credential !== 'string') {
+      return res.status(400).json({ error: 'Google credential token is required.' });
+    }
+
+    const expectedClientId = (process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID || '').trim();
+    if (!expectedClientId) {
+      return res.status(500).json({ error: 'Google Sign-In is not configured on the server.' });
+    }
+
+    const verifyRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`, {
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!verifyRes.ok) {
+      return res.status(401).json({ error: 'Invalid or expired Google sign-in token.' });
+    }
+    const payload = await verifyRes.json();
+    if (payload.aud !== expectedClientId) {
+      return res.status(401).json({ error: 'Google token audience mismatch.' });
+    }
+    if (payload.email_verified !== 'true' && payload.email_verified !== true) {
+      return res.status(401).json({ error: 'Google email is not verified.' });
+    }
+
+    const normalizedEmail = String(payload.email || '').trim().toLowerCase();
+    if (!normalizedEmail) {
+      return res.status(400).json({ error: 'Google account did not return an email address.' });
+    }
+    const displayName = String(payload.name || normalizedEmail.split('@')[0] || 'Candidate').trim().slice(0, 120);
+    const pictureUrl = typeof payload.picture === 'string' ? payload.picture : null;
+
+    const [existingRows] = await pool.query('SELECT * FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1', [normalizedEmail]);
+    let user = existingRows[0];
+    let isNewUser = false;
+
+    if (!user) {
+      isNewUser = true;
+      const newUid = `usr_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const createdAt = new Date().toISOString();
+      await pool.query(
+        `INSERT INTO users (uid, name, email, role, target_exam, avatar, created_at)
+         VALUES (?, ?, ?, 'student', 'Library and Information Science', ?, ?)`,
+        [newUid, displayName, normalizedEmail, pictureUrl, createdAt]
+      );
+      const [createdRows] = await pool.query('SELECT * FROM users WHERE uid = ? LIMIT 1', [newUid]);
+      user = createdRows[0];
+    } else if (!user.avatar && pictureUrl) {
+      await pool.query('UPDATE users SET avatar = ? WHERE uid = ?', [pictureUrl, user.uid]);
+      user.avatar = pictureUrl;
+    }
+
+    const sessionToken = crypto.randomBytes(24).toString('hex');
+    await pool.query('UPDATE users SET active_session_token = ? WHERE uid = ?', [sessionToken, user.uid]);
+
+    res.cookie('evalnium_session', JSON.stringify({ uid: user.uid, email: user.email, sessionToken, issuedAt: Date.now() }), {
+      httpOnly: true,
+      secure: isHttpsRequest(req),
+      sameSite: 'lax',
+      signed: true,
+      maxAge: 12 * 60 * 60 * 1000
+    });
+    res.clearCookie('evalnium_admin_session');
+
+    recordAuditLog({
+      eventType: isNewUser ? 'user_register' : 'user_login',
+      severity: isNewUser ? 'success' : 'info',
+      actorName: user.name,
+      actorEmail: user.email,
+      actorRole: user.role || 'student',
+      actionTitle: isNewUser
+        ? `👤 Google Registration: ${user.name} (${user.email})`
+        : `🔑 Google Sign-In: ${user.name} signed into student portal`,
+      detailsText: `Authenticated via Google OAuth 2.0 (${isNewUser ? 'New account' : 'Existing account'}).`,
+      ipAddress: req.ip || '127.0.0.1'
+    });
+
+    res.json({
+      uid: user.uid,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      targetExam: user.target_exam,
+      phone: user.phone,
+      institution: user.institution,
+      gender: user.gender,
+      occupationStatus: user.occupation_status,
+      designation: user.designation,
+      universityInstitute: user.university_institute,
+      city: user.city,
+      address: user.address,
+      avatarUrl: user.avatar || undefined,
+      createdAt: user.created_at
+    });
+  } catch (err) {
+    console.error('❌ Google Auth Error:', err);
+    res.status(500).json({ error: err.message || 'Google authentication failed.' });
+  }
+});
+
 const resetPasswordLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   maxRequests: 10,
