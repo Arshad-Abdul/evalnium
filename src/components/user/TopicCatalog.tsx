@@ -12,6 +12,31 @@ import { parseISTDateMs } from '../../utils/countdown';
 
 const CertificateModal = lazy(() => import('./CertificateModal').then(m => ({ default: m.CertificateModal })));
 
+function formatContestScheduleWindow(startIso: string, endIso?: string, isLiveContest = false): string {
+  const startMs = parseISTDateMs(startIso);
+  const startDate = new Date(isNaN(startMs) ? startIso : startMs);
+  const dateTimeOpts: Intl.DateTimeFormatOptions = {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Asia/Kolkata',
+  };
+  const startStr = startDate.toLocaleDateString('en-IN', dateTimeOpts);
+  if (!isLiveContest || !endIso) return startStr;
+
+  const endMs = parseISTDateMs(endIso);
+  const endDate = new Date(isNaN(endMs) ? endIso : endMs);
+  const istDayOpts: Intl.DateTimeFormatOptions = { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Asia/Kolkata' };
+  const sameDay = startDate.toLocaleDateString('en-CA', istDayOpts) === endDate.toLocaleDateString('en-CA', istDayOpts);
+
+  const endStr = sameDay
+    ? endDate.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' })
+    : endDate.toLocaleDateString('en-IN', dateTimeOpts);
+
+  return `${startStr} – ${endStr}`;
+}
+
 interface TopicCatalogProps {
   quizzes: Quiz[];
   attemptsHistory: QuizAttemptResult[];
@@ -505,14 +530,10 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
                     <div className="flex items-center gap-1.5 text-[11px] text-slate-500 font-mono">
                       <Calendar className="w-3 h-3 text-slate-400 shrink-0" />
                       <span>
-                        {new Date(quiz.scheduledStartDateTime).toLocaleDateString('en-IN', {
-                          day: 'numeric',
-                          month: 'short',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
-                        {quiz.quizType === 'live_contest' && quiz.scheduledEndDateTime && (
-                          <> - {new Date(quiz.scheduledEndDateTime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</>
+                        {formatContestScheduleWindow(
+                          quiz.scheduledStartDateTime,
+                          quiz.scheduledEndDateTime,
+                          quiz.quizType === 'live_contest'
                         )}
                       </span>
                     </div>
@@ -624,14 +645,10 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
                       <div className="flex items-center gap-1.5 text-[11px] text-slate-500 font-mono">
                         <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                         <span>
-                          {new Date(quiz.scheduledStartDateTime).toLocaleDateString('en-IN', {
-                            day: 'numeric',
-                            month: 'short',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
-                          {quiz.quizType === 'live_contest' && quiz.scheduledEndDateTime && (
-                            <> - {new Date(quiz.scheduledEndDateTime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</>
+                          {formatContestScheduleWindow(
+                            quiz.scheduledStartDateTime,
+                            quiz.scheduledEndDateTime,
+                            quiz.quizType === 'live_contest'
                           )}
                         </span>
                       </div>

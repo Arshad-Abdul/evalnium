@@ -73,14 +73,10 @@ const ExamCountdownBadgeInner: React.FC<{ quiz: Quiz; compact?: boolean }> = ({ 
     );
   }
 
-  // Phase 3: Contest has ended
+  // Phase 3: Contest has ended — bottom ExamCountdownAction button already shows "Contest Ended",
+  // so return null here to avoid duplicate closed/ended boxes on the same card.
   if (endMs > 0 && now >= endMs) {
-    return (
-      <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100 border border-slate-200 text-slate-600 text-[11px] font-medium select-none">
-        <Lock className="w-3 h-3 text-slate-400 shrink-0" />
-        <span>Contest Closed</span>
-      </div>
-    );
+    return null;
   }
 
   return null;
