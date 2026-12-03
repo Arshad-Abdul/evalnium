@@ -37,6 +37,16 @@ function formatContestScheduleWindow(startIso: string, endIso?: string, isLiveCo
   return `${startStr} – ${endStr}`;
 }
 
+function formatShortAge(ms: number): string {
+  const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+  if (diffSec < 3600) return `${Math.max(1, Math.floor(diffSec / 60))}m ago`;
+  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+  const days = Math.floor(diffSec / 86400);
+  if (days === 1) return '1d ago';
+  if (days < 30) return `${days}d ago`;
+  return new Date(ms).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+}
+
 interface TopicCatalogProps {
   quizzes: Quiz[];
   attemptsHistory: QuizAttemptResult[];
@@ -213,6 +223,10 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
     return acc;
   }, {});
 
+  const attemptedQuizIds = new Set(myAttempts.map((a) => a.quizId));
+  const nowMs = Date.now();
+  const FORTY_EIGHT_HOURS_MS = 48 * 60 * 60 * 1000;
+
   const preferredOrder = ['Live Contest', 'Daily Quiz', 'PYQ Archive', 'Full Mock Test', 'Topic & Practice Tests'];
   const categoryFolders = Object.entries(categoryMap)
     .sort(([a], [b]) => {
@@ -223,7 +237,49 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
       if (ib !== -1) return 1;
       return a.localeCompare(b);
     })
-    .map(([name, items]) => ({ name, count: items.length, items }));
+    .map(([name, items]) => {
+      let newCount = 0;
+      let hasLiveContest = false;
+      let latestQuiz: Quiz | null = null;
+      let latestMs = 0;
+
+      for (const item of items) {
+        const refMs = item.publishAt
+          ? parseISTDateMs(item.publishAt)
+          : (item.createdAt ? new Date(item.createdAt).getTime() : 0);
+        if (!isNaN(refMs) && refMs > 0) {
+          if (nowMs >= refMs && nowMs - refMs <= FORTY_EIGHT_HOURS_MS) {
+            newCount++;
+          }
+          if (refMs > latestMs) {
+            latestMs = refMs;
+            latestQuiz = item;
+          }
+        }
+        if (item.quizType === 'live_contest' && item.scheduledStartDateTime && item.scheduledEndDateTime) {
+          const sMs = parseISTDateMs(item.scheduledStartDateTime);
+          const eMs = parseISTDateMs(item.scheduledEndDateTime);
+          if (!isNaN(sMs) && !isNaN(eMs) && nowMs >= sMs && nowMs < eMs) {
+            hasLiveContest = true;
+          }
+        }
+      }
+
+      const unattemptedCount = currentUser
+        ? items.filter((item) => !attemptedQuizIds.has(item.id)).length
+        : null;
+
+      return {
+        name,
+        count: items.length,
+        items,
+        newCount,
+        hasLiveContest,
+        unattemptedCount,
+        latestQuiz,
+        latestMs,
+      };
+    });
 
   const isSearching = searchTerm.trim().length > 0;
   const isInsideFolder = selectedCategory !== null || isSearching;
@@ -475,7 +531,7 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
                   }}
                   className={`portal-card-interactive p-5 text-left border-l-4 ${meta.accentClass} flex items-center justify-between gap-4 cursor-pointer group`}
                 >
-                  <div className="space-y-1.5 min-w-0">
+                  <div className="space-y-1.5 min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
                       <FolderOpen className="w-4 h-4 text-slate-500 shrink-0" />
                       <h3 className="text-base font-bold text-slate-900 truncate">
@@ -484,10 +540,28 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
                       <span className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-semibold border ${meta.badgeClass}`}>
                         {folder.count} {folder.count === 1 ? 'Paper' : 'Papers'}
                       </span>
+                      {folder.hasLiveContest ? (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide bg-rose-50 text-rose-700 border border-rose-200">
+                          Live
+                        </span>
+                      ) : folder.newCount > 0 ? (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          {folder.newCount} new
+                        </span>
+                      ) : null}
                     </div>
                     <p className="text-xs text-slate-500 line-clamp-1">
                       {meta.description}
+                      {folder.unattemptedCount !== null && folder.unattemptedCount > 0 && (
+                        <span className="text-slate-600 font-medium"> · {folder.unattemptedCount} unattempted</span>
+                      )}
                     </p>
+                    {folder.latestQuiz && (
+                      <p className="text-[11px] text-slate-400 truncate">
+                        Latest: <span className="text-slate-600 font-medium">{folder.latestQuiz.title}</span>
+                        {folder.latestMs > 0 ? ` · ${formatShortAge(folder.latestMs)}` : ''}
+                      </p>
+                    )}
                   </div>
                   <div className="w-8 h-8 rounded-lg bg-slate-100 group-hover:bg-slate-900 group-hover:text-white text-slate-600 flex items-center justify-center shrink-0 transition-colors">
                     <ChevronRight className="w-4 h-4" />
