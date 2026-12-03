@@ -1210,6 +1210,15 @@ initDatabase();
 
 // STRICT ROLE SEGREGATION & SESSION SANITIZATION MIDDLEWARE
 // Ensures ordinary candidates/students can NEVER inherit or hold administrative privileges
+const CANDIDATE_SESSION_MAX_AGE_MS = 12 * 60 * 60 * 1000;
+
+function isCandidateSessionExpiredOrInvalid(session, dbRow) {
+  if (!session || !session.uid || !session.sessionToken || !session.issuedAt) return true;
+  if (Date.now() - Number(session.issuedAt) > CANDIDATE_SESSION_MAX_AGE_MS) return true;
+  if (dbRow?.active_session_token && session.sessionToken !== dbRow.active_session_token) return true;
+  return false;
+}
+
 app.use(async (req, res, next) => {
   const sessionCookie = req.signedCookies?.evalnium_session;
   if (sessionCookie) {
@@ -1218,8 +1227,8 @@ app.use(async (req, res, next) => {
       if (session?.uid && pool) {
         const [rows] = await pool.query('SELECT uid, name, email, role, active_session_token FROM users WHERE uid = ?', [session.uid]);
         if (rows.length > 0) {
-          // Single-device limit: if user logged in elsewhere, revoke this older session
-          if (rows[0].active_session_token && session.sessionToken !== rows[0].active_session_token) {
+          // Enforce 12-hour max session age, issuedAt presence (revokes legacy cookies), and single-device token
+          if (isCandidateSessionExpiredOrInvalid(session, rows[0])) {
             delete req.signedCookies.evalnium_session;
             if (req.cookies) delete req.cookies.evalnium_session;
             res.clearCookie('evalnium_session', { path: '/' });
@@ -1701,7 +1710,7 @@ app.post('/api/users/register', candidateRegistrationLimiter, async (req, res) =
     await pool.query('UPDATE users SET active_session_token = ? WHERE uid = ?', [sessionToken, user.uid]);
 
     // Set Cryptographically Signed HTTP-Only session cookie (CWE-565 / CWE-614)
-    res.cookie('evalnium_session', JSON.stringify({ uid: user.uid, email: user.email, sessionToken }), {
+    res.cookie('evalnium_session', JSON.stringify({ uid: user.uid, email: user.email, sessionToken, issuedAt: Date.now() }), {
       httpOnly: true,
       secure: isHttpsRequest(req),
       sameSite: 'lax',
@@ -1811,7 +1820,7 @@ app.post('/api/users/login', candidateLoginLimiter, async (req, res) => {
     await pool.query('UPDATE users SET active_session_token = ? WHERE uid = ?', [sessionToken, user.uid]);
 
     // Set Cryptographically Signed HTTP-Only session cookie (CWE-565 / CWE-614)
-    res.cookie('evalnium_session', JSON.stringify({ uid: user.uid, email: user.email, sessionToken }), {
+    res.cookie('evalnium_session', JSON.stringify({ uid: user.uid, email: user.email, sessionToken, issuedAt: Date.now() }), {
       httpOnly: true,
       secure: isHttpsRequest(req),
       sameSite: 'lax',
@@ -2044,7 +2053,7 @@ app.get('/api/users/me', async (req, res) => {
           [session.uid]
         );
         if (rows.length > 0) {
-          if (rows[0].active_session_token && session.sessionToken !== rows[0].active_session_token) {
+          if (isCandidateSessionExpiredOrInvalid(session, rows[0])) {
             res.clearCookie('evalnium_session', { path: '/' });
           } else {
             const { active_session_token: _ignored, ...safeUser } = rows[0];
@@ -3198,9 +3207,9 @@ app.post('/api/site/heartbeat', async (req, res) => {
       ON DUPLICATE KEY UPDATE
         ip_address = VALUES(ip_address),
         country = VALUES(country),
-        candidate_name = IF(VALUES(candidate_name) NOT IN ('Guest Candidate', 'Anonymous Guest', ''), VALUES(candidate_name), visitor_logs.candidate_name),
-        candidate_email = IF(VALUES(candidate_email) IS NOT NULL AND VALUES(candidate_email) != '', VALUES(candidate_email), visitor_logs.candidate_email),
-        is_registered = IF(VALUES(is_registered) = 1, 1, visitor_logs.is_registered),
+        candidate_name = IF(VALUES(is_registered) = 1, VALUES(candidate_name), 'Guest Candidate'),
+        candidate_email = IF(VALUES(is_registered) = 1, VALUES(candidate_email), NULL),
+        is_registered = VALUES(is_registered),
         browser = VALUES(browser),
         os = VALUES(os),
         device_type = VALUES(device_type),
