@@ -436,19 +436,19 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
       )}
 
       {/* Action Footer: Clear Choice & Mark for Review */}
-      <div className="flex items-center justify-between pt-3 border-t border-slate-100">
-        <div className="flex items-center space-x-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={onClearChoice}
             disabled={!hasSelection || isAnswerLocked}
-            className="text-xs text-slate-500 hover:text-slate-800 disabled:opacity-30 font-medium transition-colors"
+            className="text-xs text-slate-500 hover:text-slate-800 disabled:opacity-30 font-medium whitespace-nowrap transition-colors"
             title={isAnswerLocked ? 'Answer is locked in practice mode' : 'Clear your answer choice'}
           >
             Clear Response
           </button>
           {isAnswerLocked && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-900 font-semibold text-[11px]" title="Choice locked to protect exam integrity">
-              <Lock className="w-3 h-3 text-amber-700" />
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-900 font-semibold text-[11px] whitespace-nowrap" title="Choice locked to protect exam integrity">
+              <Lock className="w-3 h-3 text-amber-700 shrink-0" />
               <span>Answer Locked</span>
             </span>
           )}
@@ -456,12 +456,12 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
 
         <button
           onClick={onToggleBookmark}
-          className={`px-3 py-1.5 rounded text-xs font-medium border flex items-center space-x-1.5 transition-colors ${isMarked
+          className={`px-3 py-1.5 rounded text-xs font-medium border flex items-center gap-1.5 whitespace-nowrap transition-colors ${isMarked
               ? 'bg-amber-600 text-white border-amber-700 shadow-xs'
               : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
             }`}
         >
-          <Bookmark className={`w-3.5 h-3.5 ${isMarked ? 'fill-white' : ''}`} />
+          <Bookmark className={`w-3.5 h-3.5 shrink-0 ${isMarked ? 'fill-white' : ''}`} />
           <span>{isMarked ? 'Marked for Review' : 'Mark for Review'}</span>
         </button>
       </div>

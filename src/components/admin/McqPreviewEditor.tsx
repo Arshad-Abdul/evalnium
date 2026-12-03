@@ -720,11 +720,11 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
   };
 
   const renderSaveActionButtons = () => (
-    <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+    <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
       <button
         type="button"
         onClick={handleOpenPreview}
-        className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer shadow-2xs"
+        className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap transition-all cursor-pointer shadow-2xs"
         title="Preview how this exam looks to students before publishing"
       >
         <Eye className="w-3.5 h-3.5 text-slate-600 shrink-0" />
@@ -735,7 +735,7 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
         <button
           type="button"
           onClick={() => handleSaveForm('draft')}
-          className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer"
+          className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap transition-all cursor-pointer"
           title="Save as Draft: hidden from candidates"
         >
           <EyeOff className="w-3.5 h-3.5 text-slate-500 shrink-0" />
@@ -745,7 +745,7 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
         <button
           type="button"
           onClick={() => handleSaveForm('immediate')}
-          className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer"
+          className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap transition-all cursor-pointer"
           title="Make live immediately in student catalog"
         >
           <Eye className="w-3.5 h-3.5 text-slate-500 shrink-0" />
@@ -756,7 +756,7 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
       <button
         type="button"
         onClick={() => handleSaveForm()}
-        className={`px-4 py-2 rounded-xl text-white text-xs font-bold shadow-sm flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+        className={`w-full sm:w-auto px-4 py-2 rounded-xl text-white text-xs font-bold shadow-sm flex items-center justify-center gap-1.5 whitespace-nowrap transition-all cursor-pointer ${
           publishMode === 'immediate'
             ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/20'
             : publishMode === 'scheduled'
@@ -789,7 +789,7 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
   return (
     <div className="space-y-6">
       {/* Top Header & Actions */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white px-5 py-4 rounded-2xl border border-slate-200 shadow-xs">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white px-4 sm:px-5 py-4 rounded-2xl border border-slate-200 shadow-xs max-w-full overflow-hidden">
         <div className="flex items-center gap-3 min-w-0 flex-1">
           <button
             onClick={onBack}
@@ -798,7 +798,7 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
             <ArrowLeft className="w-5 h-5" />
           </button>
           <div className="min-w-0">
-            <h2 className="text-lg sm:text-xl font-bold text-slate-900 truncate">MCQ Verification &amp; Exam Settings</h2>
+            <h2 className="text-base sm:text-xl font-bold text-slate-900 truncate">MCQ Verification &amp; Exam Settings</h2>
             <p className="text-xs text-slate-500 mt-0.5 truncate" title={sourceFileName}>
               Source: <span className="font-medium text-slate-700">{sourceFileName}</span>
               <span className="mx-1.5 text-slate-300">·</span>
@@ -807,13 +807,13 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
           <button
             onClick={() => {
               handleAddEmptyQuestion();
               setActiveEditorTab('questions');
             }}
-            className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
             <span>Add Question</span>
@@ -887,20 +887,20 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
               </span>
             </div>
 
-            <div className="flex items-center gap-1 bg-slate-200/70 p-1 rounded-lg">
+            <div className="flex flex-wrap items-center gap-1 bg-slate-200/70 p-1 rounded-lg w-full sm:w-auto">
               <button
                 type="button"
                 onClick={() => {
                   setPublishMode('immediate');
                   setIsPublished(true);
                 }}
-                className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all flex items-center space-x-1 cursor-pointer ${
+                className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all flex items-center gap-1 whitespace-nowrap cursor-pointer ${
                   publishMode === 'immediate'
                     ? 'bg-emerald-600 text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <Eye className="w-3.5 h-3.5" />
+                <Eye className="w-3.5 h-3.5 shrink-0" />
                 <span>Live Now</span>
               </button>
 
@@ -910,13 +910,13 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
                   setPublishMode('scheduled');
                   setIsPublished(true);
                 }}
-                className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all flex items-center space-x-1 cursor-pointer ${
+                className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all flex items-center gap-1 whitespace-nowrap cursor-pointer ${
                   publishMode === 'scheduled'
                     ? 'bg-indigo-600 text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <Clock className="w-3.5 h-3.5" />
+                <Clock className="w-3.5 h-3.5 shrink-0" />
                 <span>Auto-Publish</span>
               </button>
 
@@ -926,13 +926,13 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
                   setPublishMode('draft');
                   setIsPublished(false);
                 }}
-                className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all flex items-center space-x-1 cursor-pointer ${
+                className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all flex items-center gap-1 whitespace-nowrap cursor-pointer ${
                   publishMode === 'draft'
                     ? 'bg-amber-600 text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <EyeOff className="w-3.5 h-3.5" />
+                <EyeOff className="w-3.5 h-3.5 shrink-0" />
                 <span>Draft</span>
               </button>
             </div>

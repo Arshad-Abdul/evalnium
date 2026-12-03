@@ -925,11 +925,11 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
             </div>
 
             {/* Bottom Navigation Buttons */}
-            <div className="flex items-center justify-between pt-4 border-t border-slate-100">
+            <div className="flex items-center justify-between gap-2 pt-4 border-t border-slate-100">
               <button
                 onClick={handlePrevQuestion}
                 disabled={!canGoPrev}
-                className="px-4 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 text-xs font-bold flex items-center space-x-1.5 transition-all"
+                className="px-3.5 sm:px-4 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition-all"
               >
                 <ChevronLeft className="w-4 h-4" />
                 <span>Previous (←)</span>
