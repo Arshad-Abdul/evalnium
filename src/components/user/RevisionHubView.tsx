@@ -20,6 +20,7 @@ import {
 import { AudioPlayerButton } from '../common/AudioPlayerButton';
 import { FormattedQuestionStem } from '../common/FormattedQuestionStem';
 import { useAuth } from '../../context/AuthContext';
+import { useAntiPiracyGuard, ForensicWatermark, ScreenshotBlurShield } from '../common/AntiPiracyGuard';
 import {
   getStoredSavedEntries,
   removeBookmarkedQuestion,
@@ -53,6 +54,7 @@ export const RevisionHubView: React.FC<RevisionHubViewProps> = ({
   onNavigateToDoubts,
 }) => {
   const { currentUser } = useAuth();
+  const { isWindowBlurred } = useAntiPiracyGuard({ preventCopy: true, preventScreenshot: true });
   const [entries, setEntries] = useState<SavedQuestionEntry[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -341,8 +343,14 @@ export const RevisionHubView: React.FC<RevisionHubViewProps> = ({
             return (
               <div
                 key={`${entry.quizId || 'quiz'}_${entry.id}`}
-                className="p-4 sm:p-5 rounded-xl border border-slate-200 bg-white space-y-4 shadow-2xs hover:border-slate-300 transition-all"
+                className="p-4 sm:p-5 rounded-xl border border-slate-200 bg-white space-y-4 shadow-2xs hover:border-slate-300 transition-all relative overflow-hidden select-none"
               >
+                <ScreenshotBlurShield visible={isWindowBlurred} />
+                <ForensicWatermark
+                  candidateName={currentUser?.name}
+                  candidateEmail={currentUser?.email}
+                  uid={currentUser?.uid}
+                />
                 {/* Header Row: Q Number + Exam Paper Title + Topic + Actions */}
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                   <div className="flex flex-wrap items-center gap-2">

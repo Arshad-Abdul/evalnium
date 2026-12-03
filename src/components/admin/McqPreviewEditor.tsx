@@ -143,6 +143,7 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
   const [preventQuestionCopy, setPreventQuestionCopy] = useState<boolean>(parseResult.preventQuestionCopy ?? true);
   const [preventScreenshot, setPreventScreenshot] = useState<boolean>(parseResult.preventScreenshot ?? true);
   const [enableWatermark, setEnableWatermark] = useState<boolean>(parseResult.enableWatermark ?? true);
+  const [hideResultQuestions, setHideResultQuestions] = useState<boolean>(parseResult.hideResultQuestions ?? false);
   const [notifyCandidates, setNotifyCandidates] = useState<boolean>(false);
 
 
@@ -517,6 +518,7 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
       preventQuestionCopy,
       preventScreenshot,
       enableWatermark,
+      hideResultQuestions,
       notifyCandidates,
       sectionalConfig: (() => {
         // Build sequential auto-ranges for 'auto' sections; use manual picks for 'manual' sections
@@ -1700,6 +1702,25 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
                 checked={enableWatermark}
                 onChange={(e) => setEnableWatermark(e.target.checked)}
                 className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
+              />
+            </label>
+
+            {/* Score-Only Result Mode (Hide Questions & Answer Key after Submit) */}
+            <label className="p-3 rounded-xl bg-white border border-slate-200 flex items-center justify-between cursor-pointer hover:border-slate-300">
+              <div>
+                <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                  <Lock className="w-3.5 h-3.5 text-amber-600" />
+                  Score-Only Result (Hide Questions After Submit)
+                </span>
+                <span className="text-[11px] text-slate-500 font-medium block">
+                  Candidates see Score, Rank &amp; Certificate only — question paper &amp; answer key stay hidden in Result Review
+                </span>
+              </div>
+              <input
+                type="checkbox"
+                checked={hideResultQuestions}
+                onChange={(e) => setHideResultQuestions(e.target.checked)}
+                className="w-4 h-4 rounded text-amber-600 focus:ring-amber-500"
               />
             </label>
 

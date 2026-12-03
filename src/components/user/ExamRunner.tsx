@@ -6,6 +6,7 @@ import { QuestionPalette } from '../exam/QuestionPalette';
 import { QuestionCard } from '../exam/QuestionCard';
 import { ProctoringMonitor } from '../exam/ProctoringMonitor';
 import { useAuth } from '../../context/AuthContext';
+import { ForensicWatermark } from '../common/AntiPiracyGuard';
 
 interface ExamRunnerProps {
   quiz: Quiz;
@@ -881,18 +882,13 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 items-start">
           {/* Question Box */}
           <div className="lg:col-span-3 bg-white p-5 sm:p-8 rounded-2xl border border-slate-200 shadow-xs flex flex-col space-y-6 relative overflow-hidden">
-            {/* Dynamic Anti-Leak Security Watermark */}
+            {/* Dynamic Anti-Leak Forensic Watermark (z-20 above card background) */}
             {quiz.enableWatermark !== false && (
-              <div
-                className="absolute inset-0 pointer-events-none select-none overflow-hidden z-0 flex flex-wrap items-center justify-around opacity-[0.035] rotate-[-22deg] scale-125"
-                aria-hidden="true"
-              >
-                {Array.from({ length: 16 }).map((_, i) => (
-                  <div key={i} className="p-8 text-xs font-mono font-bold text-slate-900 tracking-wider">
-                    {candidateName || 'Candidate'} • {currentUser?.email || 'Evalnium'} • UID:{currentUser?.uid ? currentUser.uid.slice(-6) : 'CBT'}
-                  </div>
-                ))}
-              </div>
+              <ForensicWatermark
+                candidateName={candidateName}
+                candidateEmail={currentUser?.email}
+                uid={currentUser?.uid}
+              />
             )}
 
             {/* Snipping Tool / Window Blur Privacy Shield */}

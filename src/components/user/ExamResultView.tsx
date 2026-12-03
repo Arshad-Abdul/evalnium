@@ -10,6 +10,7 @@ import { CertificateModal } from './CertificateModal';
 import { QuestionDiscussion } from '../exam/QuestionDiscussion';
 import { useAuth } from '../../context/AuthContext';
 import { getQuizTypeDescriptor } from '../../utils/badgeHelper';
+import { useAntiPiracyGuard, ForensicWatermark, ScreenshotBlurShield } from '../common/AntiPiracyGuard';
 import {
   saveBookmarkedQuestion,
   removeBookmarkedQuestion,
@@ -32,6 +33,10 @@ export const ExamResultView: React.FC<ExamResultViewProps> = ({
   isPreview = false,
 }) => {
   const { currentUser } = useAuth();
+  const { isWindowBlurred } = useAntiPiracyGuard({
+    preventCopy: !isPreview && quiz.preventQuestionCopy !== false,
+    preventScreenshot: !isPreview && quiz.preventScreenshot !== false,
+  });
   const [filterType, setFilterType] = useState<'all' | 'correct' | 'wrong' | 'skipped'>('all');
   const [languageMode, setLanguageMode] = useState<'dual' | 'en' | 'hi'>('dual');
   const [allAttempts, setAllAttempts] = useState<QuizAttemptResult[]>([]);
@@ -524,7 +529,17 @@ export const ExamResultView: React.FC<ExamResultViewProps> = ({
       </div>
 
       {/* Question-by-Question Audit & Explanations */}
-      <div className="space-y-4">
+      {quiz.hideResultQuestions && !isPreview ? (
+        <div className="portal-card p-6 bg-white border border-slate-200 text-center space-y-2">
+          <AlertCircle className="w-7 h-7 text-indigo-600 mx-auto" />
+          <h3 className="text-sm font-bold text-slate-900">Score-Only Result Mode</h3>
+          <p className="text-xs text-slate-500 max-w-md mx-auto">
+            Question paper &amp; answer key review is restricted by the exam administrator to protect question bank integrity.
+          </p>
+        </div>
+      ) : (
+      <div className={`space-y-4 ${quiz.preventQuestionCopy !== false ? 'select-none' : ''}`}>
+        <ScreenshotBlurShield visible={!isPreview && isWindowBlurred && quiz.preventScreenshot !== false} />
 
         {/* Filter Strip */}
         <div className="portal-card p-3.5 bg-white border border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -600,8 +615,15 @@ export const ExamResultView: React.FC<ExamResultViewProps> = ({
             return (
               <div
                 key={q.id}
-                className="portal-card p-5 bg-white border border-slate-200 space-y-3.5"
+                className="portal-card p-5 bg-white border border-slate-200 space-y-3.5 relative overflow-hidden"
               >
+                {quiz.enableWatermark !== false && (
+                  <ForensicWatermark
+                    candidateName={result.candidateName}
+                    candidateEmail={result.candidateEmail || currentUser?.email}
+                    uid={currentUser?.uid}
+                  />
+                )}
                 {/* Question Status Bar */}
                 <div className="flex flex-wrap items-center justify-between gap-2.5 pb-2 border-b border-slate-100">
                   <div className="flex items-center space-x-2">
@@ -866,6 +888,7 @@ export const ExamResultView: React.FC<ExamResultViewProps> = ({
           })}
         </div>
       </div>
+      )}
 
       {/* Official Verifiable Certificate Modal */}
       {showCertModal && (

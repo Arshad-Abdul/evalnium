@@ -86,6 +86,7 @@ export interface Quiz {
   preventQuestionCopy?: boolean; // Anti-piracy guard: disables question text selection, copying, and right-click during exam
   preventScreenshot?: boolean; // Anti-screenshot guard: blocks PrtScn, Snipping Tool blur shield, Print/PDF blocking
   enableWatermark?: boolean; // Dynamic candidate forensic watermark (Name, Email, UID)
+  hideResultQuestions?: boolean; // Score-only result: hides question paper & answer key in post-exam result review
 
   notifyCandidates?: boolean; // If true, triggers new_exam_alert email broadcast to all candidates upon publishing
 
@@ -178,6 +179,7 @@ export interface ParseResult {
   preventQuestionCopy?: boolean;
   preventScreenshot?: boolean;
   enableWatermark?: boolean;
+  hideResultQuestions?: boolean;
 
   publishAt?: string;
   customBadge?: string;

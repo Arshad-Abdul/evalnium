@@ -5,6 +5,7 @@ import { AudioPlayerButton } from '../common/AudioPlayerButton';
 import { getItemPrefix, cleanItemText } from '../../utils/parsers';
 import { FormattedQuestionStem } from '../common/FormattedQuestionStem';
 import { useAuth } from '../../context/AuthContext';
+import { useAntiPiracyGuard, ForensicWatermark } from '../common/AntiPiracyGuard';
 
 export interface SavedQuestionEntry {
   id: string;
@@ -146,6 +147,7 @@ export function removeBookmarkedQuestion(qId: string, uid?: string): SavedQuesti
 
 export const RevisionHubModal: React.FC<RevisionHubModalProps> = ({ isOpen, onClose }) => {
   const { currentUser } = useAuth();
+  useAntiPiracyGuard({ preventCopy: isOpen, preventScreenshot: isOpen });
   const [entries, setEntries] = useState<SavedQuestionEntry[]>([]);
 
   useEffect(() => {
@@ -210,7 +212,12 @@ export const RevisionHubModal: React.FC<RevisionHubModalProps> = ({ isOpen, onCl
             entries.map((entry, idx) => {
               const q = entry.question;
               return (
-              <div key={entry.id} className="p-5 rounded-xl border border-slate-200 bg-white space-y-3 shadow-xs">
+              <div key={entry.id} className="p-5 rounded-xl border border-slate-200 bg-white space-y-3 shadow-xs relative overflow-hidden select-none">
+                <ForensicWatermark
+                  candidateName={currentUser?.name}
+                  candidateEmail={currentUser?.email}
+                  uid={currentUser?.uid}
+                />
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="w-6 h-6 rounded bg-slate-100 text-slate-700 font-mono font-bold text-xs flex items-center justify-center border">

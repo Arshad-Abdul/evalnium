@@ -331,14 +331,19 @@ export const ExamHeader: React.FC<ExamHeaderProps> = ({
           </div>
         </div>
 
-        {/* Row 2: Quiz Type Details + Inline Language Toggle + Palette */}
+        {/* Row 2: Subject + Quiz Type Details + Inline Language Toggle + Palette */}
         <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100 text-[11px]">
-          {/* Left: Quiz Type Badge + Label */}
-          <div className="flex items-center gap-1.5 min-w-0 flex-1 truncate">
+          {/* Left: Subject Pill + Quiz Type Badge + Label */}
+          <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
+            {topic && (
+              <span className="inline-block px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-[10px] font-semibold border border-slate-200 max-w-[115px] sm:max-w-[170px] truncate shrink-0" title={topic}>
+                {topic}
+              </span>
+            )}
             <span className={`inline-flex items-center font-mono font-bold tracking-wider uppercase border text-[9.5px] px-1.5 py-0.2 rounded shadow-2xs shrink-0 select-none ${typeInfo.badgeColorClass}`}>
               {typeInfo.shortBadge}
             </span>
-            <span className="font-medium text-slate-600 truncate text-[11px]">
+            <span className="hidden sm:inline font-medium text-slate-600 truncate text-[11px]">
               {typeInfo.label}
             </span>
           </div>
