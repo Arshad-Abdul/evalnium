@@ -763,11 +763,24 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
   const handleConfirmSubmit = useCallback(() => {
     isSubmittingRef.current = true;
     clearSession();
+    if (!isPreview) {
+      fetch('/api/sessions/end', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        keepalive: true,
+        body: JSON.stringify({
+          quizId: quiz.id,
+          candidateName: candidateName || currentUser?.name || 'Candidate',
+          candidateEmail: currentUser?.email || null,
+        }),
+      }).catch(() => {});
+    }
     setShowSubmitModal(false);
     setShowExitPromptModal(false);
     const result = calculateResults();
     onFinishExam(result);
-  }, [calculateResults, clearSession, onFinishExam]);
+  }, [calculateResults, clearSession, onFinishExam, isPreview, quiz.id, candidateName, currentUser?.name, currentUser?.email]);
 
   const answeredCount = Object.values(userAnswers).filter((a) => {
     if (a.selectedOptionIds && a.selectedOptionIds.length > 0) return true;

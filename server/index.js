@@ -3204,10 +3204,21 @@ app.get('/api/sessions/active-exam/:quizId', (req, res) => {
   });
 });
 
+app.post('/api/sessions/end', (req, res) => {
+  const { quizId, candidateName, candidateEmail } = req.body || {};
+  if (!quizId) return res.json({ success: true });
+  const authenticatedCandidate = getAuthenticatedCandidate(req);
+  const email = authenticatedCandidate?.email || candidateEmail;
+  const name = authenticatedCandidate?.name || candidateName;
+  if (email) activeSessions.delete(`${quizId}_${email}`);
+  if (name) activeSessions.delete(`${quizId}_${name}`);
+  res.json({ success: true });
+});
+
 app.get('/api/sessions/live', authenticateAdmin, (req, res) => {
   const now = Date.now();
-  // Filter out stale sessions where last ping was more than 3 minutes ago
-  const sessions = Array.from(activeSessions.values()).filter(s => (now - s.lastSeen) <= 3 * 60 * 1000);
+  // Filter out stale sessions where last ping was more than 60 seconds ago
+  const sessions = Array.from(activeSessions.values()).filter(s => (now - s.lastSeen) <= 60 * 1000);
   res.json(sessions);
 });
 
