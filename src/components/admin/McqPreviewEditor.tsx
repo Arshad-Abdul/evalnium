@@ -126,7 +126,9 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
   const [showSuggestions, setShowSuggestions] = useState<boolean>(false);
 
   // --- Granular Admin Settings & Rules ---
-  const [enableCertificate, setEnableCertificate] = useState(typeof parseResult.enableCertificate === 'boolean' ? parseResult.enableCertificate : true);
+  const [enableCertificate, setEnableCertificate] = useState<boolean>(
+    parseResult.enableCertificate !== undefined ? Boolean(parseResult.enableCertificate) : true
+  );
   const [enableAntiCheating, setEnableAntiCheating] = useState(parseResult.enableAntiCheating ?? false);
   const [maxAttempts, setMaxAttempts] = useState<number>(parseResult.maxAttempts ?? 0);
   const [maxTabSwitches, setMaxTabSwitches] = useState<number>(parseResult.maxTabSwitches ?? 3);

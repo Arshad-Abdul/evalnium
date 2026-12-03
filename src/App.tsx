@@ -4,6 +4,7 @@ import type { Announcement } from './types/announcement';
 import {
   getStoredQuizzes,
   saveQuiz,
+  saveQuizToCloud,
   toggleQuizPublishInCloud,
   deleteQuiz,
   getStoredResults,
@@ -212,7 +213,7 @@ function MainAppContent() {
                     hasActiveSession = true;
                   }
                 }
-              } catch {}
+              } catch { }
             }
 
             if (hasActiveSession && currentUser) {
@@ -464,7 +465,7 @@ function MainAppContent() {
                   hasActiveSession = true;
                 }
               }
-            } catch {}
+            } catch { }
           }
 
           if (hasActiveSession && currentUser) {
@@ -613,10 +614,11 @@ function MainAppContent() {
     syncUrl('/', true);
   };
 
-  const handleSaveQuiz = (quiz: Quiz) => {
-    const updated = saveQuiz(quiz);
+  const handleSaveQuiz = async (quiz: Quiz) => {
+    const updated = saveQuiz(quiz, true);
     setQuizzes(updated);
-    refreshDataFromMySQL();
+    await saveQuizToCloud(quiz);
+    await refreshDataFromMySQL();
   };
 
   const handleDeleteQuiz = (id: string) => {

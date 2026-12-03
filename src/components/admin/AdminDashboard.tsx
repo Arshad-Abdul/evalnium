@@ -703,6 +703,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       preventQuestionCopy: quiz.preventQuestionCopy,
       preventScreenshot: quiz.preventScreenshot,
       enableWatermark: quiz.enableWatermark,
+      hideResultQuestions: quiz.hideResultQuestions,
       questionViewMode: quiz.questionViewMode || 'both',
       allowManualEarlyMove: quiz.allowManualEarlyMove,
       sectionalConfig: quiz.sectionalConfig?.map(sec => ({

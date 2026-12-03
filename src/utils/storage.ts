@@ -86,7 +86,27 @@ export function getStoredQuizzes(): Quiz[] {
   }
 }
 
-export function saveQuiz(quiz: Quiz): Quiz[] {
+export async function saveQuizToCloud(quiz: Quiz): Promise<boolean> {
+  try {
+    const res = await fetch(`${getApiBaseUrl()}/quizzes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(quiz),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      console.error('❌ MySQL quiz save failed:', res.status, err);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error('❌ MySQL quiz save network error:', err);
+    return false;
+  }
+}
+
+export function saveQuiz(quiz: Quiz, skipCloudSync = false): Quiz[] {
   const quizzes = getStoredQuizzes();
   const existingIdx = quizzes.findIndex(q => q.id === quiz.id);
   
@@ -104,20 +124,9 @@ export function saveQuiz(quiz: Quiz): Quiz[] {
     console.warn('LocalStorage limit reached when saving quiz:', e);
   }
 
-  // Push to MySQL Server async
-  fetch(`${getApiBaseUrl()}/quizzes`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    credentials: 'include',
-    body: JSON.stringify(quiz),
-  }).then(async res => {
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      console.error('❌ MySQL quiz save failed:', res.status, err);
-    }
-  }).catch(err => {
-    console.error('❌ MySQL quiz save network error:', err);
-  });
+  if (!skipCloudSync) {
+    saveQuizToCloud(quiz);
+  }
 
   return updated;
 }
