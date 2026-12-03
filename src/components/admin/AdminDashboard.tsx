@@ -593,7 +593,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   // Visitor Telemetry Pagination & Slicing
   const allVisitorLogs = visitorsData?.recentVisitorLogs || [];
-  const activeVisitorSessionIds = new Set((visitorsData?.activeVisitors || []).map(a => a.sessionId));
+  const activeVisitorMap = new Map<string, any>((visitorsData?.activeVisitors || []).map((a: any) => [a.sessionId, a]));
+  const activeVisitorSessionIds = new Set(activeVisitorMap.keys());
 
   const filteredVisitorLogs = allVisitorLogs.filter(v => {
     const isActive = activeVisitorSessionIds.has(v.sessionId);
@@ -2413,7 +2414,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         </tr>
                       ) : (
                         paginatedVisitorLogs.map((v, idx) => {
-                          const isActive = activeVisitorSessionIds.has(v.sessionId);
+                          const liveVisitor = activeVisitorMap.get(v.sessionId);
+                          const isActive = Boolean(liveVisitor);
                           const lastSeenDate = v.lastSeen ? new Date(v.lastSeen) : null;
                           const firstSeenDate = v.firstSeen ? new Date(v.firstSeen) : null;
                           const secsSince = lastSeenDate ? Math.round((Date.now() - lastSeenDate.getTime()) / 1000) : 9999;
@@ -2456,11 +2458,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               <td className="px-4 py-3">
                                 {v.isRegistered ? (
                                   <div className="space-y-0.5">
-                                    <div className="flex items-center space-x-1.5">
+                                    <div className="flex items-center flex-wrap gap-1.5">
                                       <span className="font-bold text-slate-900">{v.candidateName || 'Registered User'}</span>
                                       <span className="px-1.5 py-0.2 rounded text-[9px] font-extrabold uppercase bg-indigo-50 text-indigo-700 border border-indigo-200">
                                         Member
                                       </span>
+                                      {isActive && (
+                                        liveVisitor?.isRegistered ? (
+                                          <span className="px-1.5 py-0.2 rounded text-[9px] font-bold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                            Signed In
+                                          </span>
+                                        ) : (
+                                          <span className="px-1.5 py-0.2 rounded text-[9px] font-bold uppercase bg-amber-50 text-amber-700 border border-amber-200" title="12h session expired or logged out — currently browsing as Guest">
+                                            Logged Out (Guest)
+                                          </span>
+                                        )
+                                      )}
                                     </div>
                                     <div className="text-[10px] text-slate-500 font-mono">{v.candidateEmail || 'No email stored'}</div>
                                   </div>
