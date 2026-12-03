@@ -583,9 +583,27 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
               </div>
 
               {googleClientId && (
-                <div className="space-y-3 pt-1">
+                <div className="space-y-2.5 pt-1">
                   <div ref={googleBtnRef} className="w-full flex justify-center min-h-[40px]" />
-                  <div className="relative flex items-center">
+                  <p className="text-[10.5px] text-center text-slate-500 leading-snug px-2">
+                    By continuing with Google, you agree to Evalnium&apos;s{' '}
+                    <button
+                      type="button"
+                      onClick={() => setLegalDoc('terms')}
+                      className="text-indigo-600 hover:underline font-semibold cursor-pointer"
+                    >
+                      Terms &amp; Conditions
+                    </button>{' '}
+                    and{' '}
+                    <button
+                      type="button"
+                      onClick={() => setLegalDoc('privacy')}
+                      className="text-indigo-600 hover:underline font-semibold cursor-pointer"
+                    >
+                      Privacy Policy
+                    </button>.
+                  </p>
+                  <div className="relative flex items-center pt-0.5">
                     <div className="flex-grow border-t border-slate-200" />
                     <span className="px-2.5 text-[11px] font-medium text-slate-400 bg-white">
                       or continue with email

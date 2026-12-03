@@ -1920,17 +1920,32 @@ app.post('/api/auth/google', candidateLoginLimiter, async (req, res) => {
     if (!user) {
       isNewUser = true;
       const newUid = `usr_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-      const createdAt = new Date().toISOString();
+      const nowIso = new Date().toISOString();
       await pool.query(
-        `INSERT INTO users (uid, name, email, role, target_exam, avatar, created_at)
-         VALUES (?, ?, ?, 'student', 'Library and Information Science', ?, ?)`,
-        [newUid, displayName, normalizedEmail, pictureUrl, createdAt]
+        `INSERT INTO users (uid, name, email, role, target_exam, avatar, auth_provider, terms_accepted_at, created_at)
+         VALUES (?, ?, ?, 'student', 'Library and Information Science', ?, 'google', ?, ?)`,
+        [newUid, displayName, normalizedEmail, pictureUrl, nowIso, nowIso]
       );
       const [createdRows] = await pool.query('SELECT * FROM users WHERE uid = ? LIMIT 1', [newUid]);
       user = createdRows[0];
-    } else if (!user.avatar && pictureUrl) {
-      await pool.query('UPDATE users SET avatar = ? WHERE uid = ?', [pictureUrl, user.uid]);
-      user.avatar = pictureUrl;
+    } else {
+      const updates = [];
+      const updateVals = [];
+      if (!user.avatar && pictureUrl) {
+        updates.push('avatar = ?');
+        updateVals.push(pictureUrl);
+        user.avatar = pictureUrl;
+      }
+      if (!user.terms_accepted_at) {
+        const nowIso = new Date().toISOString();
+        updates.push('terms_accepted_at = ?');
+        updateVals.push(nowIso);
+        user.terms_accepted_at = nowIso;
+      }
+      if (updates.length > 0) {
+        updateVals.push(user.uid);
+        await pool.query(`UPDATE users SET ${updates.join(', ')} WHERE uid = ?`, updateVals);
+      }
     }
 
     const sessionToken = crypto.randomBytes(24).toString('hex');
