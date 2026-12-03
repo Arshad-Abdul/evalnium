@@ -27,9 +27,10 @@ export const PRESET_AVATARS = [
 interface EditProfileModalProps {
   isOpen: boolean;
   onClose: () => void;
+  isOnboarding?: boolean;
 }
 
-export const EditProfileModal: React.FC<EditProfileModalProps> = ({ isOpen, onClose }) => {
+export const EditProfileModal: React.FC<EditProfileModalProps> = ({ isOpen, onClose, isOnboarding = false }) => {
   const { currentUser, updateUserProfile } = useAuth();
 
   const [name, setName] = useState('');
@@ -180,8 +181,14 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({ isOpen, onCl
               <User className="w-5 h-5" />
             </div>
             <div className="min-w-0 flex-1">
-              <h3 className="text-base sm:text-lg font-bold text-slate-900 truncate">Edit Student Profile</h3>
-              <p className="text-[11px] sm:text-xs text-slate-500 font-medium truncate">Update your candidate details &amp; exam goal</p>
+              <h3 className="text-base sm:text-lg font-bold text-slate-900 truncate">
+                {isOnboarding ? 'Complete Your Profile' : 'Edit Student Profile'}
+              </h3>
+              <p className="text-[11px] sm:text-xs text-slate-500 font-medium truncate">
+                {isOnboarding
+                  ? 'Add your candidate category, target exam & city'
+                  : 'Update your candidate details & exam goal'}
+              </p>
             </div>
           </div>
           <button

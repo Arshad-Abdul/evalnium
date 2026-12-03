@@ -210,6 +210,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       localStorage.setItem(AUTH_USER_CACHE_KEY, JSON.stringify(user));
     } catch {}
     setIsAdminAuthenticated(false);
+    if (data.isNewUser || (!user.city && !user.phone)) {
+      window.dispatchEvent(new Event('evalnium:complete-profile'));
+    }
     return user;
   };
 
@@ -250,6 +253,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       localStorage.setItem(AUTH_USER_CACHE_KEY, JSON.stringify(user));
     } catch {}
     setIsAdminAuthenticated(false);
+    if (data.isNewUser || (!user.city && !user.phone)) {
+      window.dispatchEvent(new Event('evalnium:complete-profile'));
+    }
     return user;
   };
 

@@ -1868,7 +1868,8 @@ app.post('/api/users/login', candidateLoginLimiter, async (req, res) => {
       city: user.city,
       address: user.address,
       avatarUrl: user.avatar || undefined,
-      createdAt: user.created_at
+      createdAt: user.created_at,
+      isNewUser
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1988,7 +1989,8 @@ app.post('/api/auth/google', candidateLoginLimiter, async (req, res) => {
       city: user.city,
       address: user.address,
       avatarUrl: user.avatar || undefined,
-      createdAt: user.created_at
+      createdAt: user.created_at,
+      isNewUser
     });
   } catch (err) {
     console.error('❌ Google Auth Error:', err);

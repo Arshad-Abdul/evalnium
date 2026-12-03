@@ -24,6 +24,7 @@ import { Navbar } from './components/Navbar';
 import { AdminLockModal } from './components/admin/AdminLockModal';
 import { TopicCatalog } from './components/user/TopicCatalog';
 import { AuthModal } from './components/auth/AuthModal';
+import { EditProfileModal } from './components/auth/EditProfileModal';
 import { QuizInstructionsModal } from './components/user/QuizInstructionsModal';
 import { ScrollToTopButton } from './components/common/ScrollToTopButton';
 import { AnnouncementBanner } from './components/user/AnnouncementBanner';
@@ -89,6 +90,13 @@ function MainAppContent() {
   const [showAdminLockModal, setShowAdminLockModal] = useState<boolean>(false);
   const [showRevisionHubModal, setShowRevisionHubModal] = useState<boolean>(false);
   const [showAuthModal, setShowAuthModal] = useState<boolean>(false);
+  const [showCompleteProfileModal, setShowCompleteProfileModal] = useState<boolean>(false);
+
+  useEffect(() => {
+    const onCompleteProfile = () => setShowCompleteProfileModal(true);
+    window.addEventListener('evalnium:complete-profile', onCompleteProfile);
+    return () => window.removeEventListener('evalnium:complete-profile', onCompleteProfile);
+  }, []);
   const [portalNotice, setPortalNotice] = useState<string | null>(null);
   const [legalDoc, setLegalDoc] = useState<'terms' | 'privacy' | null>(null);
 
@@ -1030,6 +1038,14 @@ function MainAppContent() {
           isOpen={showAuthModal}
           onClose={() => setShowAuthModal(false)}
           onSuccess={() => setShowAuthModal(false)}
+        />
+      )}
+
+      {showCompleteProfileModal && (
+        <EditProfileModal
+          isOpen={showCompleteProfileModal}
+          onClose={() => setShowCompleteProfileModal(false)}
+          isOnboarding
         />
       )}
 
