@@ -2617,48 +2617,13 @@ app.get('/api/quizzes', async (req, res) => {
         }
       }
 
-      // Solutions & answer rationales are provided for candidate scorecards & educational review.
-      // Only withheld if the quiz has a scheduled future result announcement date and caller is not an admin.
-      const isResultGated = q.result_announcement_datetime && Date.now() < parseISTDateMs(q.result_announcement_datetime);
-      const canExposeSolutions = isAdmin || !isResultGated;
-
-      // Do not leak question banks for locked (accessCode) or not-yet-started scheduled exams
-      const unlockedIds = getUnlockedQuizIds(req);
-      const isPasscodeUnlocked = !q.access_code || unlockedIds.includes(q.id);
-      const isScheduleStarted = !q.scheduled_start_datetime || Date.now() >= parseISTDateMs(q.scheduled_start_datetime);
-      const canExposeQuestions = isAdmin || (isPasscodeUnlocked && isScheduleStarted);
-
-      const [qRows] = await pool.query('SELECT * FROM questions WHERE quiz_id = ?', [q.id]);
-      const questionCount = qRows.length;
-      const questions = [];
-      if (canExposeQuestions) {
-        for (const quest of qRows) {
-          const [optRows] = await pool.query('SELECT option_letter as id, option_text as text, image_url as imageUrl FROM options WHERE question_id = ? ORDER BY option_letter ASC', [quest.id]);
-          questions.push({
-            id: quest.id,
-            questionText: quest.question_text,
-            passage: quest.passage || undefined,
-            questionEnglish: quest.question_english,
-            questionHindi: quest.question_hindi,
-            correctOptionId: canExposeSolutions ? quest.correct_option_id : undefined,
-            explanation: canExposeSolutions ? quest.explanation : undefined,
-            explanationEnglish: canExposeSolutions ? quest.explanation_english : undefined,
-            explanationHindi: canExposeSolutions ? quest.explanation_hindi : undefined,
-            topic: quest.topic,
-            marks: quest.marks,
-            questionType: quest.question_type || 'mcq',
-            imageUrl: quest.image_url || undefined,
-            listI: JSON.parse(quest.list_i_json || '[]'),
-            listII: JSON.parse(quest.list_ii_json || '[]'),
-            listITitle: quest.list_i_title || undefined,
-            listIITitle: quest.list_ii_title || undefined,
-            listIOrder: quest.list_i_order || undefined,
-            listIIOrder: quest.list_ii_order || undefined,
-            correctOptionIds: canExposeSolutions ? JSON.parse(quest.correct_option_ids_json || '[]') : undefined,
-            options: optRows.map(o => ({ id: o.id, text: o.text, imageUrl: o.imageUrl || undefined })),
-          });
-        }
-      }
+      const [countRows] = await pool.query('SELECT COUNT(*) as total FROM questions WHERE quiz_id = ?', [q.id]);
+      const questionCount = Number(countRows[0]?.total || 0);
+      // Anti-scraping protection: catalog endpoint only returns full question arrays to authenticated Admins.
+      // Candidates fetch questions on demand via GET /api/quizzes/:id/paper when starting an exam.
+      const questions = isAdmin
+        ? await loadQuizQuestions(q.id, { stripAnswers: false })
+        : [];
 
       quizzes.push({
         id: q.id,
@@ -2717,6 +2682,124 @@ app.get('/api/quizzes', async (req, res) => {
     }
 
     res.json(quizzes);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+async function loadQuizQuestions(quizId, { stripAnswers = false } = {}) {
+  const [qRows] = await pool.query('SELECT * FROM questions WHERE quiz_id = ?', [quizId]);
+  const questions = [];
+  for (const quest of qRows) {
+    const [optRows] = await pool.query(
+      'SELECT option_letter as id, option_text as text, image_url as imageUrl FROM options WHERE question_id = ? ORDER BY option_letter ASC',
+      [quest.id]
+    );
+    questions.push({
+      id: quest.id,
+      questionText: quest.question_text,
+      passage: quest.passage || undefined,
+      questionEnglish: quest.question_english,
+      questionHindi: quest.question_hindi,
+      correctOptionId: stripAnswers ? undefined : quest.correct_option_id,
+      explanation: stripAnswers ? undefined : quest.explanation,
+      explanationEnglish: stripAnswers ? undefined : quest.explanation_english,
+      explanationHindi: stripAnswers ? undefined : quest.explanation_hindi,
+      topic: quest.topic,
+      marks: quest.marks,
+      questionType: quest.question_type || 'mcq',
+      imageUrl: quest.image_url || undefined,
+      listI: JSON.parse(quest.list_i_json || '[]'),
+      listII: JSON.parse(quest.list_ii_json || '[]'),
+      listITitle: quest.list_i_title || undefined,
+      listIITitle: quest.list_ii_title || undefined,
+      listIOrder: quest.list_i_order || undefined,
+      listIIOrder: quest.list_ii_order || undefined,
+      correctOptionIds: stripAnswers ? undefined : JSON.parse(quest.correct_option_ids_json || '[]'),
+      options: optRows.map(o => ({ id: o.id, text: o.text, imageUrl: o.imageUrl || undefined })),
+    });
+  }
+  return questions;
+}
+
+async function authorizeQuizAccess(req, q, { checkScheduleStart = true } = {}) {
+  const isAdmin = isAdminAuthenticatedRequest(req);
+  if (isAdmin) return { allowed: true, isAdmin: true };
+
+  if (!q.is_published) return { allowed: false, status: 403, error: 'This exam is not published.' };
+
+  if (q.publish_at) {
+    const pubMs = parseISTDateMs(q.publish_at);
+    if (!isNaN(pubMs) && Date.now() < pubMs) {
+      return { allowed: false, status: 403, error: 'This exam is not published yet.' };
+    }
+  }
+
+  let allowedList = null;
+  try { allowedList = q.allowed_emails ? JSON.parse(q.allowed_emails) : null; } catch { allowedList = null; }
+  if (Array.isArray(allowedList) && allowedList.length > 0) {
+    const authenticatedCandidate = getAuthenticatedCandidate(req);
+    const callerEmail = authenticatedCandidate?.email?.toLowerCase().trim() || '';
+    const isAllowed = callerEmail && allowedList.some((e) => String(e).toLowerCase().trim() === callerEmail);
+    if (!isAllowed) {
+      return { allowed: false, status: 403, error: 'Access restricted to invited candidates.' };
+    }
+  }
+
+  if (checkScheduleStart && q.scheduled_start_datetime && Date.now() < parseISTDateMs(q.scheduled_start_datetime)) {
+    return { allowed: false, status: 403, error: 'This exam has not started yet.' };
+  }
+
+  const unlockedIds = getUnlockedQuizIds(req);
+  if (q.access_code && !unlockedIds.includes(q.id)) {
+    return { allowed: false, status: 403, error: 'Passcode verification required.' };
+  }
+
+  return { allowed: true, isAdmin: false };
+}
+
+// Fetch exam questions when starting an exam; strips answers/explanations for non-practice exams
+app.get('/api/quizzes/:id/paper', async (req, res) => {
+  try {
+    const [rows] = await pool.query('SELECT * FROM quizzes WHERE id = ? OR slug = ? LIMIT 1', [req.params.id, req.params.id]);
+    if (rows.length === 0) return res.status(404).json({ error: 'Quiz not found' });
+    const q = rows[0];
+
+    const gate = await authorizeQuizAccess(req, q, { checkScheduleStart: true });
+    if (!gate.allowed) return res.status(gate.status).json({ error: gate.error });
+
+    const stripAnswers = !gate.isAdmin && !Boolean(q.enable_practice_mode);
+    const questions = await loadQuizQuestions(q.id, { stripAnswers });
+    res.json({ quizId: q.id, questions });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Fetch full questions + answers for post-exam result review (respects hide_result_questions & result_announcement_datetime)
+app.get('/api/quizzes/:id/review', async (req, res) => {
+  try {
+    const isAdmin = isAdminAuthenticatedRequest(req);
+    const authenticatedCandidate = getAuthenticatedCandidate(req);
+    if (!isAdmin && !authenticatedCandidate) {
+      return res.status(401).json({ error: 'Sign in required to review answers.' });
+    }
+
+    const [rows] = await pool.query('SELECT * FROM quizzes WHERE id = ? OR slug = ? LIMIT 1', [req.params.id, req.params.id]);
+    if (rows.length === 0) return res.status(404).json({ error: 'Quiz not found' });
+    const q = rows[0];
+
+    const gate = await authorizeQuizAccess(req, q, { checkScheduleStart: false });
+    if (!gate.allowed) return res.status(gate.status).json({ error: gate.error });
+
+    if (!isAdmin && q.hide_result_questions) {
+      return res.status(403).json({ error: 'Question review is restricted for this exam.' });
+    }
+
+    const isResultGated = q.result_announcement_datetime && Date.now() < parseISTDateMs(q.result_announcement_datetime);
+    const stripAnswers = !isAdmin && Boolean(isResultGated);
+    const questions = await loadQuizQuestions(q.id, { stripAnswers });
+    res.json({ quizId: q.id, questions });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -4599,9 +4682,11 @@ app.get('/api/discussions', async (req, res) => {
     const userEmail = req.query.userEmail;
 
     let query = `
-      SELECT d.*, COALESCE(q.title, d.quiz_id) AS quiz_title
+      SELECT d.*, COALESCE(q.title, d.quiz_id) AS quiz_title,
+        qs.question_text AS question_text, qs.question_english AS question_english, qs.question_hindi AS question_hindi
       FROM question_discussions d
       LEFT JOIN quizzes q ON d.quiz_id = q.id
+      LEFT JOIN questions qs ON d.question_id = qs.id AND d.quiz_id = qs.quiz_id
     `;
     const params = [];
     const conditions = [];
@@ -4628,6 +4713,9 @@ app.get('/api/discussions', async (req, res) => {
       quizId: r.quiz_id,
       quizTitle: r.quiz_title || r.quiz_id,
       questionId: r.question_id,
+      questionText: r.question_text || null,
+      questionEnglish: r.question_english || null,
+      questionHindi: r.question_hindi || null,
       userName: r.user_name,
       userEmail: r.user_email,
       role: r.role,
@@ -4703,6 +4791,9 @@ app.get('/api/admin/discussions', authenticateAdmin, async (req, res) => {
       quizId: r.quiz_id,
       quizTitle: r.quiz_title || r.quiz_id,
       questionId: r.question_id,
+      questionText: r.question_text || null,
+      questionEnglish: r.question_english || null,
+      questionHindi: r.question_hindi || null,
       userName: r.user_name,
       userEmail: r.user_email,
       role: r.role,

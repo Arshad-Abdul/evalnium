@@ -5,6 +5,8 @@ import {
   getStoredQuizzes,
   saveQuiz,
   saveQuizToCloud,
+  fetchQuizPaperFromCloud,
+  fetchQuizReviewFromCloud,
   toggleQuizPublishInCloud,
   deleteQuiz,
   getStoredResults,
@@ -681,7 +683,8 @@ function MainAppContent() {
     }
 
     let resolvedQuiz = quiz;
-    if (resolvedQuiz.questions.length === 0) {
+    const totalCount = resolvedQuiz.questionCount ?? resolvedQuiz.questions.length;
+    if (totalCount === 0) {
       // Re-fetch from server in case the scheduled unlock time just passed while user was waiting on the page
       const refreshedQuizzes = await syncQuizzesFromMySQL().catch(() => null);
       if (refreshedQuizzes) {
@@ -693,7 +696,7 @@ function MainAppContent() {
       }
     }
 
-    if (resolvedQuiz.questions.length === 0) {
+    if ((resolvedQuiz.questionCount ?? resolvedQuiz.questions.length) === 0) {
       setPortalNotice(`"${resolvedQuiz.title}" is not open yet. Please check its scheduled start time.`);
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
@@ -756,8 +759,17 @@ function MainAppContent() {
     }
   };
 
-  const handleStartExam = (name: string) => {
+  const handleStartExam = async (name: string) => {
     setCandidateName(name || currentUser?.name || 'Candidate');
+    if (selectedQuiz && selectedQuiz.questions.length === 0) {
+      const { questions, error } = await fetchQuizPaperFromCloud(selectedQuiz.id);
+      if (!questions || questions.length === 0) {
+        setPortalNotice(error || 'Unable to load exam questions. Please check exam schedule or sign in again.');
+        setExamPhase('catalog');
+        return;
+      }
+      setSelectedQuiz({ ...selectedQuiz, questions });
+    }
     examPhaseRef.current = 'running';
     setExamPhase('running');
     if (selectedQuiz) {
@@ -765,7 +777,7 @@ function MainAppContent() {
     }
   };
 
-  const handleFinishExam = (result: QuizAttemptResult) => {
+  const handleFinishExam = async (result: QuizAttemptResult) => {
     const updatedHistory = saveResult(result);
     setAttemptsHistory(updatedHistory);
     setLastResult(result);
@@ -773,6 +785,12 @@ function MainAppContent() {
     setExamPhase('results');
     if (selectedQuiz) {
       syncUrl(`/exam/${encodeURIComponent(selectedQuiz.id)}`);
+      if (!selectedQuiz.enablePracticeMode && !selectedQuiz.hideResultQuestions) {
+        const { questions } = await fetchQuizReviewFromCloud(selectedQuiz.id);
+        if (questions && questions.length > 0) {
+          setSelectedQuiz((prev) => (prev && prev.id === selectedQuiz.id ? { ...prev, questions } : prev));
+        }
+      }
     }
   };
 

@@ -539,7 +539,15 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
             const matchedQuestion =
               questionIndex !== undefined && questionIndex !== -1
                 ? matchedQuiz?.questions?.[questionIndex]
-                : undefined;
+                : (thread as any).questionText
+                  ? {
+                      id: thread.questionId,
+                      questionText: (thread as any).questionText,
+                      questionEnglish: (thread as any).questionEnglish,
+                      questionHindi: (thread as any).questionHindi,
+                      options: [],
+                    }
+                  : undefined;
             const isOptionsExpanded = Boolean(expandedQuestionMap[thread.key]);
             const attachedImageForThread = replyImageMap[thread.key] || null;
 

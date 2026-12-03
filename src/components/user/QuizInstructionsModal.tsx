@@ -55,7 +55,7 @@ export const QuizInstructionsModal: React.FC<QuizInstructionsModalProps> = ({
 
   const [copiedLink, setCopiedLink] = useState(false);
   const examShareUrl = `${window.location.origin}/exam/${encodeURIComponent(quiz.slug || quiz.id)}`;
-  const shareMessageText = `📝 *${quiz.title}*\n📊 ${quiz.questions.length} MCQs | ⏱️ ${quiz.timeLimitMinutes > 0 ? `${quiz.timeLimitMinutes} Mins` : 'Untimed'} | 📚 ${quiz.topic}\n🎯 Free CBT Mock Test on Evalnium\n👉 Attempt Now: ${examShareUrl}`;
+  const shareMessageText = `📝 *${quiz.title}*\n📊 ${quiz.questionCount ?? quiz.questions.length} MCQs | ⏱️ ${quiz.timeLimitMinutes > 0 ? `${quiz.timeLimitMinutes} Mins` : 'Untimed'} | 📚 ${quiz.topic}\n🎯 Free CBT Mock Test on Evalnium\n👉 Attempt Now: ${examShareUrl}`;
 
   const handleShareExam = async () => {
     if (navigator.share) {
@@ -250,7 +250,7 @@ export const QuizInstructionsModal: React.FC<QuizInstructionsModalProps> = ({
                   <span className="font-bold text-slate-800 block">Passing Criteria</span>
                   <span className="text-slate-600 text-[11px] leading-relaxed">
                     {hasPassingCutoff 
-                      ? `Minimum ${quiz.passingPercentage}% (${Math.ceil((quiz.questions.length * quiz.passingPercentage) / 100)} Marks) required to qualify` 
+                      ? `Minimum ${quiz.passingPercentage}% (${Math.ceil(((quiz.questionCount ?? quiz.questions.length) * quiz.passingPercentage) / 100)} Marks) required to qualify` 
                       : 'No Passing Cutoff (Open Self-Assessment / Practice Mode)'}
                   </span>
                 </div>

@@ -131,6 +131,36 @@ export function saveQuiz(quiz: Quiz, skipCloudSync = false): Quiz[] {
   return updated;
 }
 
+async function fetchQuizQuestionsFromEndpoint(quizId: string, endpoint: 'paper' | 'review'): Promise<{ questions: Quiz['questions'] | null; error?: string }> {
+  try {
+    const res = await fetch(`${getApiBaseUrl()}/quizzes/${encodeURIComponent(quizId)}/${endpoint}`, {
+      credentials: 'include',
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      return { questions: null, error: errData.error || `Request failed (${res.status})` };
+    }
+    const data = await res.json();
+    if (Array.isArray(data?.questions)) {
+      const healed = data.questions.map((quest: any) => ({
+        ...quest,
+        options: Array.isArray(quest.options) ? quest.options.map((o: any) => ({
+          ...o,
+          text: healOptionText(o.text, o.id)
+        })) : quest.options
+      }));
+      return { questions: healed };
+    }
+    return { questions: null, error: 'Invalid response format' };
+  } catch (err: any) {
+    return { questions: null, error: err?.message || 'Network error' };
+  }
+}
+
+export const fetchQuizPaperFromCloud = (quizId: string) => fetchQuizQuestionsFromEndpoint(quizId, 'paper');
+export const fetchQuizReviewFromCloud = (quizId: string) => fetchQuizQuestionsFromEndpoint(quizId, 'review');
+
 export async function toggleQuizPublishInCloud(id: string, isPublished: boolean): Promise<boolean> {
   try {
     const res = await fetch(`${getApiBaseUrl()}/quizzes/${id}/publish`, {

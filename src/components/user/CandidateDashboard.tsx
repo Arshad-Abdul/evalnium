@@ -1,6 +1,7 @@
-import React, { useState, lazy, Suspense } from 'react';
-import type { Quiz, QuizAttemptResult } from '../../types/quiz';
+import React, { useEffect, useState, lazy, Suspense } from 'react';
+import type { Quiz, Question, QuizAttemptResult } from '../../types/quiz';
 import { useAuth } from '../../context/AuthContext';
+import { fetchQuizReviewFromCloud } from '../../utils/storage';
 import {
   Award,
   TrendingUp,
@@ -34,10 +35,28 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
   const { currentUser } = useAuth();
   const [selectedCertAttempt, setSelectedCertAttempt] = useState<QuizAttemptResult | null>(null);
   const [reviewAttempt, setReviewAttempt] = useState<QuizAttemptResult | null>(null);
+  const [reviewQuestions, setReviewQuestions] = useState<Question[] | null>(null);
   const [historyLimit, setHistoryLimit] = useState<10 | 25 | 'all'>(10);
   const [attemptSearch, setAttemptSearch] = useState<string>('');
   const [attemptTopicFilter, setAttemptTopicFilter] = useState<string>('All');
   const [showEditProfileModal, setShowEditProfileModal] = useState<boolean>(false);
+
+  useEffect(() => {
+    let active = true;
+    if (!reviewAttempt) {
+      setReviewQuestions(null);
+      return;
+    }
+    const matched = quizzes.find(q => q.id === reviewAttempt.quizId);
+    if (!matched || matched.hideResultQuestions || matched.questions.length > 0) {
+      setReviewQuestions(null);
+      return;
+    }
+    fetchQuizReviewFromCloud(reviewAttempt.quizId).then(({ questions }) => {
+      if (active && questions) setReviewQuestions(questions);
+    });
+    return () => { active = false; };
+  }, [reviewAttempt, quizzes]);
 
   const myAttempts = attemptsHistory.filter(attempt => {
     if (!currentUser) return false;
@@ -437,7 +456,7 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
                     >
                       <div className="min-w-0">
                         <p className="text-xs font-semibold text-slate-900 truncate">{quiz.title}</p>
-                        <p className="text-[11px] text-slate-500 font-mono">{quiz.questions.length} Qs · {Number(quiz.timeLimitMinutes) > 0 ? `${quiz.timeLimitMinutes}m` : 'Untimed'}</p>
+                        <p className="text-[11px] text-slate-500 font-mono">{quiz.questionCount ?? quiz.questions.length} Qs · {Number(quiz.timeLimitMinutes) > 0 ? `${quiz.timeLimitMinutes}m` : 'Untimed'}</p>
                       </div>
                       <Play className="w-3.5 h-3.5 text-blue-600 shrink-0" />
                     </button>
@@ -663,7 +682,7 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
                 }>
                   <ExamResultView
                     result={reviewAttempt}
-                    quiz={reviewQuiz}
+                    quiz={reviewQuestions ? { ...reviewQuiz, questions: reviewQuestions } : reviewQuiz}
                     onRetake={() => { setReviewAttempt(null); onSelectQuiz(reviewQuiz); }}
                     onGoHome={() => setReviewAttempt(null)}
                   />
