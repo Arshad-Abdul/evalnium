@@ -775,7 +775,7 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
   const reviewCount = Object.values(userAnswers).filter(a => a.isMarkedForReview).length;
 
   return (
-    <div className={`min-h-[92vh] flex flex-col justify-between space-y-4 sm:space-y-6 ${quiz.preventQuestionCopy !== false ? 'select-none' : ''}`}>
+    <div className={`space-y-4 sm:space-y-6 ${quiz.preventQuestionCopy !== false ? 'select-none' : ''}`}>
 
       {/* Exam Header */}
       <ExamHeader
@@ -878,9 +878,9 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
 
       {/* Main Examination Layout */}
       {examViewMode === 'single' ? (
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 flex-1">
+        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 items-start">
           {/* Question Box */}
-          <div className="lg:col-span-3 bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between space-y-6 relative overflow-hidden">
+          <div className="lg:col-span-3 bg-white p-5 sm:p-8 rounded-2xl border border-slate-200 shadow-xs flex flex-col space-y-6 relative overflow-hidden">
             {/* Dynamic Anti-Leak Security Watermark */}
             {quiz.enableWatermark !== false && (
               <div

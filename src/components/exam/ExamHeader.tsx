@@ -143,17 +143,17 @@ export const ExamHeader: React.FC<ExamHeaderProps> = ({
   return (
     <div className="sticky top-0 z-30 -mx-3 sm:-mx-6 lg:-mx-8 px-3 sm:px-6 lg:px-8 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-2xs">
       {/* ===== DESKTOP / TABLET SPACIOUS HEADER (md and above) ===== */}
-      <div className="hidden md:flex max-w-7xl mx-auto min-h-[3.75rem] py-1.5 items-center justify-between gap-4">
+      <div className="hidden md:flex max-w-7xl mx-auto min-h-[3.75rem] py-1.5 items-center justify-between gap-3 lg:gap-4">
         {/* Left: Subject Code, Paper Title & Quiz Type Under Heading */}
-        <div className="flex flex-col justify-center min-w-0 flex-1 py-0.5">
+        <div className="flex flex-col justify-center min-w-0 flex-1 overflow-hidden py-0.5">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="inline-block px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono text-[11px] font-semibold border border-slate-200 shrink-0">
+            <span className="inline-block px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono text-[11px] font-semibold border border-slate-200 max-w-[130px] lg:max-w-[200px] truncate shrink-0" title={topic}>
               {topic}
             </span>
-            <h2 className="font-bold text-slate-900 text-sm truncate" title={title}>
+            <h2 className="font-bold text-slate-900 text-sm truncate min-w-0" title={title}>
               {title}
             </h2>
-            <span className={`inline-flex items-center font-mono font-bold tracking-wider uppercase border text-[10px] px-1.5 py-0.2 rounded shadow-2xs shrink-0 select-none ${typeInfo.badgeColorClass}`}>
+            <span className={`hidden xl:inline-flex items-center font-mono font-bold tracking-wider uppercase border text-[10px] px-1.5 py-0.2 rounded shadow-2xs shrink-0 select-none ${typeInfo.badgeColorClass}`}>
               {typeInfo.shortBadge}
             </span>
           </div>
@@ -255,6 +255,19 @@ export const ExamHeader: React.FC<ExamHeaderProps> = ({
 
           {/* Desktop Timer */}
           {renderTimerBlock(false)}
+
+          {/* Tablet Question Palette Trigger (visible md to lg, where right sidebar is hidden) */}
+          {onToggleMobilePalette && (
+            <button
+              type="button"
+              onClick={onToggleMobilePalette}
+              className="lg:hidden px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-mono font-bold flex items-center gap-1.5 shrink-0 cursor-pointer"
+              title="Open Question Palette"
+            >
+              <LayoutGrid className="w-3.5 h-3.5 text-indigo-600" />
+              <span>{answeredCount ?? 0}/{totalQuestions ?? 0}</span>
+            </button>
+          )}
 
           {/* Desktop Exit Button */}
           {onOpenExitModal && (
