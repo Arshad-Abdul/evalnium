@@ -230,7 +230,7 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
               Read carefully & answer below
             </span>
           </div>
-          <div className="text-xs sm:text-sm text-slate-800 leading-relaxed font-serif max-h-64 overflow-y-auto pr-2 custom-scrollbar whitespace-pre-line select-text border border-blue-100/60 rounded-lg p-3 bg-white/80">
+          <div className="text-xs sm:text-sm text-slate-800 leading-relaxed font-serif max-h-64 overflow-y-auto pr-2 custom-scrollbar whitespace-pre-line border border-blue-100/60 rounded-lg p-3 bg-white/80">
             {question.passage}
           </div>
         </div>
