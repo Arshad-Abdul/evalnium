@@ -31,18 +31,6 @@
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://evalnium.com/saved</loc>
-    <lastmod>2026-11-23</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  <url>
-    <loc>https://evalnium.com/dashboard</loc>
-    <lastmod>2026-11-23</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
     <loc>https://evalnium.com/exam/national-library-day-quiz</loc>
     <lastmod>2026-10-19</lastmod>
     <changefreq>weekly</changefreq>

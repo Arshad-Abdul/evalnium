@@ -5755,8 +5755,9 @@ app.get('/api/admin/email/logs', async (req, res) => {
 });
 
 
-// Serve dynamic Open Graph meta tags for exam direct links (/exam/:identifier)
+// Serve dynamic SEO meta tags, canonicals, JSON-LD, and crawler-readable HTML for public routes
 const distPath = path.join(__dirname, '..', 'dist');
+const publicPath = path.join(__dirname, '..', 'public');
 
 function escapeHtmlMeta(val) {
   return String(val ?? '')
@@ -5766,6 +5767,136 @@ function escapeHtmlMeta(val) {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#039;');
 }
+
+function getIndexHtmlPath() {
+  const distIndex = path.join(distPath, 'index.html');
+  if (fs.existsSync(distIndex)) return distIndex;
+  const rootIndex = path.join(__dirname, '..', 'index.html');
+  return fs.existsSync(rootIndex) ? rootIndex : null;
+}
+
+function renderSeoHtml({ title, description, canonicalUrl, extraJsonLd, seoBodyHtml }) {
+  const indexPath = getIndexHtmlPath();
+  if (!indexPath) return null;
+
+  let html = fs.readFileSync(indexPath, 'utf8');
+  const safeTitle = escapeHtmlMeta(title);
+  const safeDesc = escapeHtmlMeta(description);
+  const safeUrl = escapeHtmlMeta(canonicalUrl);
+
+  html = html
+    .replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`)
+    .replace(/<meta\s+name=["']description["'][\s\S]*?content=["'][\s\S]*?["']\s*\/?>/i, `<meta name="description" content="${safeDesc}" />`)
+    .replace(/<meta\s+property=["']og:title["'][\s\S]*?content=["'][\s\S]*?["']\s*\/?>/i, `<meta property="og:title" content="${safeTitle}" />`)
+    .replace(/<meta\s+property=["']og:description["'][\s\S]*?content=["'][\s\S]*?["']\s*\/?>/i, `<meta property="og:description" content="${safeDesc}" />`)
+    .replace(/<meta\s+property=["']og:url["'][\s\S]*?content=["'][\s\S]*?["']\s*\/?>/i, `<meta property="og:url" content="${safeUrl}" />`)
+    .replace(/<meta\s+name=["']twitter:title["'][\s\S]*?content=["'][\s\S]*?["']\s*\/?>/i, `<meta name="twitter:title" content="${safeTitle}" />`)
+    .replace(/<meta\s+name=["']twitter:description["'][\s\S]*?content=["'][\s\S]*?["']\s*\/?>/i, `<meta name="twitter:description" content="${safeDesc}" />`)
+    .replace(/<meta\s+name=["']twitter:url["'][\s\S]*?content=["'][\s\S]*?["']\s*\/?>/i, `<meta name="twitter:url" content="${safeUrl}" />`)
+    .replace(/<link\s+rel=["']canonical["'][\s\S]*?href=["'][\s\S]*?["']\s*\/?>/i, `<link rel="canonical" href="${safeUrl}" />`);
+
+  if (extraJsonLd) {
+    html = html.replace(
+      '</head>',
+      `<script type="application/ld+json">\n${JSON.stringify(extraJsonLd, null, 2)}\n</script>\n</head>`
+    );
+  }
+
+  if (seoBodyHtml) {
+    html = html.replace('<div id="root"></div>', `<div id="root">${seoBodyHtml}</div>`);
+  }
+
+  return html;
+}
+
+app.get('/llms.txt', (req, res, next) => {
+  const distLlms = path.join(distPath, 'llms.txt');
+  const pubLlms = path.join(publicPath, 'llms.txt');
+  const filePath = fs.existsSync(distLlms) ? distLlms : pubLlms;
+  if (fs.existsSync(filePath)) {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    return res.sendFile(filePath);
+  }
+  next();
+});
+
+app.get(['/', '/exams', '/rankings', '/doubts', '/about'], async (req, res, next) => {
+  try {
+    const reqPath = req.path === '/' ? '/' : req.path.replace(/\/+$/, '').toLowerCase();
+    const canonicalUrl = `https://evalnium.com${reqPath === '/' ? '/' : reqPath}`;
+
+    const routeMeta = {
+      '/': {
+        title: 'Evalnium | Library & Information Science (LIS) CBT Mock Test Platform',
+        description: 'Free NTA-style Computer-Based Test (CBT) mock exams for UGC NET/JRF Library & Information Science, KVS/NVS Librarian, State SET, and BLIS/MLIS aspirants.'
+      },
+      '/exams': {
+        title: 'LIS Mock Tests & PYQ Exam Catalog | Evalnium',
+        description: 'Browse all free Library & Information Science mock tests, UGC NET PYQs, KVS/NVS Librarian practice papers, and topic-wise LIS quizzes on Evalnium.'
+      },
+      '/rankings': {
+        title: 'All-India LIS Leaderboard & Exam Rankings | Evalnium',
+        description: 'Check live All-India rankings, top scores, accuracy, and percentile standings across Library & Information Science CBT mock tests on Evalnium.'
+      },
+      '/doubts': {
+        title: 'LIS Doubts Hub & PYQ Discussions | Evalnium',
+        description: 'Ask and discuss Library & Information Science MCQs, UGC NET previous year questions, and library classification/cataloguing concepts with peers.'
+      },
+      '/about': {
+        title: 'About Evalnium | LIS CBT Assessment Platform by Arshad Abdul',
+        description: 'Learn about Evalnium, an NTA-style Computer-Based Testing platform built for Library & Information Science students and librarian exam aspirants in India.'
+      }
+    };
+
+    const meta = routeMeta[reqPath] || routeMeta['/'];
+    let extraJsonLd = null;
+    let examLinksHtml = '';
+
+    if (reqPath === '/' || reqPath === '/exams') {
+      const [publishedQuizzes] = await pool.query(
+        'SELECT id, slug, title, topic, time_limit_minutes FROM quizzes WHERE is_published = 1 ORDER BY updated_at DESC LIMIT 25'
+      );
+      if (publishedQuizzes.length > 0) {
+        examLinksHtml = `<h2>Available Library &amp; Information Science Mock Tests</h2><ul>${publishedQuizzes
+          .map((q) => {
+            const url = `https://evalnium.com/exam/${encodeURIComponent(q.slug || q.id)}`;
+            return `<li><a href="${escapeHtmlMeta(url)}">${escapeHtmlMeta(q.title)}</a> — ${escapeHtmlMeta(q.topic || 'Library & Information Science')}</li>`;
+          })
+          .join('')}</ul>`;
+
+        extraJsonLd = {
+          '@context': 'https://schema.org',
+          '@type': 'ItemList',
+          'name': 'Evalnium Library & Information Science Mock Tests',
+          'itemListElement': publishedQuizzes.map((q, idx) => ({
+            '@type': 'ListItem',
+            'position': idx + 1,
+            'name': q.title,
+            'url': `https://evalnium.com/exam/${encodeURIComponent(q.slug || q.id)}`
+          }))
+        };
+      }
+    }
+
+    const seoBodyHtml = `<main style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;"><h1>${escapeHtmlMeta(meta.title)}</h1><p>${escapeHtmlMeta(meta.description)}</p><nav><a href="https://evalnium.com/">Home</a> | <a href="https://evalnium.com/exams">Mock Tests</a> | <a href="https://evalnium.com/rankings">Rankings</a> | <a href="https://evalnium.com/doubts">Doubts Hub</a> | <a href="https://evalnium.com/about">About</a></nav>${examLinksHtml}</main>`;
+
+    const html = renderSeoHtml({
+      title: meta.title,
+      description: meta.description,
+      canonicalUrl,
+      extraJsonLd,
+      seoBodyHtml
+    });
+
+    if (!html) return next();
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    return res.send(html);
+  } catch (err) {
+    console.error('Error rendering route SEO HTML:', err);
+    next();
+  }
+});
 
 app.get('/exam/:identifier', async (req, res, next) => {
   try {
@@ -5779,15 +5910,10 @@ app.get('/exam/:identifier', async (req, res, next) => {
       [identifier, identifier]
     );
 
-    const indexPath = fs.existsSync(path.join(distPath, 'index.html'))
-      ? path.join(distPath, 'index.html')
-      : path.join(__dirname, '..', 'index.html');
-
-    if (!fs.existsSync(indexPath)) {
+    const indexPath = getIndexHtmlPath();
+    if (!indexPath) {
       return next();
     }
-
-    let html = fs.readFileSync(indexPath, 'utf8');
 
     if (quizRows.length > 0) {
       const quiz = quizRows[0];
@@ -5796,16 +5922,6 @@ app.get('/exam/:identifier', async (req, res, next) => {
       const examTitle = `${quiz.title} | Evalnium CBT Exam`;
       const examDesc = `${qCount} MCQs · ${durationStr} · Topic: ${quiz.topic || 'Library & Information Science'} · Official CBT Mock Assessment Practice on Evalnium`;
       const canonicalUrl = `https://evalnium.com/exam/${encodeURIComponent(quiz.slug || quiz.id)}`;
-
-      html = html
-        .replace(/<title>.*?<\/title>/i, `<title>${escapeHtmlMeta(examTitle)}</title>`)
-        .replace(/<meta\s+property=["']og:title["']\s+content=["'].*?["']\s*\/?>/i, `<meta property="og:title" content="${escapeHtmlMeta(examTitle)}" />`)
-        .replace(/<meta\s+property=["']og:description["']\s+content=["'].*?["']\s*\/?>/i, `<meta property="og:description" content="${escapeHtmlMeta(examDesc)}" />`)
-        .replace(/<meta\s+property=["']og:url["']\s+content=["'].*?["']\s*\/?>/i, `<meta property="og:url" content="${escapeHtmlMeta(canonicalUrl)}" />`)
-        .replace(/<meta\s+name=["']twitter:title["']\s+content=["'].*?["']\s*\/?>/i, `<meta name="twitter:title" content="${escapeHtmlMeta(examTitle)}" />`)
-        .replace(/<meta\s+name=["']twitter:description["']\s+content=["'].*?["']\s*\/?>/i, `<meta name="twitter:description" content="${escapeHtmlMeta(examDesc)}" />`)
-        .replace(/<meta\s+name=["']twitter:url["']\s+content=["'].*?["']\s*\/?>/i, `<meta name="twitter:url" content="${escapeHtmlMeta(canonicalUrl)}" />`)
-        .replace(/<link\s+rel=["']canonical["']\s+href=["'].*?["']\s*\/?>/i, `<link rel="canonical" href="${escapeHtmlMeta(canonicalUrl)}" />`);
 
       // Inject Schema.org Quiz JSON-LD for Google Rich Results (Stars, Question Count, Practice Test)
       const quizSchema = {
@@ -5837,8 +5953,15 @@ app.get('/exam/:identifier', async (req, res, next) => {
         }
       };
 
-      const quizSchemaScript = `<script type="application/ld+json">\n${JSON.stringify(quizSchema, null, 2)}\n</script>\n</head>`;
-      html = html.replace('</head>', quizSchemaScript);
+      const seoBodyHtml = `<main style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;"><h1>${escapeHtmlMeta(quiz.title)}</h1><p>${escapeHtmlMeta(examDesc)}</p><p>Subject: ${escapeHtmlMeta(quiz.topic || 'Library & Information Science')} | Questions: ${Number(qCount)} | Duration: ${escapeHtmlMeta(durationStr)}</p><a href="https://evalnium.com/exams">Browse all LIS Mock Tests</a></main>`;
+
+      const html = renderSeoHtml({
+        title: examTitle,
+        description: examDesc,
+        canonicalUrl,
+        extraJsonLd: quizSchema,
+        seoBodyHtml
+      });
 
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       return res.send(html);
@@ -5864,8 +5987,6 @@ app.get('/sitemap.xml', async (req, res) => {
       { loc: 'https://evalnium.com/rankings', changefreq: 'hourly', priority: '0.9' },
       { loc: 'https://evalnium.com/doubts', changefreq: 'daily', priority: '0.8' },
       { loc: 'https://evalnium.com/about', changefreq: 'monthly', priority: '0.7' },
-      { loc: 'https://evalnium.com/saved', changefreq: 'weekly', priority: '0.6' },
-      { loc: 'https://evalnium.com/dashboard', changefreq: 'daily', priority: '0.7' },
     ];
 
     let xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`;

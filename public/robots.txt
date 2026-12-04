@@ -1,4 +1,4 @@
-# Evalnium Robots Exclusion Protocol
+# Evalnium Robots & AI Crawler Policy
 # https://evalnium.com
 
 User-agent: *
@@ -6,9 +6,46 @@ Allow: /
 Disallow: /api/
 Disallow: /admin
 
-# Crawl Delay
-Crawl-delay: 1
+# Explicitly allow major Search & AI Search / Citation Crawlers
+User-agent: Googlebot
+Allow: /
+Disallow: /api/
+Disallow: /admin
 
-# Sitemap Location
+User-agent: Google-Extended
+Allow: /
+Disallow: /api/
+Disallow: /admin
+
+User-agent: Bingbot
+Allow: /
+Disallow: /api/
+Disallow: /admin
+
+User-agent: GPTBot
+Allow: /
+Disallow: /api/
+Disallow: /admin
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /api/
+Disallow: /admin
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /api/
+Disallow: /admin
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /api/
+Disallow: /admin
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /api/
+Disallow: /admin
+
+# Sitemap & AI Index
 Sitemap: https://evalnium.com/sitemap.xml
-
