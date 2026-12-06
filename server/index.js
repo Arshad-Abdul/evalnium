@@ -797,6 +797,7 @@ async function initDatabase() {
     try { await pool.query(`ALTER TABLE users ADD COLUMN city VARCHAR(100) DEFAULT NULL;`); } catch { }
     try { await pool.query(`ALTER TABLE users ADD COLUMN address TEXT DEFAULT NULL;`); } catch { }
     try { await pool.query(`ALTER TABLE users ADD COLUMN terms_accepted_at VARCHAR(100) DEFAULT NULL;`); } catch { }
+    try { await pool.query(`ALTER TABLE users ADD COLUMN auth_provider VARCHAR(50) DEFAULT 'local';`); } catch { }
     try { await pool.query(`ALTER TABLE users ADD COLUMN avatar LONGTEXT DEFAULT NULL;`); } catch { }
     try { await pool.query(`CREATE INDEX idx_users_occupation ON users(occupation_status);`); } catch { }
     try { await pool.query(`CREATE INDEX idx_users_city ON users(city);`); } catch { }
@@ -5722,6 +5723,85 @@ app.post('/api/admin/email/broadcast', authenticateAdmin, async (req, res) => {
     res.status(500).json({ success: false, error: err.message });
   }
 });
+
+// Background worker: dispatch scheduled email broadcasts once their scheduled_for (IST) arrives
+let scheduledBroadcastWorkerRunning = false;
+async function processScheduledEmailBroadcasts() {
+  if (scheduledBroadcastWorkerRunning) return;
+  scheduledBroadcastWorkerRunning = true;
+  try {
+    const [pendingRows] = await pool.query(
+      `SELECT id, title, subject, message_body, target_audience, scheduled_for
+       FROM email_broadcasts
+       WHERE status = 'scheduled' AND scheduled_for IS NOT NULL`
+    );
+    const nowMs = Date.now();
+    for (const b of pendingRows) {
+      const dueMs = parseISTDateMs(b.scheduled_for);
+      if (isNaN(dueMs) || dueMs > nowMs) continue;
+
+      // Atomically claim the row so concurrent ticks can never double-send
+      const [claim] = await pool.query(
+        `UPDATE email_broadcasts SET status = 'sending' WHERE id = ? AND status = 'scheduled'`,
+        [b.id]
+      );
+      if (!claim || claim.affectedRows === 0) continue;
+
+      try {
+        let querySql = `
+          SELECT DISTINCT email, name
+          FROM users
+          WHERE email IS NOT NULL AND email != '' AND email NOT LIKE '%@evalnium.app'
+        `;
+        const queryParams = [];
+        if (b.target_audience && b.target_audience !== 'all') {
+          querySql = `
+            SELECT DISTINCT candidate_email AS email, candidate_name AS name
+            FROM results
+            WHERE quiz_id = ? AND candidate_email IS NOT NULL AND candidate_email != '' AND candidate_email NOT LIKE '%@evalnium.app'
+          `;
+          queryParams.push(b.target_audience);
+        }
+
+        const [recipients] = await pool.query(querySql, queryParams);
+        let successCount = 0;
+        for (const recipient of recipients) {
+          try {
+            await sendTemplatedEmail({
+              to: recipient.email,
+              templateId: 'candidate_notice',
+              templateData: {
+                candidate_name: recipient.name || 'Candidate',
+                custom_message: b.message_body
+              },
+              fallbackSubject: b.subject,
+              fallbackHeading: b.title,
+              fallbackBody: b.message_body
+            });
+            successCount++;
+            await new Promise(resolve => setTimeout(resolve, 1200));
+          } catch (sendErr) {
+            console.error(`[SCHEDULED BROADCAST] Failed sending to ${recipient.email}:`, sendErr.message);
+          }
+        }
+
+        await pool.query(
+          `UPDATE email_broadcasts SET status = 'sent', recipients_count = ?, sent_at = ? WHERE id = ?`,
+          [recipients.length, new Date().toISOString(), b.id]
+        );
+        console.log(`[SCHEDULED BROADCAST] 🏁 Sent ${successCount}/${recipients.length} emails for "${b.title}" (id=${b.id}).`);
+      } catch (innerErr) {
+        console.error(`[SCHEDULED BROADCAST] Error dispatching broadcast id=${b.id}:`, innerErr.message);
+        await pool.query(`UPDATE email_broadcasts SET status = 'failed' WHERE id = ?`, [b.id]).catch(() => {});
+      }
+    }
+  } catch (err) {
+    // Table may not exist yet during very first startup before initDatabase finishes
+  } finally {
+    scheduledBroadcastWorkerRunning = false;
+  }
+}
+setInterval(processScheduledEmailBroadcasts, 60 * 1000);
 
 // Endpoint E: Send Test Preview Email (For Admin verification)
 app.post('/api/admin/email/test', authenticateAdmin, async (req, res) => {
