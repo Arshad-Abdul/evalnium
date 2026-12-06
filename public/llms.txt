@@ -23,6 +23,7 @@ Evalnium provides an authentic NTA-style CBT exam interface for Library & Inform
 ## Key URLs
 - Home: https://evalnium.com/
 - Exam Catalog & Mock Tests: https://evalnium.com/exams
+- LIS Books, UGC NET Units 1–10 Syllabus & Study Guides: https://evalnium.com/resources
 - All-India Rankings & Leaderboard: https://evalnium.com/rankings
 - LIS Doubts & Discussions Hub: https://evalnium.com/doubts
 - About Evalnium & Author: https://evalnium.com/about

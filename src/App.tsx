@@ -80,10 +80,11 @@ const RevisionHubModal = lazyWithRetry(() => import('./components/user/RevisionH
 const RevisionHubView = lazyWithRetry(() => import('./components/user/RevisionHubView').then(m => ({ default: m.RevisionHubView })));
 const AboutPage = lazyWithRetry(() => import('./components/common/AboutPage').then(m => ({ default: m.AboutPage })));
 const DoubtsHubView = lazyWithRetry(() => import('./components/user/DoubtsHubView').then(m => ({ default: m.DoubtsHubView })));
+const LisResourcesPage = lazyWithRetry(() => import('./components/user/LisResourcesPage').then(m => ({ default: m.LisResourcesPage })));
 
 function MainAppContent() {
   const { isAdminAuthenticated, logoutAdmin, currentUser } = useAuth();
-  const [activeTab, setActiveTab] = useState<'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'about' | 'saved' | 'admin'>('user');
+  const [activeTab, setActiveTab] = useState<'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'about' | 'saved' | 'admin'>('user');
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [attemptsHistory, setAttemptsHistory] = useState<QuizAttemptResult[]>([]);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
@@ -142,11 +143,12 @@ function MainAppContent() {
     }
   };
 
-  const getPathForTab = (tab: 'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'about' | 'saved' | 'admin') => {
+  const getPathForTab = (tab: 'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'about' | 'saved' | 'admin') => {
     switch (tab) {
       case 'dashboard': return '/dashboard';
       case 'leaderboard': return '/rankings';
       case 'doubts': return '/doubts';
+      case 'resources': return '/resources';
       case 'about': return '/about';
       case 'saved': return '/saved';
       case 'admin': return '/admin';
@@ -195,6 +197,13 @@ function MainAppContent() {
     }
     if (pathname === '/doubts' || hash === '#/doubts') {
       setActiveTab('doubts');
+      examPhaseRef.current = 'catalog';
+      setExamPhase('catalog');
+      setSelectedQuiz(null);
+      return;
+    }
+    if (pathname === '/resources' || pathname === '/books' || hash === '#/resources' || hash === '#/books') {
+      setActiveTab('resources');
       examPhaseRef.current = 'catalog';
       setExamPhase('catalog');
       setSelectedQuiz(null);
@@ -610,6 +619,8 @@ function MainAppContent() {
       document.title = 'Doubts & Discussion Hub | Evalnium';
     } else if (activeTab === 'saved') {
       document.title = 'Student Revision Bank & Saved Questions | Evalnium';
+    } else if (activeTab === 'resources') {
+      document.title = 'LIS Books, UGC NET Syllabus & Study Guides | Evalnium';
     } else if (activeTab === 'about') {
       document.title = 'About Evalnium Assessment Portal | Evalnium';
     } else {
@@ -637,6 +648,9 @@ function MainAppContent() {
       } else if (activeTab === 'doubts') {
         path = '/doubts';
         metaDescText = 'Participate in the Library and Information Science community doubts hub, discuss answer keys, and learn with peers.';
+      } else if (activeTab === 'resources') {
+        path = '/resources';
+        metaDescText = 'Complete UGC NET/JRF Library & Information Science syllabus (Units 1–10), KVS/NVS Librarian guides, recommended LIS books, and free CBT mock tests on Evalnium.';
       } else if (activeTab === 'about') {
         path = '/about';
         metaDescText = 'Learn about Evalnium — authentic NTA-style CBT exam simulation and document-to-MCQ studio for LIS aspirants.';
@@ -660,7 +674,7 @@ function MainAppContent() {
     } catch { }
   }, [examPhase, selectedQuiz, activeTab]);
 
-  const handleTabChange = (tab: 'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'about' | 'saved' | 'admin', skipUrlSync = false) => {
+  const handleTabChange = (tab: 'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'about' | 'saved' | 'admin', skipUrlSync = false) => {
     if (tab === 'admin') {
       if (currentUser && currentUser.role !== 'admin') {
         return;
@@ -1028,6 +1042,15 @@ function MainAppContent() {
               onSelectQuiz={handleSelectQuiz}
               onRequireAuth={() => setShowAuthModal(true)}
               onNavigateToDoubts={() => handleTabChange('doubts')}
+            />
+          ) : activeTab === 'resources' ? (
+            <LisResourcesPage
+              quizzes={candidateVisibleQuizzes}
+              onSelectQuiz={(q) => {
+                setActiveTab('user');
+                handleSelectQuiz(q);
+              }}
+              onBrowseAllExams={() => handleTabChange('user')}
             />
           ) : activeTab === 'about' ? (
             <AboutPage

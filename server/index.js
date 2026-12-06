@@ -1090,7 +1090,88 @@ async function initDatabase() {
       console.warn('Sync results to audit logs skipped:', e.message);
     }
 
-    console.log(`✅ All MySQL Database Tables & Indexes (Banners, Discussions, Proctoring, Audit Logs) Verified & Ready!`);
+    // LIS Books, Syllabus & Study Resources Table (100% Admin-Controlled with One-Time Starter Seed)
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS lis_resources (
+        id VARCHAR(100) PRIMARY KEY,
+        resource_type VARCHAR(40) NOT NULL DEFAULT 'book',
+        title VARCHAR(255) NOT NULL,
+        subtitle VARCHAR(255) DEFAULT NULL,
+        exam_tag VARCHAR(120) DEFAULT 'UGC NET LIS',
+        description TEXT,
+        topics_json LONGTEXT DEFAULT NULL,
+        external_url VARCHAR(500) DEFAULT NULL,
+        image_url LONGTEXT DEFAULT NULL,
+        linked_quiz_id VARCHAR(100) DEFAULT NULL,
+        is_featured TINYINT(1) DEFAULT 0,
+        is_published TINYINT(1) DEFAULT 1,
+        sort_order INT DEFAULT 100,
+        created_at VARCHAR(100),
+        updated_at VARCHAR(100)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `);
+    try { await pool.query(`CREATE INDEX idx_lis_resources_type_pub ON lis_resources(resource_type, is_published);`); } catch { }
+
+    try {
+      const [[{ cnt: existingResCount }]] = await pool.query('SELECT COUNT(*) AS cnt FROM lis_resources');
+      if (Number(existingResCount) === 0) {
+        const nowSeed = new Date().toISOString();
+        const starterResources = [
+          // UGC NET Paper-II Units 1–10
+          { id: 'res_ugc_u1', resource_type: 'syllabus', title: 'Unit I: Data, Information, Knowledge & Wisdom', subtitle: 'UGC NET / JRF Paper II (Code 59)', exam_tag: 'UGC NET Unit 1', description: 'Foundations of Information Science, Information Life Cycle, Information Society, Knowledge Management, IPR, Copyright, and National Knowledge Commission.', topics: ['Data, Information, Knowledge & Wisdom (DIKW)', 'Information Transfer Cycle & Communication Models', 'Intellectual Property Rights (Copyright, Patents, Plagiarism)', 'Right to Information (RTI) Act & IT Act', 'National Knowledge Commission & Policy'], sort_order: 10, is_featured: 1 },
+          { id: 'res_ugc_u2', resource_type: 'syllabus', title: 'Unit II: Historical Development of Libraries & Five Laws', subtitle: 'UGC NET / JRF Paper II (Code 59)', exam_tag: 'UGC NET Unit 2', description: 'Library legislation in India, Five Laws of Library Science by S.R. Ranganathan, Library Associations (ILA, IASLIC, IFLA, ALA), and LIS Education.', topics: ['Five Laws of Library Science & Implications', 'Library Legislation & Public Library Acts in India', 'National & International Associations (ILA, IASLIC, IFLA, ALA, CILIP)', 'UNESCO, RRRLF & Library Extension Services', 'Professional Ethics & Public Relations'], sort_order: 20, is_featured: 1 },
+          { id: 'res_ugc_u3', resource_type: 'syllabus', title: 'Unit III: Information Sources (Primary, Secondary & Tertiary)', subtitle: 'UGC NET / JRF Paper II (Code 59)', exam_tag: 'UGC NET Unit 3', description: 'Categorization of documentary and non-documentary sources, reference sources (dictionaries, encyclopaedias, directories, almanacs), and electronic databases.', topics: ['Primary, Secondary & Tertiary Sources', 'Dictionaries, Encyclopaedias, Yearbooks & Biographical Sources', 'Bibliographical & Indexing/Abstracting Sources', 'Electronic Databases, Open Access Repositories & Institutional Archives', 'Evaluation of Reference & Web Sources'], sort_order: 30, is_featured: 0 },
+          { id: 'res_ugc_u4', resource_type: 'syllabus', title: 'Unit IV: Community Information Services & Reference Service', subtitle: 'UGC NET / JRF Paper II (Code 59)', exam_tag: 'UGC NET Unit 4', description: 'Ready & Long-Range Reference Service, CAS, SDI, Alerting Services, Web 2.0/3.0, Library Consortia (e-ShodhSindhu, INFLIBNET, DELNET), and User Studies.', topics: ['Reference Service (Ready vs Long-Range)', 'CAS, SDI, Document Delivery & Translation Services', 'Web 2.0/3.0, Social Networking & Mobile Library Services', 'Resource Sharing & Consortia (INFLIBNET, DELNET, e-ShodhSindhu, OCLC)', 'Information Literacy & User Education Models'], sort_order: 40, is_featured: 0 },
+          { id: 'res_ugc_u5', resource_type: 'syllabus', title: 'Unit V: Universe of Knowledge, Classification & Cataloguing', subtitle: 'UGC NET / JRF Paper II (Code 59)', exam_tag: 'UGC NET Unit 5', description: 'Modes of Formation of Subjects, Classification Schemes (CC, DDC, UDC), Cataloguing Standards (CCC, AACR-2, RDA, FRBR), Metadata (MARC 21, Dublin Core), and Indexing.', topics: ['Modes of Formation of Subjects', 'Colon Classification (CC), DDC & UDC', 'AACR-2, CCC, RDA, FRBR & ISBD', 'Metadata Standards: MARC 21, Dublin Core, MODS, METS, Z39.50', 'Indexing (PRECIS, POPSI, Chain Indexing) & Vocabulary Control (Thesaurus)'], sort_order: 50, is_featured: 1 },
+          { id: 'res_ugc_u6', resource_type: 'syllabus', title: 'Unit VI: Management of Libraries & Information Centres', subtitle: 'UGC NET / JRF Paper II (Code 59)', exam_tag: 'UGC NET Unit 6', description: 'Management schools, HRM, Financial Management & Budgeting (PPBS, ZBB), Collection Development, Preservation, TQM, Six Sigma, SWOT, and Project Management (PERT/CPM).', topics: ['Principles & Schools of Management (Fayol, Taylor, Drucker)', 'Human Resource Management & Motivation Theories', 'Budgeting Methods: Line-Item, PPBS, ZBB, Formula', 'Collection Development, Weeding & Preservation', 'TQM, ISO 9000, Six Sigma, SWOT & PERT/CPM'], sort_order: 60, is_featured: 0 },
+          { id: 'res_ugc_u7', resource_type: 'syllabus', title: 'Unit VII: Computer Technology & Networking', subtitle: 'UGC NET / JRF Paper II (Code 59)', exam_tag: 'UGC NET Unit 7', description: 'Computer hardware/software, OS, Character sets (ASCII, UNICODE), DBMS, Networking (LAN/WAN, OSI, TCP/IP), Internet protocols, Hypertext, and Data Security.', topics: ['Hardware, Software, Operating Systems & Open Source Software', 'Character Representation: ASCII, ISCII, UNICODE', 'Network Topologies, OSI Model & TCP/IP Protocols', 'DBMS, RDBMS, SQL & Cloud Computing', 'Cyber Security, Firewalls & Encryption'], sort_order: 70, is_featured: 0 },
+          { id: 'res_ugc_u8', resource_type: 'syllabus', title: 'Unit VIII: Library Automation & Digital Libraries', subtitle: 'UGC NET / JRF Paper II (Code 59)', exam_tag: 'UGC NET Unit 8', description: 'ILS software (Koha, SOUL, NewGenLib), RFID & Barcode, Digitization, Digital Library Software (DSpace, Greenstone, EPrints), Ontology, Semantic Web, and AI in Libraries.', topics: ['Library Automation: Koha, SOUL, Evergreen, LibSys', 'Barcode, QR Code & RFID Technology in Libraries', 'Digital Library Software: DSpace, Greenstone, EPrints, Fedora', 'OAI-PMH, Institutional Repositories & Digital Preservation', 'Semantic Web, Linked Data, Big Data & AI in Libraries'], sort_order: 80, is_featured: 0 },
+          { id: 'res_ugc_u9', resource_type: 'syllabus', title: 'Unit IX: Research Methodology & Bibliometrics', subtitle: 'UGC NET / JRF Paper II (Code 59)', exam_tag: 'UGC NET Unit 9', description: 'Research types, Hypothesis, Sampling, Data Collection, Statistical packages (SPSS), Citation Analysis, Bibliometrics, Scientometrics, Altmetrics, h-index, and Impact Factor.', topics: ['Types of Research, Research Design & Hypothesis Testing', 'Sampling Techniques & Data Collection Methods', 'Bibliometrics, Scientometrics, Webometrics & Altmetrics', 'Laws: Lotka, Bradford & Zipf Laws', 'Impact Factor, h-index, i10-index, Citation Styles (APA, MLA, Chicago)'], sort_order: 90, is_featured: 0 },
+          { id: 'res_ugc_u10', resource_type: 'syllabus', title: 'Unit X: Academic, Public, Special & National Libraries', subtitle: 'UGC NET / JRF Paper II (Code 59)', exam_tag: 'UGC NET Unit 10', description: 'Role and governance of Academic (School, College, University), Public, Special (DRDO, CSIR, ICAR, Medical, Law), and National Libraries (National Library of India, LC, British Library).', topics: ['Academic Libraries: UGC Committees & NAAC Standards', 'Public Libraries & RRRLF Initiatives', 'Special Libraries: NIScPR, DESIDOC, NASSDOC, SENDOC', 'National Library of India (Kolkata), Library of Congress, British Library', 'Libraries for Differently Abled & Digital Inclusion'], sort_order: 100, is_featured: 0 },
+          // KVS / NVS / SET Guide
+          { id: 'res_guide_kvs', resource_type: 'guide', title: 'KVS & NVS Librarian Complete Exam Syllabus & Strategy', subtitle: 'Kendriya Vidyalaya & Navodaya Vidyalaya Recruitment', exam_tag: 'KVS / NVS Librarian', description: 'Focused 6-unit recruitment syllabus covering Foundation of LIS, Knowledge Organization (DDC/CC/AACR2), IT Basics & Library Automation (Koha/SOUL), Library Management, Information Sources & Services, and School Library Users.', topics: ['Foundation of Library & Information Science + Five Laws', 'Classification (DDC 19th–23rd Ed., CC) & Cataloguing (AACR-2, MARC 21)', 'Library Automation, Barcode/RFID & E-Resources', 'Management of School Libraries, Stock Verification & Budgeting', 'Reference Sources, CAS/SDI & Information Literacy'], sort_order: 110, is_featured: 1 },
+          // Classic Standard LIS Books
+          { id: 'res_book_ranganathan_5laws', resource_type: 'book', title: 'The Five Laws of Library Science', subtitle: 'S.R. Ranganathan', exam_tag: 'UGC NET / KVS / BLIS', description: 'The foundational classic of Library & Information Science — essential for Unit II, library philosophy, legislation, and conceptual MCQs across every LIS exam in India.', topics: ['All Five Laws & their Modern Digital Implications', 'Library Legislation & Public Library Movement', 'Core Concept Builder for UGC NET & Interviews'], sort_order: 210, is_featured: 1 },
+          { id: 'res_book_krishan_class', resource_type: 'book', title: 'Theory of Classification', subtitle: 'Krishan Kumar', exam_tag: 'UGC NET Unit 5 / MLIS', description: 'Most widely recommended textbook for Knowledge Organization: Modes of Formation of Subjects, Canons, Facet Analysis (PMEST), CC, DDC, and UDC.', topics: ['Universe of Subjects & Modes of Formation', 'Canons & Postulates of Classification', 'Comparative Study of CC, DDC & UDC'], sort_order: 220, is_featured: 1 },
+          { id: 'res_book_krishan_ref', resource_type: 'book', title: 'Reference Service', subtitle: 'Krishan Kumar', exam_tag: 'UGC NET Unit 3 & 4', description: 'Comprehensive guide to Ready & Long-Range Reference Service, Reference Sources, Indexing/Abstracting services, and User Studies.', topics: ['Types of Reference Sources & Evaluation Criteria', 'CAS, SDI & Bibliographical Services', 'Reference Interview & User Education'], sort_order: 230, is_featured: 0 },
+          { id: 'res_book_psg_kumar', resource_type: 'book', title: 'Foundations of Library and Information Science', subtitle: 'P.S.G. Kumar', exam_tag: 'UGC NET / SET / BLIS', description: 'Structured, syllabus-aligned reference covering Library Movement in India, Associations, Information Society, IPR, and LIS Profession.', topics: ['History of Libraries in India & Abroad', 'Library Acts, Associations & National Agencies', 'Information Science & Knowledge Society'], sort_order: 240, is_featured: 0 },
+          { id: 'res_book_ignou', resource_type: 'notes', title: 'IGNOU BLIS & MLIS Self-Learning Material (eGyanKosh)', subtitle: 'Indira Gandhi National Open University (Free Official PDFs)', exam_tag: 'UGC NET / KVS / BLIS / MLIS', description: 'Authentic, free, and exam-oriented unit-wise PDFs directly from IGNOU eGyanKosh covering Classification, Cataloguing, ICT, Research Methodology, and Library Management.', topics: ['Free Official Unit-wise PDFs on eGyanKosh', 'Best Base Material for UGC NET Paper II & KVS/NVS', 'Clear Definitions & Solved Examples'], external_url: 'https://egyankosh.ac.in/', sort_order: 250, is_featured: 1 },
+          // High-Search FAQs
+          { id: 'res_faq_1', resource_type: 'faq', title: 'Which are the best books for UGC NET Library and Information Science (Paper II)?', subtitle: 'UGC NET Preparation FAQ', exam_tag: 'UGC NET LIS', description: 'Start with IGNOU BLIS & MLIS study material (eGyanKosh) for syllabus coverage, S.R. Ranganathan (Five Laws), Krishan Kumar (Theory of Classification & Reference Service), P.S.G. Kumar (Foundations), and practice daily NTA-style CBT previous year papers (PYQs) on Evalnium.', topics: [], sort_order: 310, is_featured: 0 },
+          { id: 'res_faq_2', resource_type: 'faq', title: 'How can I practice free NTA-style CBT mock tests for UGC NET & KVS Librarian?', subtitle: 'Evalnium CBT FAQ', exam_tag: 'KVS / NVS / UGC NET', description: 'Evalnium provides free bilingual (English & Hindi) Computer-Based Test simulations with question palettes, negative marking, sectional/full timers, All-India leaderboards, and instant explanations for UGC NET LIS, KVS/NVS Librarian, and SET exams.', topics: [], sort_order: 320, is_featured: 0 },
+          { id: 'res_faq_3', resource_type: 'faq', title: 'Is IGNOU MLIS study material enough for KVS, NVS, and University Librarian exams?', subtitle: 'Study Strategy FAQ', exam_tag: 'KVS / NVS Librarian', description: 'IGNOU BLIS & MLIS notes cover almost 80–85% of the theoretical syllabus cleanly. Combine them with recent ICT/Digital Library updates (Koha, DSpace, RDA, MARC 21, AI in Libraries) and timed MCQ practice on Evalnium for top scores.', topics: [], sort_order: 330, is_featured: 0 }
+        ];
+
+        for (const item of starterResources) {
+          await pool.query(
+            `INSERT INTO lis_resources (
+              id, resource_type, title, subtitle, exam_tag, description, topics_json, external_url, image_url, linked_quiz_id, is_featured, is_published, sort_order, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
+            [
+              item.id,
+              item.resource_type,
+              item.title,
+              item.subtitle || null,
+              item.exam_tag || 'UGC NET LIS',
+              item.description || '',
+              JSON.stringify(item.topics || []),
+              item.external_url || null,
+              null,
+              null,
+              item.is_featured ? 1 : 0,
+              item.sort_order || 100,
+              nowSeed,
+              nowSeed
+            ]
+          );
+        }
+        console.log(`✅ Seeded ${starterResources.length} starter LIS Books, Syllabus Units & FAQs into lis_resources.`);
+      }
+    } catch (seedErr) {
+      console.warn('LIS resources starter seed skipped:', seedErr.message);
+    }
+
+    console.log(`✅ All MySQL Database Tables & Indexes (Banners, Discussions, Proctoring, Audit Logs, LIS Resources) Verified & Ready!`);
 
     // Ensure existing submissions for No-Cutoff (0%) Practice quizzes are never marked failed
     try {
@@ -6146,6 +6227,193 @@ app.get('/api/admin/email/logs', async (req, res) => {
 });
 
 
+// ==========================================
+// LIS BOOKS, SYLLABUS & STUDY RESOURCES API (100% Admin Controlled)
+// ==========================================
+let seoResourcesCache = { fetchedAt: 0, rows: [] };
+
+function mapLisResourceRow(row) {
+  let topics = [];
+  try {
+    const parsed = row.topics_json ? JSON.parse(row.topics_json) : [];
+    if (Array.isArray(parsed)) topics = parsed;
+  } catch { }
+  return {
+    id: row.id,
+    resourceType: row.resource_type || 'book',
+    title: row.title,
+    subtitle: row.subtitle || '',
+    examTag: row.exam_tag || 'UGC NET LIS',
+    description: row.description || '',
+    topics,
+    externalUrl: row.external_url || '',
+    imageUrl: row.image_url || '',
+    linkedQuizId: row.linked_quiz_id || '',
+    isFeatured: Boolean(row.is_featured),
+    isPublished: Boolean(row.is_published),
+    sortOrder: Number(row.sort_order ?? 100),
+    createdAt: row.created_at || null,
+    updatedAt: row.updated_at || null
+  };
+}
+
+app.get('/api/resources', async (req, res) => {
+  try {
+    const isAdmin = isAdminAuthenticatedRequest(req);
+    const sql = isAdmin
+      ? 'SELECT * FROM lis_resources ORDER BY is_featured DESC, sort_order ASC, updated_at DESC'
+      : 'SELECT * FROM lis_resources WHERE is_published = 1 ORDER BY is_featured DESC, sort_order ASC, updated_at DESC';
+    const [rows] = await pool.query(sql);
+    res.json(rows.map(mapLisResourceRow));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/admin/resources', authenticateAdmin, async (req, res) => {
+  try {
+    const body = req.body || {};
+    const title = String(body.title || '').trim().slice(0, 255);
+    if (!title) {
+      return res.status(400).json({ error: 'Resource title is required.' });
+    }
+    const allowedTypes = new Set(['book', 'syllabus', 'notes', 'guide', 'faq']);
+    const resourceType = allowedTypes.has(String(body.resourceType || '').toLowerCase())
+      ? String(body.resourceType).toLowerCase()
+      : 'book';
+
+    const subtitle = body.subtitle ? String(body.subtitle).trim().slice(0, 255) : null;
+    const examTag = body.examTag ? String(body.examTag).trim().slice(0, 120) : 'UGC NET LIS';
+    const description = body.description ? String(body.description).trim().slice(0, 4000) : '';
+    const topics = Array.isArray(body.topics)
+      ? body.topics.map(t => String(t).trim()).filter(Boolean).slice(0, 30)
+      : [];
+
+    let externalUrl = null;
+    if (body.externalUrl && typeof body.externalUrl === 'string') {
+      const trimmedUrl = body.externalUrl.trim();
+      if (/^https?:\/\//i.test(trimmedUrl)) {
+        externalUrl = trimmedUrl.slice(0, 500);
+      }
+    }
+
+    let imageUrl = null;
+    if (body.imageUrl && typeof body.imageUrl === 'string') {
+      const trimmedImg = body.imageUrl.trim();
+      if (trimmedImg.startsWith('data:image/') || /^https?:\/\//i.test(trimmedImg)) {
+        if (trimmedImg.length > 1500000) {
+          return res.status(400).json({ error: 'Image size is too large (max ~1MB after compression).' });
+        }
+        imageUrl = trimmedImg;
+      }
+    }
+
+    const linkedQuizId = body.linkedQuizId ? String(body.linkedQuizId).trim().slice(0, 100) : null;
+    const isFeatured = body.isFeatured ? 1 : 0;
+    const isPublished = body.isPublished === false ? 0 : 1;
+    const sortOrder = Number.isFinite(Number(body.sortOrder)) ? Number(body.sortOrder) : 100;
+    const nowIso = new Date().toISOString();
+    const id = (body.id && String(body.id).trim())
+      ? String(body.id).trim().slice(0, 100)
+      : `res_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+
+    const [[existing]] = await pool.query('SELECT id, title FROM lis_resources WHERE id = ? LIMIT 1', [id]);
+
+    if (existing) {
+      await pool.query(
+        `UPDATE lis_resources SET
+          resource_type = ?, title = ?, subtitle = ?, exam_tag = ?, description = ?,
+          topics_json = ?, external_url = ?, image_url = ?, linked_quiz_id = ?,
+          is_featured = ?, is_published = ?, sort_order = ?, updated_at = ?
+         WHERE id = ?`,
+        [
+          resourceType, title, subtitle, examTag, description,
+          JSON.stringify(topics), externalUrl, imageUrl, linkedQuizId,
+          isFeatured, isPublished, sortOrder, nowIso, id
+        ]
+      );
+    } else {
+      await pool.query(
+        `INSERT INTO lis_resources (
+          id, resource_type, title, subtitle, exam_tag, description, topics_json,
+          external_url, image_url, linked_quiz_id, is_featured, is_published, sort_order, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          id, resourceType, title, subtitle, examTag, description, JSON.stringify(topics),
+          externalUrl, imageUrl, linkedQuizId, isFeatured, isPublished, sortOrder, nowIso, nowIso
+        ]
+      );
+    }
+
+    seoResourcesCache = { fetchedAt: 0, rows: [] };
+
+    recordAuditLog({
+      eventType: 'admin_action',
+      severity: 'info',
+      actorName: 'Admin',
+      actorRole: 'admin',
+      actionTitle: `${existing ? '✏️ Resource Updated' : '📚 Resource Added'} (${resourceType.toUpperCase()}): "${title}"`,
+      detailsText: `Exam Tag: ${examTag} | Published: ${isPublished ? 'Yes' : 'Draft'} | Featured: ${isFeatured ? 'Yes' : 'No'} | Cover Image: ${imageUrl ? 'Attached' : 'None'} | Linked Quiz: ${linkedQuizId || 'None'} | Device: ${describeDevice(req)}`,
+      ipAddress: req.ip || '127.0.0.1'
+    });
+
+    const [[savedRow]] = await pool.query('SELECT * FROM lis_resources WHERE id = ? LIMIT 1', [id]);
+    res.json({ success: true, resource: mapLisResourceRow(savedRow) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.patch('/api/admin/resources/:id/publish', authenticateAdmin, async (req, res) => {
+  try {
+    const id = String(req.params.id).slice(0, 100);
+    const isPublished = req.body?.isPublished ? 1 : 0;
+    const [[existing]] = await pool.query('SELECT title FROM lis_resources WHERE id = ? LIMIT 1', [id]);
+    if (!existing) return res.status(404).json({ error: 'Resource not found.' });
+
+    await pool.query(
+      'UPDATE lis_resources SET is_published = ?, updated_at = ? WHERE id = ?',
+      [isPublished, new Date().toISOString(), id]
+    );
+    seoResourcesCache = { fetchedAt: 0, rows: [] };
+
+    recordAuditLog({
+      eventType: 'admin_action',
+      severity: isPublished ? 'success' : 'warning',
+      actorName: 'Admin',
+      actorRole: 'admin',
+      actionTitle: `${isPublished ? '📢 Resource Published' : '📝 Resource Unpublished'}: "${existing.title}"`,
+      detailsText: `Resource ID: ${id} | Status: ${isPublished ? 'LIVE' : 'DRAFT'} | Device: ${describeDevice(req)}`,
+      ipAddress: req.ip || '127.0.0.1'
+    });
+    res.json({ success: true, id, isPublished: Boolean(isPublished) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/admin/resources/:id', authenticateAdmin, async (req, res) => {
+  try {
+    const id = String(req.params.id).slice(0, 100);
+    const [[existing]] = await pool.query('SELECT title, resource_type FROM lis_resources WHERE id = ? LIMIT 1', [id]);
+    await pool.query('DELETE FROM lis_resources WHERE id = ?', [id]);
+    seoResourcesCache = { fetchedAt: 0, rows: [] };
+
+    recordAuditLog({
+      eventType: 'admin_action',
+      severity: 'warning',
+      actorName: 'Admin',
+      actorRole: 'admin',
+      actionTitle: `🗑️ Resource Deleted: "${existing?.title || id}"`,
+      detailsText: `Resource ID: ${id} (${existing?.resource_type || 'resource'}) permanently removed. Device: ${describeDevice(req)}`,
+      ipAddress: req.ip || '127.0.0.1'
+    });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // Serve dynamic SEO meta tags, canonicals, JSON-LD, and crawler-readable HTML for public routes
 const distPath = path.join(__dirname, '..', 'dist');
 const publicPath = path.join(__dirname, '..', 'public');
@@ -6229,10 +6497,11 @@ app.get('/llms.txt', (req, res, next) => {
   next();
 });
 
-app.get(['/', '/exams', '/rankings', '/doubts', '/about'], async (req, res, next) => {
+app.get(['/', '/exams', '/rankings', '/doubts', '/about', '/resources', '/books'], async (req, res, next) => {
   try {
     const reqPath = req.path === '/' ? '/' : req.path.replace(/\/+$/, '').toLowerCase();
-    const canonicalUrl = `https://evalnium.com${reqPath === '/' ? '/' : reqPath}`;
+    const canonicalPath = reqPath === '/books' ? '/resources' : reqPath;
+    const canonicalUrl = `https://evalnium.com${canonicalPath === '/' ? '/' : canonicalPath}`;
 
     const routeMeta = {
       '/': {
@@ -6254,6 +6523,14 @@ app.get(['/', '/exams', '/rankings', '/doubts', '/about'], async (req, res, next
       '/about': {
         title: 'About Evalnium | LIS CBT Assessment Platform by Arshad Abdul',
         description: 'Learn about Evalnium, an NTA-style Computer-Based Testing platform built for Library & Information Science students and librarian exam aspirants in India.'
+      },
+      '/resources': {
+        title: 'Library Science Books, UGC NET LIS Syllabus (Units 1–10) & KVS/NVS Guide | Evalnium',
+        description: 'Complete UGC NET/JRF Library & Information Science Paper II syllabus (Units 1–10), KVS/NVS Librarian syllabus, recommended standard LIS books, IGNOU BLIS/MLIS notes, and free CBT practice tests.'
+      },
+      '/books': {
+        title: 'Best Library & Information Science Books & Syllabus Guide | Evalnium',
+        description: 'Curated Library & Information Science books, UGC NET LIS Units 1–10 syllabus, KVS/NVS Librarian preparation guides, and free mock tests on Evalnium.'
       }
     };
 
@@ -6261,7 +6538,34 @@ app.get(['/', '/exams', '/rankings', '/doubts', '/about'], async (req, res, next
     let extraJsonLd = null;
     let examLinksHtml = '';
 
-    if (reqPath === '/' || reqPath === '/exams') {
+    if (reqPath === '/resources' || reqPath === '/books') {
+      let publishedRes = seoResourcesCache.rows;
+      if (Date.now() - seoResourcesCache.fetchedAt > 60000 || publishedRes.length === 0) {
+        const [rows] = await pool.query(
+          'SELECT id, resource_type, title, subtitle, exam_tag, description FROM lis_resources WHERE is_published = 1 ORDER BY is_featured DESC, sort_order ASC LIMIT 60'
+        );
+        publishedRes = rows;
+        seoResourcesCache = { fetchedAt: Date.now(), rows };
+      }
+      if (publishedRes.length > 0) {
+        examLinksHtml = `<h2>Library &amp; Information Science Syllabus, Books &amp; Guides</h2><ul>${publishedRes
+          .map((item) => `<li><strong>${escapeHtmlMeta(item.title)}</strong>${item.subtitle ? ` — ${escapeHtmlMeta(item.subtitle)}` : ''} (${escapeHtmlMeta(item.exam_tag || 'LIS')}): ${escapeHtmlMeta(String(item.description || '').slice(0, 220))}</li>`)
+          .join('')}</ul>`;
+
+        const faqRows = publishedRes.filter((item) => item.resource_type === 'faq');
+        if (faqRows.length > 0) {
+          extraJsonLd = {
+            '@context': 'https://schema.org',
+            '@type': 'FAQPage',
+            'mainEntity': faqRows.map((f) => ({
+              '@type': 'Question',
+              'name': f.title,
+              'acceptedAnswer': { '@type': 'Answer', 'text': f.description }
+            }))
+          };
+        }
+      }
+    } else if (reqPath === '/' || reqPath === '/exams') {
       let publishedQuizzes = seoQuizzesCache.rows;
       if (Date.now() - seoQuizzesCache.fetchedAt > 60000 || publishedQuizzes.length === 0) {
         const [rows] = await pool.query(
@@ -6390,6 +6694,7 @@ app.get('/sitemap.xml', async (req, res) => {
     const staticRoutes = [
       { loc: 'https://evalnium.com/', changefreq: 'daily', priority: '1.0' },
       { loc: 'https://evalnium.com/exams', changefreq: 'daily', priority: '0.9' },
+      { loc: 'https://evalnium.com/resources', changefreq: 'weekly', priority: '0.9' },
       { loc: 'https://evalnium.com/rankings', changefreq: 'hourly', priority: '0.9' },
       { loc: 'https://evalnium.com/doubts', changefreq: 'daily', priority: '0.8' },
       { loc: 'https://evalnium.com/about', changefreq: 'monthly', priority: '0.7' },

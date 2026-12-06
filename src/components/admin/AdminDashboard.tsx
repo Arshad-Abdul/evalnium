@@ -15,7 +15,8 @@ import { ConfirmModal } from '../common/ConfirmModal';
 import { Plus, Trash2, FileDown, Layers, Clock, Megaphone, Database, CheckCircle, Users, Edit, AlertCircle, CheckCircle2, WifiOff, Activity, ChevronDown, ChevronRight, Eye, EyeOff, Trophy, LogOut, Globe, Radio, Laptop, Smartphone, Monitor, ShieldCheck, UserCheck, Search, Filter, RefreshCw, Compass, MapPin, Download, Image as ImageIcon, BarChart2, Calendar, TrendingUp, History, Terminal, Mail, Phone, Briefcase, Building2, GraduationCap, KeyRound, Copy, ExternalLink, ShieldAlert, Bookmark, Share2, Check } from 'lucide-react';
 import { getStoredResults, fetchResultsFromServer } from '../../utils/storage';
 
-export type AdminSubTab = 'overview' | 'import' | 'manage' | 'exam_responses' | 'candidates' | 'announcements' | 'mysql' | 'live' | 'users' | 'visitors' | 'banners' | 'audit' | 'emails' | 'discussions';
+import { ResourcesManager } from './ResourcesManager';
+export type AdminSubTab = 'overview' | 'import' | 'manage' | 'exam_responses' | 'candidates' | 'announcements' | 'mysql' | 'live' | 'users' | 'visitors' | 'banners' | 'audit' | 'emails' | 'discussions' | 'resources';
 
 interface AdminDashboardProps {
   quizzes: Quiz[];
@@ -810,6 +811,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         icon: <Megaphone className="w-4 h-4" />,
         defaultTab: 'discussions',
         items: [
+          { id: 'resources', label: 'Books & Resources' },
           { id: 'discussions', label: 'Student Doubts Hub' },
           { id: 'banners', label: 'Banners & Ads' },
           { id: 'announcements', label: 'Bulletins & Notices', count: announcements.length },
@@ -1142,6 +1144,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           )}
 
           {activeSubTab === 'import' && <QuizImporter onParsedResult={handleParsed} />}
+
+          {activeSubTab === 'resources' && <ResourcesManager quizzes={quizzes} />}
 
           {/* SubTab: User Accounts Management (Delete Users) */}
           {activeSubTab === 'users' && (
