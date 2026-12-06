@@ -1271,6 +1271,144 @@ app.use(async (req, res, next) => {
   next();
 });
 
+// ==========================================
+// COMPREHENSIVE DIAGNOSTIC LOGGING & TELEMETRY
+// ==========================================
+function describeDevice(req) {
+  const ua = String(req?.headers?.['user-agent'] || '');
+  if (!ua) return 'Unknown Device';
+  let os = 'Other OS';
+  if (/android/i.test(ua)) os = 'Android';
+  else if (/iphone|ipad|ipod/i.test(ua)) os = 'iOS';
+  else if (/windows/i.test(ua)) os = 'Windows';
+  else if (/mac os x|macintosh/i.test(ua)) os = 'macOS';
+  else if (/linux/i.test(ua)) os = 'Linux';
+
+  let browser = 'Browser';
+  if (/edg\//i.test(ua)) browser = 'Edge';
+  else if (/opr\/|opera/i.test(ua)) browser = 'Opera';
+  else if (/chrome|crios/i.test(ua)) browser = 'Chrome';
+  else if (/firefox|fxios/i.test(ua)) browser = 'Firefox';
+  else if (/safari/i.test(ua)) browser = 'Safari';
+
+  return `${os} · ${browser}`;
+}
+
+// Automatically capture ALL 5xx server crashes, critical 4xx auth/exam failures, and slow API calls (>2s)
+// Strictly excludes passwords, OTPs, and session tokens.
+app.use('/api', (req, res, next) => {
+  const startedAt = Date.now();
+  let capturedErrorMsg = '';
+
+  const origJson = res.json.bind(res);
+  res.json = (body) => {
+    if (body && typeof body === 'object' && (body.error || body.message)) {
+      capturedErrorMsg = String(body.error || body.message).slice(0, 300);
+    }
+    return origJson(body);
+  };
+
+  res.on('finish', () => {
+    const durationMs = Date.now() - startedAt;
+    const status = res.statusCode;
+    const fullPath = `${req.method} /api${req.path}`;
+    const isAdmin = isAdminAuthenticatedRequest(req);
+    const cand = req.candidateUser || getAuthenticatedCandidate(req);
+    const actorName = cand?.name || (isAdmin ? 'Admin' : 'Visitor');
+    const actorEmail = cand?.email || (typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase().slice(0, 150) : null);
+    const actorRole = isAdmin ? 'admin' : (cand ? 'student' : 'visitor');
+    const device = describeDevice(req);
+
+    // 1. Log EVERY 5xx server error automatically so no backend crash ever goes unnoticed
+    if (status >= 500) {
+      recordAuditLog({
+        eventType: 'server_error',
+        severity: 'danger',
+        actorName,
+        actorEmail,
+        actorRole,
+        actionTitle: `💥 Server Error ${status}: ${fullPath}`,
+        detailsText: `Error: ${capturedErrorMsg || 'Internal Server Error'} | Duration: ${durationMs}ms | Device: ${device}`,
+        ipAddress: req.ip || '127.0.0.1'
+      });
+      return;
+    }
+
+    // 2. Log critical 4xx failures on submission, paper access, review, Google auth, and admin mutations
+    //    (skip passive 401 checks and endpoints that already write their own specific login-fail audit log)
+    const isCriticalFailurePath =
+      req.path === '/auth/google' ||
+      req.path === '/results' ||
+      req.path.endsWith('/paper') ||
+      req.path.endsWith('/review') ||
+      req.path.startsWith('/bookmarks') ||
+      req.path.startsWith('/discussions') ||
+      (req.path.startsWith('/admin') && req.method !== 'GET');
+
+    if (status >= 400 && status < 500 && isCriticalFailurePath && !(status === 401 && req.method === 'GET')) {
+      recordAuditLog({
+        eventType: 'api_error',
+        severity: 'warning',
+        actorName,
+        actorEmail,
+        actorRole,
+        actionTitle: `⚠️ API Rejected (${status}): ${fullPath}`,
+        detailsText: `Reason: ${capturedErrorMsg || `HTTP ${status}`} | Duration: ${durationMs}ms | Device: ${device}`,
+        ipAddress: req.ip || '127.0.0.1'
+      });
+    }
+
+    // 3. Flag unexpectedly slow API endpoints (> 2000ms) for proactive performance monitoring
+    if (durationMs > 2000 && !req.path.includes('broadcast') && !req.path.includes('dispatch-results-email')) {
+      recordAuditLog({
+        eventType: 'slow_api',
+        severity: 'warning',
+        actorName,
+        actorEmail,
+        actorRole,
+        actionTitle: `🐢 Slow API (${durationMs}ms): ${fullPath}`,
+        detailsText: `Status: ${status} | Response took ${durationMs}ms | Device: ${device}`,
+        ipAddress: req.ip || '127.0.0.1'
+      });
+    }
+  });
+
+  next();
+});
+
+// Rate-limited frontend crash & unhandled JS error collector (receives ErrorBoundary & window.onerror reports)
+const clientTelemetryLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  maxRequests: 15,
+  message: 'Too many client error reports.'
+});
+
+app.post('/api/telemetry/client-error', clientTelemetryLimiter, (req, res) => {
+  try {
+    const { source = 'window_error', message = 'Unknown client error', stack = '', route = '/' } = req.body || {};
+    const isAdmin = isAdminAuthenticatedRequest(req);
+    const cand = req.candidateUser || getAuthenticatedCandidate(req);
+    const device = describeDevice(req);
+    const cleanMsg = String(message || 'Unknown error').slice(0, 300);
+    const cleanStack = String(stack || '').replace(/\s+/g, ' ').slice(0, 450);
+    const cleanRoute = String(route || '/').slice(0, 200);
+
+    recordAuditLog({
+      eventType: 'client_error',
+      severity: 'danger',
+      actorName: cand?.name || (isAdmin ? 'Admin' : 'Visitor'),
+      actorEmail: cand?.email || null,
+      actorRole: isAdmin ? 'admin' : (cand ? 'student' : 'visitor'),
+      actionTitle: `🖥️ Frontend Crash (${String(source).slice(0, 30)}): ${cleanRoute}`,
+      detailsText: `Error: ${cleanMsg} | Device: ${device}${cleanStack ? ` | Trace: ${cleanStack}` : ''}`,
+      ipAddress: req.ip || '127.0.0.1'
+    });
+    res.json({ success: true });
+  } catch {
+    res.json({ success: false });
+  }
+});
+
 // --- OTP AUTH ENDPOINTS WITH RATE LIMITING ---
 const otpIpLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
@@ -1800,6 +1938,7 @@ app.post('/api/users/login', candidateLoginLimiter, async (req, res) => {
 
     // Handle old users who don't have a password set yet
     if (!user.password_hash) {
+      const accountOrigin = user.auth_provider === 'google' ? 'Google OAuth account' : 'Legacy auto-synced account';
       recordAuditLog({
         eventType: 'user_login_failed',
         severity: 'warning',
@@ -1807,7 +1946,7 @@ app.post('/api/users/login', candidateLoginLimiter, async (req, res) => {
         actorEmail: normalizedEmail,
         actorRole: user.role || 'candidate',
         actionTitle: `🔒 Login Blocked (Password Not Set): ${normalizedEmail}`,
-        detailsText: 'Legacy account attempted login without having set a password yet.',
+        detailsText: `${accountOrigin} attempted email/password login without a password set. Device: ${describeDevice(req)}.`,
         ipAddress: req.ip || '127.0.0.1'
       });
       return res.status(403).json({
@@ -1851,8 +1990,8 @@ app.post('/api/users/login', candidateLoginLimiter, async (req, res) => {
       actorName: user.name,
       actorEmail: user.email,
       actorRole: user.role || 'student',
-      actionTitle: `🔑 User Login: ${user.name} signed into student portal`,
-      detailsText: `Authenticated via secure password verification. Target Exam: ${user.target_exam || 'General'}`,
+      actionTitle: `🔑 Email Sign-In: ${user.name} (${user.email})`,
+      detailsText: `Method: Email & Password | Target Exam: ${user.target_exam || 'General'} | Device: ${describeDevice(req)}`,
       ipAddress: req.ip || '127.0.0.1'
     });
 
@@ -1971,8 +2110,8 @@ app.post('/api/auth/google', candidateLoginLimiter, async (req, res) => {
       actorRole: user.role || 'student',
       actionTitle: isNewUser
         ? `👤 Google Registration: ${user.name} (${user.email})`
-        : `🔑 Google Sign-In: ${user.name} signed into student portal`,
-      detailsText: `Authenticated via Google OAuth 2.0 (${isNewUser ? 'New account' : 'Existing account'}).`,
+        : `🔑 Google Sign-In: ${user.name} (${user.email})`,
+      detailsText: `Method: Google OAuth 2.0 (${isNewUser ? 'New account created' : 'Existing account'}) | Target Exam: ${user.target_exam || 'General / LIS'} | Device: ${describeDevice(req)}`,
       ipAddress: req.ip || '127.0.0.1'
     });
 
@@ -3061,6 +3200,7 @@ app.patch('/api/quizzes/:id/publish', authenticateAdmin, async (req, res) => {
   try {
     const pubVal = isPublished ? 1 : 0;
     const updatedAt = new Date().toISOString();
+    const [[existingQuizMeta]] = await pool.query('SELECT title FROM quizzes WHERE id = ? LIMIT 1', [id]);
     const [result] = await pool.query(
       'UPDATE quizzes SET is_published = ?, updated_at = ? WHERE id = ?',
       [pubVal, updatedAt, id]
@@ -3068,6 +3208,15 @@ app.patch('/api/quizzes/:id/publish', authenticateAdmin, async (req, res) => {
     if (result.affectedRows === 0) {
       return res.status(404).json({ error: 'Quiz not found' });
     }
+    recordAuditLog({
+      eventType: 'admin_action',
+      severity: pubVal ? 'success' : 'warning',
+      actorName: 'Admin',
+      actorRole: 'admin',
+      actionTitle: `${pubVal ? '📢 Quiz Published' : '📝 Quiz Unpublished'}: "${existingQuizMeta?.title || id}"`,
+      detailsText: `Quiz ID: ${id} | New Status: ${pubVal ? 'LIVE (Published)' : 'DRAFT (Unpublished)'} | Device: ${describeDevice(req)}`,
+      ipAddress: req.ip || '127.0.0.1'
+    });
     return res.json({ success: true, id, isPublished: Boolean(pubVal), updatedAt });
   } catch (err) {
     console.error('Error toggling quiz publish status:', err);
@@ -3083,6 +3232,14 @@ app.post('/api/quizzes', authenticateAdmin, async (req, res) => {
 
     connection = await pool.getConnection();
     await connection.beginTransaction();
+
+    // Capture previous snapshot (if updating) so admin audit log records exact field diffs
+    const [[prevQuizRow]] = await connection.query(
+      `SELECT title, category, topic, time_limit_minutes, passing_percentage, negative_marks, is_published, max_attempts, quiz_type, enable_anti_cheating, enable_camera_proctoring, hide_result_questions,
+        (SELECT COUNT(*) FROM questions WHERE quiz_id = quizzes.id) AS prev_q_count
+       FROM quizzes WHERE id = ? LIMIT 1`,
+      [q.id]
+    );
 
     const finalSlug = await ensureUniqueQuizSlug(connection, q.slug || q.title, q.id);
 
@@ -3146,13 +3303,36 @@ app.post('/api/quizzes', authenticateAdmin, async (req, res) => {
 
     await connection.commit();
 
+    const newQCount = q.questions?.length || 0;
+    let diffSummary = `Category: ${q.category || 'General'}, Topic: ${normalizedTopic}, Time: ${q.timeLimitMinutes}m, Pass: ${q.passingPercentage}%, Published: ${q.isPublished ? 'Yes' : 'No'}`;
+    if (prevQuizRow) {
+      const diffs = [];
+      if (prevQuizRow.title !== q.title) diffs.push(`Title: "${prevQuizRow.title}" → "${q.title}"`);
+      if (Number(prevQuizRow.prev_q_count) !== newQCount) diffs.push(`Questions: ${prevQuizRow.prev_q_count} → ${newQCount}`);
+      if (Number(prevQuizRow.time_limit_minutes) !== Number(q.timeLimitMinutes)) diffs.push(`Time: ${prevQuizRow.time_limit_minutes}m → ${q.timeLimitMinutes}m`);
+      if (Number(prevQuizRow.passing_percentage) !== Number(q.passingPercentage)) diffs.push(`Pass: ${prevQuizRow.passing_percentage}% → ${q.passingPercentage}%`);
+      if (Number(prevQuizRow.negative_marks || 0) !== Number(q.negativeMarks || 0)) diffs.push(`Negative: ${prevQuizRow.negative_marks || 0} → ${q.negativeMarks || 0}`);
+      if (Boolean(prevQuizRow.is_published) !== Boolean(q.isPublished)) diffs.push(`Status: ${prevQuizRow.is_published ? 'Live' : 'Draft'} → ${q.isPublished ? 'Live' : 'Draft'}`);
+      if (Number(prevQuizRow.max_attempts || 0) !== Number(q.maxAttempts || 0)) diffs.push(`MaxAttempts: ${prevQuizRow.max_attempts || 0} → ${q.maxAttempts || 0}`);
+      if (Boolean(prevQuizRow.enable_anti_cheating) !== Boolean(q.enableAntiCheating)) diffs.push(`Anti-Cheat: ${prevQuizRow.enable_anti_cheating ? 'ON' : 'OFF'} → ${q.enableAntiCheating ? 'ON' : 'OFF'}`);
+      if (Boolean(prevQuizRow.enable_camera_proctoring) !== Boolean(q.enableCameraProctoring)) diffs.push(`Camera: ${prevQuizRow.enable_camera_proctoring ? 'ON' : 'OFF'} → ${q.enableCameraProctoring ? 'ON' : 'OFF'}`);
+      if (Boolean(prevQuizRow.hide_result_questions) !== Boolean(q.hideResultQuestions)) diffs.push(`HideResultQ: ${prevQuizRow.hide_result_questions ? 'ON' : 'OFF'} → ${q.hideResultQuestions ? 'ON' : 'OFF'}`);
+      diffSummary = diffs.length > 0
+        ? `Edited fields: ${diffs.join(' | ')} | Device: ${describeDevice(req)}`
+        : `Questions/content re-saved (${newQCount} Qs, no metadata fields changed) | Device: ${describeDevice(req)}`;
+    } else {
+      diffSummary = `New Exam Created | ${diffSummary} | Device: ${describeDevice(req)}`;
+    }
+
     recordAuditLog({
       eventType: 'admin_action',
       severity: 'info',
       actorName: 'Admin',
       actorRole: 'admin',
-      actionTitle: `🛠️ Quiz Saved: "${q.title}" (${q.questions?.length || 0} questions)`,
-      detailsText: `Category: ${q.category}, Time Limit: ${q.timeLimitMinutes}m, Pass: ${q.passingPercentage}%`,
+      actionTitle: prevQuizRow
+        ? `✏️ Quiz Edited: "${q.title}" (${newQCount} Qs)`
+        : `🆕 Quiz Created: "${q.title}" (${newQCount} Qs)`,
+      detailsText: diffSummary,
       ipAddress: req.ip || '127.0.0.1'
     });
 
@@ -3279,6 +3459,10 @@ app.post('/api/quizzes/:id/dispatch-results-email', authenticateAdmin, async (re
 
 app.delete('/api/quizzes/:id', authenticateAdmin, async (req, res) => {
   try {
+    const [[deletedMeta]] = await pool.query(
+      `SELECT title, (SELECT COUNT(*) FROM questions WHERE quiz_id = quizzes.id) AS q_count FROM quizzes WHERE id = ? LIMIT 1`,
+      [req.params.id]
+    );
     await pool.query('DELETE FROM quizzes WHERE id = ?', [req.params.id]);
 
     recordAuditLog({
@@ -3286,8 +3470,8 @@ app.delete('/api/quizzes/:id', authenticateAdmin, async (req, res) => {
       severity: 'warning',
       actorName: 'Admin',
       actorRole: 'admin',
-      actionTitle: `🗑️ Quiz Deleted (ID: ${req.params.id})`,
-      detailsText: `Quiz ${req.params.id} permanently removed from database.`,
+      actionTitle: `🗑️ Quiz Deleted: "${deletedMeta?.title || req.params.id}"`,
+      detailsText: `Quiz ID: ${req.params.id} (${deletedMeta?.q_count || 0} questions) permanently removed. Device: ${describeDevice(req)}`,
       ipAddress: req.ip || '127.0.0.1'
     });
 
@@ -4681,15 +4865,18 @@ app.post('/api/bookmarks', bookmarksLimiter, async (req, res) => {
       [id, effectiveUid, safeQuestionId, safeQuizId, safeQuizTitle, safeQuestionJson, nowIso]
     );
 
-    // Audit Logging: Student Saved Question in Revision Bank
+    // Audit Logging: Detailed Bookmark Record (Paper + Question ID + Question Text preview + Device)
+    const rawQText = String(question?.questionText || question?.questionEnglish || question?.questionHindi || '').replace(/\s+/g, ' ').trim();
+    const qPreview = rawQText ? `"${rawQText.slice(0, 160)}${rawQText.length > 160 ? '...' : ''}"` : 'Question payload saved';
+    const qTopic = question?.topic ? ` | Topic: ${String(question.topic).slice(0, 80)}` : '';
     recordAuditLog({
       eventType: 'bookmark_add',
       severity: 'info',
       actorName: authenticatedCandidate?.name || (isAdmin ? 'Admin' : 'Candidate'),
       actorEmail: authenticatedCandidate?.email || null,
       actorRole: isAdmin ? 'admin' : 'student',
-      actionTitle: `🔖 Question Saved to Revision Bank: Q.${safeQuestionId}`,
-      detailsText: `Candidate saved Question ID "${safeQuestionId}" from "${safeQuizTitle || safeQuizId || 'Practice Exam'}" into their personal Revision Bank.`,
+      actionTitle: `🔖 Bookmarked Q.${safeQuestionId} in "${safeQuizTitle || safeQuizId || 'Practice Exam'}"`,
+      detailsText: `Paper: "${safeQuizTitle || safeQuizId || 'Unknown'}" | Q.${safeQuestionId}${qTopic} | Text: ${qPreview} | Device: ${describeDevice(req)}`,
       ipAddress: req.ip || '127.0.0.1'
     });
 
@@ -5245,7 +5432,22 @@ app.post('/api/discussions/:quizId/:questionId', discussionCommentLimiter, async
       ]
     );
 
-    // Audit Logging: Record Doubt or Reply in Activity Stream
+    // Audit Logging: Detailed Discussion Post / Reply (Actual Paper Title + Question preview + Comment + Device)
+    let discQuizTitle = String(quizId).slice(0, 60);
+    let discQPreview = '';
+    try {
+      const [[qMeta]] = await pool.query(
+        `SELECT qz.title AS quiz_title, q.question_text, q.question_english
+         FROM quizzes qz
+         LEFT JOIN questions q ON q.quiz_id = qz.id AND q.id = ?
+         WHERE qz.id = ? LIMIT 1`,
+        [String(questionId).slice(0, 100), String(quizId).slice(0, 100)]
+      );
+      if (qMeta?.quiz_title) discQuizTitle = qMeta.quiz_title;
+      const qt = String(qMeta?.question_text || qMeta?.question_english || '').replace(/\s+/g, ' ').trim();
+      if (qt) discQPreview = ` | Q: "${qt.slice(0, 110)}${qt.length > 110 ? '...' : ''}"`;
+    } catch { }
+
     recordAuditLog({
       eventType: isReply ? 'doubt_reply' : 'doubt_post',
       severity: 'info',
@@ -5253,9 +5455,9 @@ app.post('/api/discussions/:quizId/:questionId', discussionCommentLimiter, async
       actorEmail: verifiedEmail,
       actorRole: verifiedRole === 'admin' ? 'admin' : 'student',
       actionTitle: isReply
-        ? `💬 Discussion Reply: Q.${String(questionId).slice(0, 30)} (${String(quizId).slice(0, 30)})`
-        : `❓ New Student Doubt: Q.${String(questionId).slice(0, 30)} (${String(quizId).slice(0, 30)})`,
-      detailsText: `"${safeComment.slice(0, 180)}${safeComment.length > 180 ? '...' : ''}" ${cleanImageUrl ? '[Diagram/Photo Attached]' : ''}`,
+        ? `💬 Discussion Reply in "${discQuizTitle}" (Q.${String(questionId).slice(0, 24)})`
+        : `❓ New Doubt in "${discQuizTitle}" (Q.${String(questionId).slice(0, 24)})`,
+      detailsText: `Comment: "${safeComment.slice(0, 320)}${safeComment.length > 320 ? '...' : ''}"${cleanImageUrl ? ' [Image Attached]' : ''}${discQPreview} | Device: ${describeDevice(req)}`,
       ipAddress: req.ip || '127.0.0.1'
     });
 

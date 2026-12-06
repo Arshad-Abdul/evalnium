@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
+import { reportClientError } from '../../utils/telemetry';
 
 interface Props {
   children: ReactNode;
@@ -22,6 +23,11 @@ export class ErrorBoundary extends Component<Props, State> {
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error('Evalnium System Error Caught by ErrorBoundary:', error, errorInfo);
+    reportClientError({
+      source: 'react_boundary',
+      message: error?.message || String(error),
+      stack: `${error?.stack || ''} | ComponentStack: ${errorInfo?.componentStack || ''}`,
+    });
   }
 
   private isLegacyPort = () => {
