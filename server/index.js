@@ -2717,9 +2717,40 @@ app.get('/api/quizzes', async (req, res) => {
 
     const [quizRows] = await pool.query(quizQuery);
 
-    // Fetch question counts for all quizzes in a single aggregated query (eliminates N+1 query overhead)
-    const [countRowsAll] = await pool.query('SELECT quiz_id, COUNT(*) AS total FROM questions GROUP BY quiz_id');
-    const questionCountMap = new Map(countRowsAll.map((row) => [row.quiz_id, Number(row.total || 0)]));
+    // Fetch question counts (and full question bank for Admin) in bulk — eliminates N+1 / N*M query bottlenecks
+    let questionCountMap;
+    let adminQuestionsByQuiz = null;
+
+    if (isAdmin) {
+      const [[allQuestionRows], [allOptionRows]] = await Promise.all([
+        pool.query('SELECT * FROM questions'),
+        pool.query('SELECT question_id, option_letter as id, option_text as text, image_url as imageUrl FROM options ORDER BY option_letter ASC')
+      ]);
+      const optionsByQuestion = new Map();
+      for (const o of allOptionRows) {
+        let list = optionsByQuestion.get(o.question_id);
+        if (!list) {
+          list = [];
+          optionsByQuestion.set(o.question_id, list);
+        }
+        list.push(o);
+      }
+      adminQuestionsByQuiz = new Map();
+      questionCountMap = new Map();
+      for (const quest of allQuestionRows) {
+        const formatted = formatQuestionRow(quest, optionsByQuestion.get(quest.id) || [], false);
+        let qList = adminQuestionsByQuiz.get(quest.quiz_id);
+        if (!qList) {
+          qList = [];
+          adminQuestionsByQuiz.set(quest.quiz_id, qList);
+        }
+        qList.push(formatted);
+        questionCountMap.set(quest.quiz_id, qList.length);
+      }
+    } else {
+      const [countRowsAll] = await pool.query('SELECT quiz_id, COUNT(*) AS total FROM questions GROUP BY quiz_id');
+      questionCountMap = new Map(countRowsAll.map((row) => [row.quiz_id, Number(row.total || 0)]));
+    }
 
     const quizzes = [];
     for (const q of quizRows) {
@@ -2751,7 +2782,7 @@ app.get('/api/quizzes', async (req, res) => {
       // Anti-scraping protection: catalog endpoint only returns full question arrays to authenticated Admins.
       // Candidates fetch questions on demand via GET /api/quizzes/:id/paper when starting an exam.
       const questions = isAdmin
-        ? await loadQuizQuestions(q.id, { stripAnswers: false })
+        ? (adminQuestionsByQuiz.get(q.id) || [])
         : [];
 
       quizzes.push({
@@ -2817,39 +2848,57 @@ app.get('/api/quizzes', async (req, res) => {
   }
 });
 
+function formatQuestionRow(quest, optRows, stripAnswers = false) {
+  return {
+    id: quest.id,
+    questionText: quest.question_text,
+    passage: quest.passage || undefined,
+    questionEnglish: quest.question_english,
+    questionHindi: quest.question_hindi,
+    correctOptionId: stripAnswers ? undefined : quest.correct_option_id,
+    explanation: stripAnswers ? undefined : quest.explanation,
+    explanationEnglish: stripAnswers ? undefined : quest.explanation_english,
+    explanationHindi: stripAnswers ? undefined : quest.explanation_hindi,
+    topic: quest.topic,
+    marks: quest.marks,
+    questionType: quest.question_type || 'mcq',
+    imageUrl: quest.image_url || undefined,
+    listI: JSON.parse(quest.list_i_json || '[]'),
+    listII: JSON.parse(quest.list_ii_json || '[]'),
+    listITitle: quest.list_i_title || undefined,
+    listIITitle: quest.list_ii_title || undefined,
+    listIOrder: quest.list_i_order || undefined,
+    listIIOrder: quest.list_ii_order || undefined,
+    correctOptionIds: stripAnswers ? undefined : JSON.parse(quest.correct_option_ids_json || '[]'),
+    options: optRows.map(o => ({ id: o.id, text: o.text, imageUrl: o.imageUrl || undefined })),
+  };
+}
+
 async function loadQuizQuestions(quizId, { stripAnswers = false } = {}) {
   const [qRows] = await pool.query('SELECT * FROM questions WHERE quiz_id = ?', [quizId]);
-  const questions = [];
-  for (const quest of qRows) {
-    const [optRows] = await pool.query(
-      'SELECT option_letter as id, option_text as text, image_url as imageUrl FROM options WHERE question_id = ? ORDER BY option_letter ASC',
-      [quest.id]
-    );
-    questions.push({
-      id: quest.id,
-      questionText: quest.question_text,
-      passage: quest.passage || undefined,
-      questionEnglish: quest.question_english,
-      questionHindi: quest.question_hindi,
-      correctOptionId: stripAnswers ? undefined : quest.correct_option_id,
-      explanation: stripAnswers ? undefined : quest.explanation,
-      explanationEnglish: stripAnswers ? undefined : quest.explanation_english,
-      explanationHindi: stripAnswers ? undefined : quest.explanation_hindi,
-      topic: quest.topic,
-      marks: quest.marks,
-      questionType: quest.question_type || 'mcq',
-      imageUrl: quest.image_url || undefined,
-      listI: JSON.parse(quest.list_i_json || '[]'),
-      listII: JSON.parse(quest.list_ii_json || '[]'),
-      listITitle: quest.list_i_title || undefined,
-      listIITitle: quest.list_ii_title || undefined,
-      listIOrder: quest.list_i_order || undefined,
-      listIIOrder: quest.list_ii_order || undefined,
-      correctOptionIds: stripAnswers ? undefined : JSON.parse(quest.correct_option_ids_json || '[]'),
-      options: optRows.map(o => ({ id: o.id, text: o.text, imageUrl: o.imageUrl || undefined })),
-    });
+  if (qRows.length === 0) return [];
+
+  const qIds = qRows.map(q => q.id);
+  const placeholders = qIds.map(() => '?').join(',');
+  const [allOptRows] = await pool.query(
+    `SELECT question_id, option_letter as id, option_text as text, image_url as imageUrl
+     FROM options
+     WHERE question_id IN (${placeholders})
+     ORDER BY option_letter ASC`,
+    qIds
+  );
+
+  const optionsByQuestion = new Map();
+  for (const o of allOptRows) {
+    let list = optionsByQuestion.get(o.question_id);
+    if (!list) {
+      list = [];
+      optionsByQuestion.set(o.question_id, list);
+    }
+    list.push(o);
   }
-  return questions;
+
+  return qRows.map(quest => formatQuestionRow(quest, optionsByQuestion.get(quest.id) || [], stripAnswers));
 }
 
 async function authorizeQuizAccess(req, q, { checkScheduleStart = true } = {}) {
@@ -5789,11 +5838,28 @@ function getIndexHtmlPath() {
   return fs.existsSync(rootIndex) ? rootIndex : null;
 }
 
-function renderSeoHtml({ title, description, canonicalUrl, extraJsonLd, seoBodyHtml }) {
+let cachedIndexHtml = { path: null, mtimeMs: 0, content: null };
+let seoQuizzesCache = { fetchedAt: 0, rows: [] };
+
+function readIndexHtmlCached() {
   const indexPath = getIndexHtmlPath();
   if (!indexPath) return null;
+  try {
+    const stat = fs.statSync(indexPath);
+    if (cachedIndexHtml.content && cachedIndexHtml.path === indexPath && cachedIndexHtml.mtimeMs === stat.mtimeMs) {
+      return cachedIndexHtml.content;
+    }
+    const content = fs.readFileSync(indexPath, 'utf8');
+    cachedIndexHtml = { path: indexPath, mtimeMs: stat.mtimeMs, content };
+    return content;
+  } catch {
+    return null;
+  }
+}
 
-  let html = fs.readFileSync(indexPath, 'utf8');
+function renderSeoHtml({ title, description, canonicalUrl, extraJsonLd, seoBodyHtml }) {
+  let html = readIndexHtmlCached();
+  if (!html) return null;
   const safeTitle = escapeHtmlMeta(title);
   const safeDesc = escapeHtmlMeta(description);
   const safeUrl = escapeHtmlMeta(canonicalUrl);
@@ -5868,9 +5934,14 @@ app.get(['/', '/exams', '/rankings', '/doubts', '/about'], async (req, res, next
     let examLinksHtml = '';
 
     if (reqPath === '/' || reqPath === '/exams') {
-      const [publishedQuizzes] = await pool.query(
-        'SELECT id, slug, title, topic, time_limit_minutes FROM quizzes WHERE is_published = 1 ORDER BY updated_at DESC LIMIT 25'
-      );
+      let publishedQuizzes = seoQuizzesCache.rows;
+      if (Date.now() - seoQuizzesCache.fetchedAt > 60000 || publishedQuizzes.length === 0) {
+        const [rows] = await pool.query(
+          'SELECT id, slug, title, topic, time_limit_minutes FROM quizzes WHERE is_published = 1 ORDER BY updated_at DESC LIMIT 25'
+        );
+        publishedQuizzes = rows;
+        seoQuizzesCache = { fetchedAt: Date.now(), rows };
+      }
       if (publishedQuizzes.length > 0) {
         examLinksHtml = `<h2>Available Library &amp; Information Science Mock Tests</h2><ul>${publishedQuizzes
           .map((q) => {

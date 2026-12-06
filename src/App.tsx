@@ -302,22 +302,22 @@ function MainAppContent() {
       if (examPhaseRef.current === 'running') return;
     }
 
-    const cloudQuizzes = await syncQuizzesFromMySQL();
+    const isSignedInCandidate = Boolean(currentUserRef.current);
+    const isAdmin = Boolean(isAdminAuthRef.current);
+
+    const [cloudQuizzes, cloudResults, cloudAnns] = await Promise.all([
+      syncQuizzesFromMySQL(),
+      (isSignedInCandidate || isAdmin)
+        ? syncResultsFromMySQL({ includeMine: isSignedInCandidate && !isAdmin })
+        : Promise.resolve(null),
+      syncAnnouncementsFromMySQL(),
+    ]);
+
     if (cloudQuizzes) {
       setQuizzes(cloudQuizzes);
       quizzesRef.current = cloudQuizzes;
     }
-
-    const isSignedInCandidate = Boolean(currentUserRef.current);
-    const isAdmin = Boolean(isAdminAuthRef.current);
-    if (isSignedInCandidate || isAdmin) {
-      const cloudResults = await syncResultsFromMySQL({
-        includeMine: isSignedInCandidate && !isAdmin,
-      });
-      if (cloudResults) setAttemptsHistory(cloudResults);
-    }
-
-    const cloudAnns = await syncAnnouncementsFromMySQL();
+    if (cloudResults) setAttemptsHistory(cloudResults);
     if (cloudAnns) setAnnouncements(cloudAnns);
   };
 
