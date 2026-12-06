@@ -153,6 +153,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
 
   const otpInputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
+  const loginWithGoogleRef = useRef(loginWithGoogle);
+  const onCloseRef = useRef(onClose);
+  const onSuccessRef = useRef(onSuccess);
+  loginWithGoogleRef.current = loginWithGoogle;
+  onCloseRef.current = onClose;
+  onSuccessRef.current = onSuccess;
   const [googleClientId, setGoogleClientId] = useState<string>(
     () => (import.meta as any).env?.VITE_GOOGLE_CLIENT_ID || ''
   );
@@ -183,9 +189,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
             setOtpError(null);
             setIsLoading(true);
             try {
-              await loginWithGoogle(response.credential);
-              onClose();
-              if (onSuccess) onSuccess();
+              await loginWithGoogleRef.current(response.credential);
+              onCloseRef.current();
+              if (onSuccessRef.current) onSuccessRef.current();
             } catch (err: any) {
               setOtpError(err?.message || 'Google Sign-In failed. Please try again.');
             } finally {
@@ -211,7 +217,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
 
     tryInitGoogle();
     return () => { cancelled = true; };
-  }, [isOpen, step, tab, googleClientId, loginWithGoogle, onClose, onSuccess]);
+  }, [isOpen, step, tab, googleClientId]);
 
   const getApiUrl = () => {
     if (typeof window !== 'undefined') {
@@ -501,7 +507,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-[2px] flex items-center justify-center p-2.5 sm:p-4">
+    <div className="fixed inset-0 z-[70] bg-slate-900/60 backdrop-blur-[2px] flex items-center justify-center p-2.5 sm:p-4">
       <div className="bg-white max-w-lg w-full max-h-[92vh] overflow-y-auto p-4 sm:p-6 rounded-xl border border-slate-200 shadow-xl space-y-4 sm:space-y-5 animate-in fade-in duration-200 my-auto">
         
         {/* Header */}
