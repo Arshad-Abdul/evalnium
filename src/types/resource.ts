@@ -11,6 +11,7 @@ export interface LisResource {
   externalUrl?: string;
   imageUrl?: string;
   linkedQuizId?: string;
+  linkedQuizIds?: string[];
   isFeatured: boolean;
   isPublished: boolean;
   sortOrder: number;

@@ -1103,6 +1103,7 @@ async function initDatabase() {
         external_url VARCHAR(500) DEFAULT NULL,
         image_url LONGTEXT DEFAULT NULL,
         linked_quiz_id VARCHAR(100) DEFAULT NULL,
+        linked_quiz_ids_json LONGTEXT DEFAULT NULL,
         is_featured TINYINT(1) DEFAULT 0,
         is_published TINYINT(1) DEFAULT 1,
         sort_order INT DEFAULT 100,
@@ -1111,6 +1112,7 @@ async function initDatabase() {
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
     `);
     try { await pool.query(`CREATE INDEX idx_lis_resources_type_pub ON lis_resources(resource_type, is_published);`); } catch { }
+    try { await pool.query(`ALTER TABLE lis_resources ADD COLUMN linked_quiz_ids_json LONGTEXT DEFAULT NULL;`); } catch { }
 
     try {
       const [[{ cnt: existingResCount }]] = await pool.query('SELECT COUNT(*) AS cnt FROM lis_resources');
@@ -6238,6 +6240,16 @@ function mapLisResourceRow(row) {
     const parsed = row.topics_json ? JSON.parse(row.topics_json) : [];
     if (Array.isArray(parsed)) topics = parsed;
   } catch { }
+  let linkedQuizIds = [];
+  try {
+    const parsedIds = row.linked_quiz_ids_json ? JSON.parse(row.linked_quiz_ids_json) : [];
+    if (Array.isArray(parsedIds)) {
+      linkedQuizIds = parsedIds.map(v => String(v).trim()).filter(Boolean);
+    }
+  } catch { }
+  if (linkedQuizIds.length === 0 && row.linked_quiz_id) {
+    linkedQuizIds = [String(row.linked_quiz_id).trim()];
+  }
   return {
     id: row.id,
     resourceType: row.resource_type || 'book',
@@ -6248,7 +6260,8 @@ function mapLisResourceRow(row) {
     topics,
     externalUrl: row.external_url || '',
     imageUrl: row.image_url || '',
-    linkedQuizId: row.linked_quiz_id || '',
+    linkedQuizId: linkedQuizIds[0] || '',
+    linkedQuizIds,
     isFeatured: Boolean(row.is_featured),
     isPublished: Boolean(row.is_published),
     sortOrder: Number(row.sort_order ?? 100),
@@ -6308,7 +6321,10 @@ app.post('/api/admin/resources', authenticateAdmin, async (req, res) => {
       }
     }
 
-    const linkedQuizId = body.linkedQuizId ? String(body.linkedQuizId).trim().slice(0, 100) : null;
+    const linkedQuizIds = Array.isArray(body.linkedQuizIds)
+      ? Array.from(new Set(body.linkedQuizIds.map(v => String(v).trim()).filter(Boolean))).slice(0, 30)
+      : (body.linkedQuizId ? [String(body.linkedQuizId).trim().slice(0, 100)] : []);
+    const linkedQuizId = linkedQuizIds[0] || null;
     const isFeatured = body.isFeatured ? 1 : 0;
     const isPublished = body.isPublished === false ? 0 : 1;
     const sortOrder = Number.isFinite(Number(body.sortOrder)) ? Number(body.sortOrder) : 100;
@@ -6323,12 +6339,12 @@ app.post('/api/admin/resources', authenticateAdmin, async (req, res) => {
       await pool.query(
         `UPDATE lis_resources SET
           resource_type = ?, title = ?, subtitle = ?, exam_tag = ?, description = ?,
-          topics_json = ?, external_url = ?, image_url = ?, linked_quiz_id = ?,
+          topics_json = ?, external_url = ?, image_url = ?, linked_quiz_id = ?, linked_quiz_ids_json = ?,
           is_featured = ?, is_published = ?, sort_order = ?, updated_at = ?
          WHERE id = ?`,
         [
           resourceType, title, subtitle, examTag, description,
-          JSON.stringify(topics), externalUrl, imageUrl, linkedQuizId,
+          JSON.stringify(topics), externalUrl, imageUrl, linkedQuizId, JSON.stringify(linkedQuizIds),
           isFeatured, isPublished, sortOrder, nowIso, id
         ]
       );
@@ -6336,11 +6352,11 @@ app.post('/api/admin/resources', authenticateAdmin, async (req, res) => {
       await pool.query(
         `INSERT INTO lis_resources (
           id, resource_type, title, subtitle, exam_tag, description, topics_json,
-          external_url, image_url, linked_quiz_id, is_featured, is_published, sort_order, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          external_url, image_url, linked_quiz_id, linked_quiz_ids_json, is_featured, is_published, sort_order, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           id, resourceType, title, subtitle, examTag, description, JSON.stringify(topics),
-          externalUrl, imageUrl, linkedQuizId, isFeatured, isPublished, sortOrder, nowIso, nowIso
+          externalUrl, imageUrl, linkedQuizId, JSON.stringify(linkedQuizIds), isFeatured, isPublished, sortOrder, nowIso, nowIso
         ]
       );
     }
@@ -6353,7 +6369,7 @@ app.post('/api/admin/resources', authenticateAdmin, async (req, res) => {
       actorName: 'Admin',
       actorRole: 'admin',
       actionTitle: `${existing ? '✏️ Resource Updated' : '📚 Resource Added'} (${resourceType.toUpperCase()}): "${title}"`,
-      detailsText: `Exam Tag: ${examTag} | Published: ${isPublished ? 'Yes' : 'Draft'} | Featured: ${isFeatured ? 'Yes' : 'No'} | Cover Image: ${imageUrl ? 'Attached' : 'None'} | Linked Quiz: ${linkedQuizId || 'None'} | Device: ${describeDevice(req)}`,
+      detailsText: `Exam Tag: ${examTag} | Published: ${isPublished ? 'Yes' : 'Draft'} | Featured: ${isFeatured ? 'Yes' : 'No'} | Cover Image: ${imageUrl ? 'Attached' : 'None'} | Linked Quizzes: ${linkedQuizIds.length} | Device: ${describeDevice(req)}`,
       ipAddress: req.ip || '127.0.0.1'
     });
 
