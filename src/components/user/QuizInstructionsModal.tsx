@@ -333,8 +333,12 @@ export const QuizInstructionsModal: React.FC<QuizInstructionsModalProps> = ({
                 <div>
                   <span className="font-bold text-slate-800 block">Scorecard & Key</span>
                   <span className="text-slate-600 text-[11px] leading-relaxed">
-                    {quiz.resultAnnouncementDateTime 
-                      ? `Scheduled Announcement on ${new Date(quiz.resultAnnouncementDateTime).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} at ${new Date(quiz.resultAnnouncementDateTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` 
+                    {quiz.resultAnnouncementDateTime
+                      ? (() => {
+                          const ms = parseISTDateMs(quiz.resultAnnouncementDateTime);
+                          const d = !isNaN(ms) ? new Date(ms) : new Date(quiz.resultAnnouncementDateTime);
+                          return `Scheduled Announcement on ${d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} at ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+                        })()
                       : 'Instant Scorecard, Percentile Rank & Explanations on submit'}
                   </span>
                 </div>

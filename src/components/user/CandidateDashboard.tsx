@@ -2,6 +2,7 @@ import React, { useEffect, useState, lazy, Suspense } from 'react';
 import type { Quiz, Question, QuizAttemptResult } from '../../types/quiz';
 import { useAuth } from '../../context/AuthContext';
 import { fetchQuizReviewFromCloud } from '../../utils/storage';
+import { parseISTDateMs } from '../../utils/countdown';
 import {
   Award,
   TrendingUp,
@@ -602,8 +603,9 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
 
                             {(() => {
                               const q = quizzes.find(q => q.id === attempt.quizId);
-                              const announcementDate = q?.resultAnnouncementDateTime ? new Date(q.resultAnnouncementDateTime) : null;
-                              const reviewAvailable = !announcementDate || new Date() >= announcementDate;
+                              const announcementMs = q?.resultAnnouncementDateTime ? parseISTDateMs(q.resultAnnouncementDateTime) : NaN;
+                              const announcementDate = !isNaN(announcementMs) ? new Date(announcementMs) : null;
+                              const reviewAvailable = !announcementDate || Date.now() >= announcementDate.getTime();
                               if (reviewAvailable) {
                                 return (
                                   <button

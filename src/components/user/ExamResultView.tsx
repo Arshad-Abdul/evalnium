@@ -10,6 +10,7 @@ import { CertificateModal } from './CertificateModal';
 import { QuestionDiscussion } from '../exam/QuestionDiscussion';
 import { useAuth } from '../../context/AuthContext';
 import { getQuizTypeDescriptor } from '../../utils/badgeHelper';
+import { parseISTDateMs } from '../../utils/countdown';
 import { useAntiPiracyGuard, ForensicWatermark, ScreenshotBlurShield } from '../common/AntiPiracyGuard';
 import {
   saveBookmarkedQuestion,
@@ -182,9 +183,10 @@ export const ExamResultView: React.FC<ExamResultViewProps> = ({
   // Rank #1 Topper Benchmark
   const topper = quizAttempts.sort((a, b) => b.percentage - a.percentage)[0] || result;
 
-  // Gate results behind announcement date
-  const announcementDate = quiz.resultAnnouncementDateTime ? new Date(quiz.resultAnnouncementDateTime) : null;
-  const resultsVisible = !announcementDate || new Date() >= announcementDate;
+  // Gate results behind announcement date (parsed in IST to match backend)
+  const announcementMs = quiz.resultAnnouncementDateTime ? parseISTDateMs(quiz.resultAnnouncementDateTime) : NaN;
+  const announcementDate = !isNaN(announcementMs) ? new Date(announcementMs) : null;
+  const resultsVisible = !announcementDate || Date.now() >= announcementDate.getTime();
 
   if (!resultsVisible && announcementDate) {
     return (

@@ -1809,7 +1809,9 @@ app.post('/api/users/login', candidateLoginLimiter, async (req, res) => {
         detailsText: 'Legacy account attempted login without having set a password yet.',
         ipAddress: req.ip || '127.0.0.1'
       });
-      return res.status(403).json({ error: 'Your account does not have a password set yet. Please use the "Create Account" tab to verify your email and create a password. (Your existing exam history will be preserved).' });
+      return res.status(403).json({
+        error: 'This account does not have a password set yet (for example, if you signed up with Google or have an older account). Please click "Continue with Google" to sign in, or use "Forgot Password?" / "Create Account" to set a password. Your existing exam history will be preserved.'
+      });
     }
 
     // Verify password
@@ -2715,6 +2717,10 @@ app.get('/api/quizzes', async (req, res) => {
 
     const [quizRows] = await pool.query(quizQuery);
 
+    // Fetch question counts for all quizzes in a single aggregated query (eliminates N+1 query overhead)
+    const [countRowsAll] = await pool.query('SELECT quiz_id, COUNT(*) AS total FROM questions GROUP BY quiz_id');
+    const questionCountMap = new Map(countRowsAll.map((row) => [row.quiz_id, Number(row.total || 0)]));
+
     const quizzes = [];
     for (const q of quizRows) {
       let allowedList = null;
@@ -2741,8 +2747,7 @@ app.get('/api/quizzes', async (req, res) => {
         }
       }
 
-      const [countRows] = await pool.query('SELECT COUNT(*) as total FROM questions WHERE quiz_id = ?', [q.id]);
-      const questionCount = Number(countRows[0]?.total || 0);
+      const questionCount = questionCountMap.get(q.id) || 0;
       // Anti-scraping protection: catalog endpoint only returns full question arrays to authenticated Admins.
       // Candidates fetch questions on demand via GET /api/quizzes/:id/paper when starting an exam.
       const questions = isAdmin

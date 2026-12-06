@@ -249,28 +249,16 @@ export function getStoredResults(): QuizAttemptResult[] {
 
 export function saveResult(result: QuizAttemptResult, options: { skipCloudSync?: boolean } = {}): QuizAttemptResult[] {
   const results = getStoredResults();
-  
-  // Check if same candidate has already attempted this quiz (by quizId or title)
-  const existingIdx = results.findIndex(
-    r => (r.quizId === result.quizId || (r.quizTitle && r.quizTitle === result.quizTitle)) &&
-         (r.candidateName.toLowerCase().trim() === result.candidateName.toLowerCase().trim())
-  );
+
+  // Keep every attempt as its own row (matching MySQL results table); only update in-place if same attempt id.
+  const existingIdx = results.findIndex(r => r.id === result.id);
 
   let updated: QuizAttemptResult[];
   if (existingIdx >= 0) {
-    const existing = results[existingIdx];
-    const newAttemptCount = (existing.attemptsCount || 1) + 1;
-    const updatedEntry: QuizAttemptResult = {
-      ...result,
-      id: existing.id || result.id,
-      attemptsCount: newAttemptCount,
-      bestScore: Math.max(existing.bestScore || existing.score || 0, result.score),
-      bestPercentage: Math.max(existing.bestPercentage || existing.percentage || 0, result.percentage),
-    };
     updated = [...results];
-    updated[existingIdx] = updatedEntry;
+    updated[existingIdx] = { ...results[existingIdx], ...result };
   } else {
-    updated = [{ ...result, attemptsCount: 1, bestScore: result.score, bestPercentage: result.percentage }, ...results];
+    updated = [result, ...results];
   }
 
   try {
