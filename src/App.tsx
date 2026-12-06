@@ -1055,6 +1055,17 @@ function MainAppContent() {
                 <QuizInstructionsModal
                   quiz={selectedQuiz}
                   defaultCandidateName={currentUser?.name || candidateName}
+                  attemptsUsed={
+                    currentUser
+                      ? attemptsHistory.filter((r) => {
+                          if (r.quizId !== selectedQuiz.id) return false;
+                          if (currentUser.email && r.candidateEmail) {
+                            return r.candidateEmail.toLowerCase().trim() === currentUser.email.toLowerCase().trim();
+                          }
+                          return Boolean(currentUser.name && r.candidateName.toLowerCase().trim() === currentUser.name.toLowerCase().trim());
+                        }).length
+                      : 0
+                  }
                   onStartExam={handleStartExam}
                   onCancel={() => {
                     examPhaseRef.current = 'catalog';

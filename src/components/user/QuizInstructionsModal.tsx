@@ -12,6 +12,7 @@ import { parseISTDateMs } from '../../utils/countdown';
 interface QuizInstructionsModalProps {
   quiz: Quiz;
   defaultCandidateName?: string;
+  attemptsUsed?: number;
   onCancel: () => void;
   onStartExam: (candidateName: string) => void;
   onRequireAuth?: () => void;
@@ -20,6 +21,7 @@ interface QuizInstructionsModalProps {
 export const QuizInstructionsModal: React.FC<QuizInstructionsModalProps> = ({
   quiz,
   defaultCandidateName,
+  attemptsUsed = 0,
   onCancel,
   onStartExam,
   onRequireAuth,
@@ -35,6 +37,8 @@ export const QuizInstructionsModal: React.FC<QuizInstructionsModalProps> = ({
   const endMs = quiz.scheduledEndDateTime ? parseISTDateMs(quiz.scheduledEndDateTime) : 0;
   const isLockedBeforeStart = startMs > 0 && now < startMs;
   const isContestEnded = quiz.quizType === 'live_contest' && endMs > 0 && now >= endMs;
+  const maxAllowedAttempts = quiz.quizType === 'live_contest' ? 1 : Number(quiz.maxAttempts || 0);
+  const isAttemptLimitReached = Boolean(currentUser && maxAllowedAttempts > 0 && attemptsUsed >= maxAllowedAttempts);
 
   const sessionKey = `evalnium_live_exam_${currentUser?.email || candidateName || 'guest'}_${quiz.id}`;
   const [isResuming] = useState(() => {
@@ -449,6 +453,15 @@ export const QuizInstructionsModal: React.FC<QuizInstructionsModalProps> = ({
           )}
         </div>
 
+        {isAttemptLimitReached && (
+          <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 flex items-start gap-2.5 text-rose-800 text-xs font-semibold shrink-0">
+            <Lock className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+            <span>
+              Attempt Limit Reached ({attemptsUsed}/{maxAllowedAttempts}). You have already used all allowed attempts for this exam — you can review your scorecards in the Dashboard.
+            </span>
+          </div>
+        )}
+
         {/* Action Buttons */}
         <div className="flex items-center gap-2.5 sm:gap-3 pt-3 border-t border-slate-100 shrink-0">
           <button
@@ -460,7 +473,7 @@ export const QuizInstructionsModal: React.FC<QuizInstructionsModalProps> = ({
           </button>
           <button
             type="button"
-            disabled={!currentUser || isLockedBeforeStart || isContestEnded}
+            disabled={!currentUser || isLockedBeforeStart || isContestEnded || isAttemptLimitReached}
             onClick={() => onStartExam(currentUser?.name || candidateName || 'Candidate')}
             className="flex-[2] min-h-[42px] py-2.5 px-3 sm:px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer text-center"
           >
@@ -473,6 +486,11 @@ export const QuizInstructionsModal: React.FC<QuizInstructionsModalProps> = ({
               <>
                 <Lock className="w-4 h-4" />
                 <span>Contest Closed</span>
+              </>
+            ) : isAttemptLimitReached ? (
+              <>
+                <Lock className="w-4 h-4" />
+                <span>Attempt Limit Reached ({attemptsUsed}/{maxAllowedAttempts})</span>
               </>
             ) : isResuming ? (
               <>
