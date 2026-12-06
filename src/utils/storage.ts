@@ -195,26 +195,44 @@ export function deleteQuiz(id: string): Quiz[] {
 }
 
 // --- RESULTS & LEADERBOARD CLOUD & LOCAL SYNC ---
-export async function syncResultsFromMySQL(): Promise<QuizAttemptResult[] | null> {
-  if (shouldSkipApiCall()) return null;
-
+async function fetchResultsList(query: string): Promise<QuizAttemptResult[] | null> {
   try {
-    const res = await fetch(`${getApiBaseUrl()}/results`, { credentials: 'include', signal: AbortSignal.timeout(6000) });
-    if (res.ok) {
-      const data = await res.json();
-      if (Array.isArray(data)) {
-        try {
-          localStorage.setItem(RESULTS_KEY, JSON.stringify(data));
-        } catch (storageErr) {
-          console.warn('LocalStorage limit reached when caching results:', storageErr);
-        }
-        return data;
-      }
-    }
+    const res = await fetch(`${getApiBaseUrl()}/results${query}`, { credentials: 'include', signal: AbortSignal.timeout(6000) });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return Array.isArray(data) ? data : null;
   } catch (err) {
     console.warn('Could not fetch results from cloud:', err);
+    return null;
   }
-  return null;
+}
+
+/**
+ * Fetches the public results list (top results used by leaderboards). When `includeMine`
+ * is true, the signed-in candidate's own attempts are fetched separately and merged in,
+ * so their personal history never disappears just because they are outside the top list.
+ */
+export async function syncResultsFromMySQL(options: { includeMine?: boolean } = {}): Promise<QuizAttemptResult[] | null> {
+  if (shouldSkipApiCall()) return null;
+
+  const [publicList, mine] = await Promise.all([
+    fetchResultsList(''),
+    options.includeMine ? fetchResultsList('?mine=1&limit=500') : Promise.resolve(null),
+  ]);
+
+  if (!publicList && !mine) return null;
+
+  const byId = new Map<string, QuizAttemptResult>();
+  for (const r of publicList || []) byId.set(r.id, r);
+  for (const r of mine || []) byId.set(r.id, r); // own rows include full email & answers
+  const data = Array.from(byId.values());
+
+  try {
+    localStorage.setItem(RESULTS_KEY, JSON.stringify(data));
+  } catch (storageErr) {
+    console.warn('LocalStorage limit reached when caching results:', storageErr);
+  }
+  return data;
 }
 
 export const fetchResultsFromServer = syncResultsFromMySQL;

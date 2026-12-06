@@ -127,6 +127,9 @@ function MainAppContent() {
   const isAdminAuthRef = useRef(isAdminAuthenticated);
   isAdminAuthRef.current = isAdminAuthenticated;
 
+  const currentUserRef = useRef(currentUser);
+  currentUserRef.current = currentUser;
+
   // Synchronize browser URL bar without page reload (HTML5 History API)
   const syncUrl = (targetPath: string, replace = false) => {
     if (typeof window === 'undefined') return;
@@ -292,15 +295,27 @@ function MainAppContent() {
     }
   }, []);
 
-  const refreshDataFromMySQL = async () => {
+  const refreshDataFromMySQL = async (options: { isBackgroundPoll?: boolean } = {}) => {
+    if (options.isBackgroundPoll) {
+      // Never poll while the browser tab is hidden or while a candidate is actively taking an exam
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (examPhaseRef.current === 'running') return;
+    }
+
     const cloudQuizzes = await syncQuizzesFromMySQL();
     if (cloudQuizzes) {
       setQuizzes(cloudQuizzes);
       quizzesRef.current = cloudQuizzes;
     }
 
-    const cloudResults = await syncResultsFromMySQL();
-    if (cloudResults) setAttemptsHistory(cloudResults);
+    const isSignedInCandidate = Boolean(currentUserRef.current);
+    const isAdmin = Boolean(isAdminAuthRef.current);
+    if (isSignedInCandidate || isAdmin) {
+      const cloudResults = await syncResultsFromMySQL({
+        includeMine: isSignedInCandidate && !isAdmin,
+      });
+      if (cloudResults) setAttemptsHistory(cloudResults);
+    }
 
     const cloudAnns = await syncAnnouncementsFromMySQL();
     if (cloudAnns) setAnnouncements(cloudAnns);
@@ -319,9 +334,22 @@ function MainAppContent() {
     // Fetch initial data from MySQL database server
     refreshDataFromMySQL();
 
-    // Auto-poll MySQL server every 3 seconds for real-time multi-computer sync
-    const timer = setInterval(refreshDataFromMySQL, 3000);
-    return () => clearInterval(timer);
+    // Auto-poll MySQL server every 60 seconds (paused when tab is hidden or exam is running)
+    const timer = setInterval(() => {
+      refreshDataFromMySQL({ isBackgroundPoll: true });
+    }, 60000);
+
+    const handleVisibilityChange = () => {
+      if (!document.hidden && examPhaseRef.current !== 'running') {
+        refreshDataFromMySQL({ isBackgroundPoll: true });
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
   }, [applyRouteFromUrl]);
 
   useEffect(() => {

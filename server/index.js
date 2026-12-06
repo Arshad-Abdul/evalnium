@@ -3886,13 +3886,19 @@ app.get('/api/results', async (req, res) => {
     const offset = Math.max(0, (page - 1) * limit);
 
     const callerEmail = authenticatedCandidate?.email?.toLowerCase().trim() || '';
+    const onlyMine = req.query.mine === '1' || req.query.mine === 'true';
 
     let whereClause = '';
     const queryParams = [];
 
-    // Admin sees ALL submissions (including practice & untimed tests).
-    // For non-admins, exclude unranked practice tests from public lists, but allow candidates to see their own attempts.
-    if (!isAdmin) {
+    if (onlyMine) {
+      // Caller's own attempts only (used for personal history / dashboard / attempt counting)
+      if (!callerEmail) return res.json([]);
+      whereClause = 'WHERE LOWER(r.candidate_email) = ?';
+      queryParams.push(callerEmail);
+    } else if (!isAdmin) {
+      // Admin sees ALL submissions (including practice & untimed tests).
+      // For non-admins, exclude unranked practice tests from public lists, but allow candidates to see their own attempts.
       if (callerEmail) {
         whereClause = `WHERE (q.quiz_type IS NULL OR q.quiz_type != 'unranked_practice' OR LOWER(r.candidate_email) = ?)`;
         queryParams.push(callerEmail);
