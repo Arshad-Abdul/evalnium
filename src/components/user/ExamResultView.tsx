@@ -243,7 +243,7 @@ export const ExamResultView: React.FC<ExamResultViewProps> = ({
       topicStats[topicName] = { total: 0, correct: 0 };
     }
     topicStats[topicName].total++;
-    const uAns = result.userAnswers[q.id];
+    const uAns = result.userAnswers?.[q.id];
     if (isQuestionCorrect(q, uAns)) {
       topicStats[topicName].correct++;
     }
@@ -254,7 +254,7 @@ export const ExamResultView: React.FC<ExamResultViewProps> = ({
   );
 
   const filteredQuestions = quiz.questions.filter((q) => {
-    const uAns = result.userAnswers[q.id];
+    const uAns = result.userAnswers?.[q.id];
     const answered = isQuestionAnswered(q, uAns);
     const correct = answered && isQuestionCorrect(q, uAns);
 

@@ -199,6 +199,7 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
   activeQuestionsCountRef.current = activeQuestions.length;
 
   const handleForceSubmit = useCallback(() => {
+    if (isSubmittingRef.current) return;
     isSubmittingRef.current = true;
     clearSession();
     const result = calculateResultsRef.current?.();
@@ -424,6 +425,7 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
       return () => clearInterval(timer);
     }
 
+    let timer: ReturnType<typeof setInterval> | null = null;
     const updateTimer = () => {
       const elapsedSeconds = Math.floor((Date.now() - examStartTime) / 1000);
       const totalLimitSeconds = quiz.timeLimitMinutes * 60;
@@ -431,17 +433,25 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
       setTimeRemainingSeconds(remaining);
 
       if (remaining <= 0) {
+        if (timer) {
+          clearInterval(timer);
+          timer = null;
+        }
         handleForceSubmit();
       }
     };
 
     updateTimer();
-    const timer = setInterval(updateTimer, 1000);
+    timer = setInterval(updateTimer, 1000);
 
     return () => {
-      clearInterval(timer);
+      if (timer) clearInterval(timer);
     };
   }, [examStartTime, quiz.timeLimitMinutes, isUntimed, handleForceSubmit]);
+
+  // Keep latest live exam state in a ref so the 10s heartbeat interval is never torn down on 1s ticks
+  const heartbeatStateRef = React.useRef({ timeRemainingSeconds, userAnswers, tabSwitchCount });
+  heartbeatStateRef.current = { timeRemainingSeconds, userAnswers, tabSwitchCount };
 
   // 4. Live session heartbeat & live answer sync to server (every 10s for both timed and untimed)
   useEffect(() => {
@@ -455,6 +465,7 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
 
     const pingHeartbeat = () => {
       if (isSubmittingRef.current) return;
+      const latest = heartbeatStateRef.current;
       fetch(`${getApiBaseUrl()}/sessions/heartbeat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -464,14 +475,14 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
           quizTitle: quiz.title,
           candidateName,
           candidateEmail: currentUser?.email,
-          timeRemaining: timeRemainingSeconds,
+          timeRemaining: latest.timeRemainingSeconds,
           timeLimitMinutes: quiz.timeLimitMinutes || 0,
           isUntimed,
           topic: quiz.topic,
-          percentageComplete: Math.round((Object.keys(userAnswers).length / Math.max(1, activeQuestions.length)) * 100),
-          userAnswers,
+          percentageComplete: Math.round((Object.keys(latest.userAnswers).length / Math.max(1, activeQuestions.length)) * 100),
+          userAnswers: latest.userAnswers,
           questionsCount: activeQuestions.length,
-          tabSwitchCount
+          tabSwitchCount: latest.tabSwitchCount
         })
       }).catch(() => { });
     };
@@ -482,7 +493,7 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
     return () => {
       clearInterval(heartbeatInterval);
     };
-  }, [quiz.id, quiz.title, quiz.topic, quiz.timeLimitMinutes, isUntimed, candidateName, currentUser?.email, timeRemainingSeconds, userAnswers, activeQuestions.length, tabSwitchCount]);
+  }, [isPreview, quiz.id, quiz.title, quiz.topic, quiz.timeLimitMinutes, isUntimed, candidateName, currentUser?.email, activeQuestions.length]);
 
   // Restore server-side tabSwitchCount on refresh so violations cannot be cleared by reloading
   useEffect(() => {
@@ -611,7 +622,16 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
     });
   }, []);
 
-  const canGoPrev = currentQuestionIndex > 0 && quiz.preventPreviousQuestionReturn !== true;
+  const isAtLockedSectionStart =
+    quiz.timingMode === 'sectional' &&
+    quiz.preventPreviousSectionReturn === true &&
+    currentSectionIdx > 0 &&
+    currentQuestionIndex === sectionBoundaries[currentSectionIdx]?.start;
+
+  const canGoPrev =
+    currentQuestionIndex > 0 &&
+    quiz.preventPreviousQuestionReturn !== true &&
+    !isAtLockedSectionStart;
 
   const handlePrevQuestion = useCallback(() => {
     if (!canGoPrev) return;
@@ -682,9 +702,18 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
       }
 
       // 7. Clear Response: 'Backspace' or 'Delete'
+      const isCurrentOptionLocked = Boolean(
+        quiz.lockOptionOnSelect &&
+        currentQuestion?.id &&
+        (
+          userAnswers[currentQuestion.id]?.selectedOptionId ||
+          (userAnswers[currentQuestion.id]?.selectedOptionIds && userAnswers[currentQuestion.id].selectedOptionIds!.length > 0)
+        )
+      );
+
       if (key === 'Backspace' || key === 'Delete') {
         e.preventDefault();
-        if (currentQuestion?.id) {
+        if (currentQuestion?.id && !isCurrentOptionLocked) {
           handleClearChoice(currentQuestion.id);
         }
         return;
@@ -702,7 +731,7 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
         }
       }
 
-      if (optIdx >= 0 && currentQuestion?.options && optIdx < currentQuestion.options.length) {
+      if (optIdx >= 0 && !isCurrentOptionLocked && currentQuestion?.options && optIdx < currentQuestion.options.length) {
         e.preventDefault();
         const selectedOpt = currentQuestion.options[optIdx];
         if (selectedOpt && selectedOpt.id) {
@@ -808,6 +837,7 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
   calculateResultsRef.current = calculateResults;
 
   const handleConfirmSubmit = useCallback(() => {
+    if (isSubmittingRef.current) return;
     isSubmittingRef.current = true;
     clearSession();
     if (!isPreview) {

@@ -2063,9 +2063,9 @@ app.post('/api/users/reset-password', resetPasswordLimiter, async (req, res) => 
       otpStore.delete(normalizedEmail);
     }
 
-    // Verification succeeded! Hash new password and save
+    // Verification succeeded! Hash new password, save, and invalidate any previous session token
     const passwordHash = await bcrypt.hash(newPassword, 10);
-    await pool.query('UPDATE users SET password_hash = ? WHERE email = ?', [passwordHash, normalizedEmail]);
+    await pool.query('UPDATE users SET password_hash = ?, active_session_token = NULL WHERE email = ?', [passwordHash, normalizedEmail]);
 
     recordAuditLog({
       eventType: 'password_reset',
@@ -2948,6 +2948,9 @@ app.get('/api/quizzes/:id/paper', async (req, res) => {
     if (!gate.allowed) return res.status(gate.status).json({ error: gate.error });
 
     if (!gate.isAdmin) {
+      if (q.scheduled_end_datetime && Date.now() > parseISTDateMs(q.scheduled_end_datetime)) {
+        return res.status(403).json({ error: 'The window for this scheduled examination has closed.' });
+      }
       const maxAllowed = q.quiz_type === 'live_contest' ? 1 : Number(q.max_attempts || 0);
       const caller = getAuthenticatedCandidate(req);
       if (maxAllowed > 0 && caller?.email) {
@@ -2987,6 +2990,18 @@ app.get('/api/quizzes/:id/review', async (req, res) => {
 
     if (!isAdmin && q.hide_result_questions) {
       return res.status(403).json({ error: 'Question review is restricted for this exam.' });
+    }
+
+    // Security: Prevent pre-submission answer-key harvesting by requiring at least one completed attempt
+    if (!isAdmin) {
+      const callerEmail = String(authenticatedCandidate?.email || '').toLowerCase().trim();
+      const [attemptCheck] = await pool.query(
+        'SELECT 1 FROM results WHERE quiz_id = ? AND LOWER(candidate_email) = ? LIMIT 1',
+        [q.id, callerEmail]
+      );
+      if (attemptCheck.length === 0) {
+        return res.status(403).json({ error: 'Complete and submit the exam before viewing the answer key and review.' });
+      }
     }
 
     const isResultGated = q.result_announcement_datetime && Date.now() < parseISTDateMs(q.result_announcement_datetime);
@@ -3389,9 +3404,13 @@ app.get('/api/sessions/active-exam/:quizId', (req, res) => {
 app.post('/api/sessions/end', (req, res) => {
   const { quizId, candidateName, candidateEmail } = req.body || {};
   if (!quizId) return res.json({ success: true });
+  const isAdmin = isAdminAuthenticatedRequest(req);
   const authenticatedCandidate = getAuthenticatedCandidate(req);
-  const email = authenticatedCandidate?.email || candidateEmail;
-  const name = authenticatedCandidate?.name || candidateName;
+  if (!isAdmin && !authenticatedCandidate) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+  const email = isAdmin ? (candidateEmail || authenticatedCandidate?.email) : authenticatedCandidate.email;
+  const name = isAdmin ? (candidateName || authenticatedCandidate?.name) : authenticatedCandidate.name;
   if (email) activeSessions.delete(`${quizId}_${email}`);
   if (name) activeSessions.delete(`${quizId}_${name}`);
   res.json({ success: true });
@@ -4046,9 +4065,15 @@ app.post('/api/results', async (req, res) => {
       const quiz = quizRows[0];
 
       if (!isAdmin) {
-        // 1. Ensure exam is published
+        // 1. Ensure exam is published (and past scheduled publish_at if configured)
         if (!quiz.is_published) {
           return res.status(403).json({ error: 'This examination is not currently published.' });
+        }
+        if (quiz.publish_at) {
+          const pubMs = parseISTDateMs(quiz.publish_at);
+          if (!isNaN(pubMs) && Date.now() < pubMs) {
+            return res.status(403).json({ error: 'This examination is not published yet.' });
+          }
         }
 
         // 2. Enforce invite-only email restriction
@@ -4122,14 +4147,16 @@ app.post('/api/results', async (req, res) => {
           let isSkipped = false;
 
           if (isMSQ) {
-            const selected = Array.isArray(uAns?.selectedOptionIds) ? uAns.selectedOptionIds : [];
-            let correct = [];
-            try { correct = JSON.parse(q.correct_option_ids_json || '[]'); } catch { }
-            if (correct.length === 0 && q.correct_option_id) correct = [q.correct_option_id];
+            const rawSelected = Array.isArray(uAns?.selectedOptionIds) ? uAns.selectedOptionIds : [];
+            const selectedSet = new Set(rawSelected.map(v => String(v).trim().toUpperCase()).filter(Boolean));
+            let rawCorrect = [];
+            try { rawCorrect = JSON.parse(q.correct_option_ids_json || '[]'); } catch { }
+            if (rawCorrect.length === 0 && q.correct_option_id) rawCorrect = [q.correct_option_id];
+            const correctSet = new Set(rawCorrect.map(v => String(v).trim().toUpperCase()).filter(Boolean));
 
-            isSkipped = selected.length === 0;
-            if (!isSkipped) {
-              isCorrect = selected.length === correct.length && selected.every(val => correct.includes(val));
+            isSkipped = selectedSet.size === 0;
+            if (!isSkipped && correctSet.size > 0) {
+              isCorrect = selectedSet.size === correctSet.size && [...selectedSet].every(val => correctSet.has(val));
             }
           } else {
             const selected = uAns?.selectedOptionId || null;
@@ -4686,9 +4713,14 @@ app.delete('/api/bookmarks/:questionId', bookmarksLimiter, async (req, res) => {
   }
 
   const safeQuestionId = String(req.params.questionId).slice(0, 100);
+  const safeQuizId = req.query.quizId ? String(req.query.quizId).slice(0, 100) : null;
 
   try {
-    await pool.query('DELETE FROM bookmarks WHERE uid = ? AND question_id = ?', [effectiveUid, safeQuestionId]);
+    if (safeQuizId) {
+      await pool.query('DELETE FROM bookmarks WHERE uid = ? AND quiz_id = ? AND question_id = ?', [effectiveUid, safeQuizId, safeQuestionId]);
+    } else {
+      await pool.query('DELETE FROM bookmarks WHERE uid = ? AND question_id = ?', [effectiveUid, safeQuestionId]);
+    }
 
     // Audit Logging: Student Removed Question from Revision Bank
     recordAuditLog({
@@ -4924,6 +4956,13 @@ app.get('/api/discussions', async (req, res) => {
     params.push(limit);
 
     const [rows] = await pool.query(query, params);
+    const isAdminViewer = isAdminAuthenticatedRequest(req);
+    const viewerEmail = String(getAuthenticatedCandidate(req)?.email || '').toLowerCase().trim();
+    const maskDiscussionEmail = (em) => {
+      if (!em) return null;
+      if (isAdminViewer || (viewerEmail && String(em).toLowerCase().trim() === viewerEmail)) return em;
+      return String(em).replace(/(.{2})(.*)(?=@)/, '$1***');
+    };
     res.json(rows.map(r => ({
       id: r.id,
       quizId: r.quiz_id,
@@ -4933,7 +4972,7 @@ app.get('/api/discussions', async (req, res) => {
       questionEnglish: r.question_english || null,
       questionHindi: r.question_hindi || null,
       userName: r.user_name,
-      userEmail: r.user_email,
+      userEmail: maskDiscussionEmail(r.user_email),
       role: r.role,
       comment: r.comment,
       imageUrl: r.image_url || null,
@@ -4956,12 +4995,19 @@ app.get('/api/discussions/:quizId/:questionId', async (req, res) => {
        ORDER BY is_pinned DESC, id ASC`,
       [quizId, questionId]
     );
+    const isAdminViewer = isAdminAuthenticatedRequest(req);
+    const viewerEmail = String(getAuthenticatedCandidate(req)?.email || '').toLowerCase().trim();
+    const maskDiscussionEmail = (em) => {
+      if (!em) return null;
+      if (isAdminViewer || (viewerEmail && String(em).toLowerCase().trim() === viewerEmail)) return em;
+      return String(em).replace(/(.{2})(.*)(?=@)/, '$1***');
+    };
     res.json(rows.map(r => ({
       id: r.id,
       quizId: r.quiz_id,
       questionId: r.question_id,
       userName: r.user_name,
-      userEmail: r.user_email,
+      userEmail: maskDiscussionEmail(r.user_email),
       role: r.role,
       comment: r.comment,
       imageUrl: r.image_url || null,

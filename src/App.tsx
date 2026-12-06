@@ -165,7 +165,7 @@ function MainAppContent() {
     // Direct /admin path is deliberately disabled for stealth protection so bots and visitors only see the home catalog.
     if (hash === '#/admin' || hash === '#/admin/') {
       // STRICT SECURITY: A candidate account cannot access admin gate. Candidates must sign out first!
-      if (currentUser && currentUser.role !== 'admin') {
+      if (currentUserRef.current && currentUserRef.current.role !== 'admin') {
         clearAdminUrlTrigger();
         return;
       }
@@ -233,10 +233,11 @@ function MainAppContent() {
             setActiveTab('user');
 
             // Detect if authenticated candidate has an existing active session for this exam
+            const activeUser = currentUserRef.current;
             let hasActiveSession = false;
-            if (currentUser) {
+            if (activeUser) {
               try {
-                const expectedPrefix = `evalnium_live_exam_${currentUser.email || currentUser.name || 'guest'}_${found.id}`;
+                const expectedPrefix = `evalnium_live_exam_${activeUser.email || activeUser.name || 'guest'}_${found.id}`;
                 const raw = localStorage.getItem(expectedPrefix);
                 if (raw) {
                   const parsed = JSON.parse(raw);
@@ -247,10 +248,24 @@ function MainAppContent() {
               } catch { }
             }
 
-            if (hasActiveSession && currentUser) {
-              setCandidateName(currentUser.name || 'Candidate');
-              examPhaseRef.current = 'running';
-              setExamPhase('running');
+            if (hasActiveSession && activeUser) {
+              setCandidateName(activeUser.name || 'Candidate');
+              if (found.questions.length === 0) {
+                examPhaseRef.current = 'instructions';
+                setExamPhase('instructions');
+                fetchQuizPaperFromCloud(found.id).then(({ questions, error }) => {
+                  if (questions && questions.length > 0) {
+                    setSelectedQuiz({ ...found, questions });
+                    examPhaseRef.current = 'running';
+                    setExamPhase('running');
+                  } else {
+                    setPortalNotice(error || 'Unable to resume exam paper. Please start again or sign in.');
+                  }
+                });
+              } else {
+                examPhaseRef.current = 'running';
+                setExamPhase('running');
+              }
             } else {
               examPhaseRef.current = 'instructions';
               setExamPhase('instructions');
@@ -526,8 +541,22 @@ function MainAppContent() {
 
           if (hasActiveSession && currentUser) {
             setCandidateName(currentUser.name || 'Candidate');
-            examPhaseRef.current = 'running';
-            setExamPhase('running');
+            if (found.questions.length === 0) {
+              examPhaseRef.current = 'instructions';
+              setExamPhase('instructions');
+              fetchQuizPaperFromCloud(found.id).then(({ questions, error }) => {
+                if (questions && questions.length > 0) {
+                  setSelectedQuiz({ ...found, questions });
+                  examPhaseRef.current = 'running';
+                  setExamPhase('running');
+                } else {
+                  setPortalNotice(error || 'Unable to resume exam paper. Please start again or sign in.');
+                }
+              });
+            } else {
+              examPhaseRef.current = 'running';
+              setExamPhase('running');
+            }
           } else {
             examPhaseRef.current = 'instructions';
             setExamPhase('instructions');
@@ -834,7 +863,15 @@ function MainAppContent() {
   const handleFinishExam = async (clientResult: QuizAttemptResult) => {
     // Get the official server-graded score first. During non-practice exams the browser has no
     // answer key, so its own score is 0 and must never be shown to the candidate.
-    const { result, synced } = await submitResultToServer(clientResult);
+    const { result, synced, error } = await submitResultToServer(clientResult);
+    if (!synced && clientResult.clientScoreUnavailable) {
+      setPortalNotice(
+        error || 'Unable to submit your exam to the server. Please check your internet connection or sign in again.'
+      );
+      examPhaseRef.current = 'catalog';
+      setExamPhase('catalog');
+      return;
+    }
     const updatedHistory = saveResult(result, { skipCloudSync: synced });
     setAttemptsHistory(updatedHistory);
     setLastResult(result);

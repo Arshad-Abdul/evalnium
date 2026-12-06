@@ -152,9 +152,10 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
 
   const myAttempts = attemptsHistory.filter(attempt => {
     if (!currentUser) return false;
-    const matchEmail = currentUser.email && attempt.candidateEmail && attempt.candidateEmail.toLowerCase() === currentUser.email.toLowerCase();
-    const matchName = currentUser.name && attempt.candidateName.trim().toLowerCase() === currentUser.name.trim().toLowerCase();
-    return matchEmail || matchName;
+    if (currentUser.email && attempt.candidateEmail) {
+      return attempt.candidateEmail.toLowerCase().trim() === currentUser.email.toLowerCase().trim();
+    }
+    return Boolean(currentUser.name && attempt.candidateName.trim().toLowerCase() === currentUser.name.trim().toLowerCase());
   });
 
   const normalizeTopic = (value?: string) => (value || '').replace(/\s+/g, ' ').trim();

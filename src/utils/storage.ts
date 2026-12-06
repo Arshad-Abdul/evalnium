@@ -285,7 +285,7 @@ export function saveResult(result: QuizAttemptResult, options: { skipCloudSync?:
  * authoritative grading (score, percentage, pass/fail, counts).
  * Falls back to the client-calculated result if the server is unreachable.
  */
-export async function submitResultToServer(result: QuizAttemptResult): Promise<{ result: QuizAttemptResult; synced: boolean }> {
+export async function submitResultToServer(result: QuizAttemptResult): Promise<{ result: QuizAttemptResult; synced: boolean; error?: string }> {
   try {
     const res = await fetch(`${getApiBaseUrl()}/results`, {
       method: 'POST',
@@ -294,7 +294,10 @@ export async function submitResultToServer(result: QuizAttemptResult): Promise<{
       body: JSON.stringify(result),
       signal: AbortSignal.timeout(15000),
     });
-    if (!res.ok) return { result, synced: false };
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      return { result, synced: false, error: errData?.error || `Submission rejected (${res.status})` };
+    }
     const data = await res.json().catch(() => null);
     const auth = data?.result;
     if (!auth || typeof auth.percentage !== 'number') return { result, synced: true };
@@ -312,8 +315,8 @@ export async function submitResultToServer(result: QuizAttemptResult): Promise<{
         clientScoreUnavailable: false,
       },
     };
-  } catch {
-    return { result, synced: false };
+  } catch (err: any) {
+    return { result, synced: false, error: err?.message || 'Network error while submitting exam.' };
   }
 }
 
