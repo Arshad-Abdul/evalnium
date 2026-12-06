@@ -5942,13 +5942,6 @@ app.get('/exam/:identifier', async (req, res, next) => {
         'assesses': quiz.topic || 'Library and Information Science',
         'educationalLevel': 'Higher Education / UGC NET / SET',
         'timeRequired': Number(quiz.time_limit_minutes) > 0 ? `PT${quiz.time_limit_minutes}M` : undefined,
-        'aggregateRating': {
-          '@type': 'AggregateRating',
-          'ratingValue': '4.8',
-          'reviewCount': '145',
-          'bestRating': '5',
-          'worstRating': '1'
-        },
         'provider': {
           '@type': 'Organization',
           'name': 'Evalnium',
