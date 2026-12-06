@@ -4098,10 +4098,13 @@ app.post('/api/results', async (req, res) => {
         const passingCutoff = (quiz.passing_percentage !== null && quiz.passing_percentage !== undefined) ? Number(quiz.passing_percentage) : 60;
         const computedPassed = passingCutoff <= 0 ? true : computedPercentage >= passingCutoff;
 
-        // Detect client-side score forgery or tampering attempt
-        const scoreDelta = Math.abs(finalScore - computedScore);
-        const percentageDelta = Math.abs(finalPercentage - computedPercentage);
-        if (scoreDelta > 0.05 || percentageDelta > 1) {
+        // Detect client-side score forgery or tampering attempt.
+        // During non-practice exams the server strips the answer key from /paper, so the browser
+        // cannot grade and honestly submits 0 (flagged via clientScoreUnavailable). Only a client
+        // that CLAIMS A HIGHER score than the server's grading is treated as a forgery attempt.
+        const clientCouldGrade = r.clientScoreUnavailable !== true;
+        const claimedHigherScore = (finalScore - computedScore) > 0.05 || (finalPercentage - computedPercentage) > 1;
+        if (clientCouldGrade && claimedHigherScore) {
           isTampered = true;
           recordAuditLog({
             eventType: 'security_alert',

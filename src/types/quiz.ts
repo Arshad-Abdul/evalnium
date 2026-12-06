@@ -130,6 +130,8 @@ export interface QuizAttemptResult {
   attemptsCount?: number;
   bestScore?: number;
   bestPercentage?: number;
+  /** True when the browser did not have the answer key (stripped by server), so score must come from the server. */
+  clientScoreUnavailable?: boolean;
 }
 
 export interface ParseResult {

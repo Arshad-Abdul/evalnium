@@ -776,8 +776,14 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
       ? Math.floor((Date.now() - examStartTime) / 1000)
       : Math.max(0, quiz.timeLimitMinutes * 60 - timeRemainingSeconds);
 
+    // Server strips the answer key during non-practice exams, so the browser cannot grade them.
+    const clientScoreUnavailable = activeQuestions.length > 0 && activeQuestions.every((q) =>
+      !q.correctOptionId && !(Array.isArray(q.correctOptionIds) && q.correctOptionIds.length > 0)
+    );
+
     return {
       id: `res_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
+      clientScoreUnavailable,
       quizId: quiz.id,
       quizTitle: quiz.title,
       candidateName: candidateName || currentUser?.name || 'Candidate',

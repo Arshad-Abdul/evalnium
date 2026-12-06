@@ -11,6 +11,7 @@ import {
   deleteQuiz,
   getStoredResults,
   saveResult,
+  submitResultToServer,
   syncQuizzesFromMySQL,
   syncResultsFromMySQL,
   syncAnnouncementsFromMySQL,
@@ -802,8 +803,11 @@ function MainAppContent() {
     }
   };
 
-  const handleFinishExam = async (result: QuizAttemptResult) => {
-    const updatedHistory = saveResult(result);
+  const handleFinishExam = async (clientResult: QuizAttemptResult) => {
+    // Get the official server-graded score first. During non-practice exams the browser has no
+    // answer key, so its own score is 0 and must never be shown to the candidate.
+    const { result, synced } = await submitResultToServer(clientResult);
+    const updatedHistory = saveResult(result, { skipCloudSync: synced });
     setAttemptsHistory(updatedHistory);
     setLastResult(result);
     examPhaseRef.current = 'results';
@@ -837,6 +841,11 @@ function MainAppContent() {
         syncUrl('/');
         return;
       }
+    }
+    // Drop the reviewed questions (which include the answer key) so the retake
+    // re-fetches a fresh, answer-free paper from the server.
+    if (!selectedQuiz.enablePracticeMode) {
+      setSelectedQuiz({ ...selectedQuiz, questions: [] });
     }
     examPhaseRef.current = 'instructions';
     setExamPhase('instructions');

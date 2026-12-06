@@ -229,7 +229,7 @@ export function getStoredResults(): QuizAttemptResult[] {
   }
 }
 
-export function saveResult(result: QuizAttemptResult): QuizAttemptResult[] {
+export function saveResult(result: QuizAttemptResult, options: { skipCloudSync?: boolean } = {}): QuizAttemptResult[] {
   const results = getStoredResults();
   
   // Check if same candidate has already attempted this quiz (by quizId or title)
@@ -262,14 +262,53 @@ export function saveResult(result: QuizAttemptResult): QuizAttemptResult[] {
   }
 
   // Push to MySQL Server async
-  fetch(`${getApiBaseUrl()}/results`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    credentials: 'include',
-    body: JSON.stringify(result),
-  }).catch(() => {});
+  if (!options.skipCloudSync) {
+    fetch(`${getApiBaseUrl()}/results`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(result),
+    }).catch(() => {});
+  }
 
   return updated;
+}
+
+/**
+ * Submits a result to the server and returns it merged with the server's
+ * authoritative grading (score, percentage, pass/fail, counts).
+ * Falls back to the client-calculated result if the server is unreachable.
+ */
+export async function submitResultToServer(result: QuizAttemptResult): Promise<{ result: QuizAttemptResult; synced: boolean }> {
+  try {
+    const res = await fetch(`${getApiBaseUrl()}/results`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(result),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) return { result, synced: false };
+    const data = await res.json().catch(() => null);
+    const auth = data?.result;
+    if (!auth || typeof auth.percentage !== 'number') return { result, synced: true };
+    return {
+      synced: true,
+      result: {
+        ...result,
+        score: Number(auth.score),
+        maxScore: Number(auth.maxScore),
+        percentage: Number(auth.percentage),
+        passed: Boolean(auth.passed),
+        correctAnswers: Number(auth.correctAnswers),
+        wrongAnswers: Number(auth.wrongAnswers),
+        skippedQuestions: Number(auth.skippedQuestions),
+        clientScoreUnavailable: false,
+      },
+    };
+  } catch {
+    return { result, synced: false };
+  }
 }
 
 // --- ANNOUNCEMENTS CLOUD & LOCAL SYNC ---
