@@ -1,17 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  BookOpen,
   Search,
   ExternalLink,
-  ArrowRight,
+  ArrowUpRight,
   ChevronDown,
   ChevronUp,
-  FileText,
-  GraduationCap,
   X,
   Clock,
   HelpCircle,
   Play,
+  FileText,
+  GraduationCap,
 } from 'lucide-react';
 import type { Quiz } from '../../types/quiz';
 import type { LisResource } from '../../types/resource';
@@ -30,6 +29,15 @@ const EXAM_TRACKS = [
   { id: 'set', label: 'State SET' },
 ];
 
+// Muted classic cloth-bound library tones for books without uploaded cover photos
+const CLOTH_COVERS = [
+  { bg: 'bg-[#1E293B]', accent: 'border-[#334155]', text: 'text-slate-100', sub: 'text-slate-300' },
+  { bg: 'bg-[#1B3B36]', accent: 'border-[#2D5A52]', text: 'text-emerald-50', sub: 'text-emerald-200/80' },
+  { bg: 'bg-[#3F1D2B]', accent: 'border-[#5C2B3F]', text: 'text-rose-50', sub: 'text-rose-200/80' },
+  { bg: 'bg-[#2E2A4A]', accent: 'border-[#433D6B]', text: 'text-indigo-50', sub: 'text-indigo-200/80' },
+  { bg: 'bg-[#3B2F1E]', accent: 'border-[#59472D]', text: 'text-amber-50', sub: 'text-amber-200/80' },
+];
+
 export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
   quizzes,
   onSelectQuiz,
@@ -37,13 +45,12 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
 }) => {
   const [resources, setResources] = useState<LisResource[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'all' | 'book' | 'syllabus' | 'notes_guides' | 'faq'>('all');
+  const [activeTab, setActiveTab] = useState<'books' | 'syllabus' | 'guides' | 'faq'>('books');
   const [examTrack, setExamTrack] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [expandedUnitId, setExpandedUnitId] = useState<string | null>(null);
-  const [expandedUnitQuizzes, setExpandedUnitQuizzes] = useState<Record<string, boolean>>({});
+  const [selectedUnitId, setSelectedUnitId] = useState<string | null>(null);
   const [openFaqId, setOpenFaqId] = useState<string | null>(null);
-  const [detailResource, setDetailResource] = useState<LisResource | null>(null);
+  const [drawerResource, setDrawerResource] = useState<LisResource | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -54,7 +61,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
           const pub = data.filter((r: LisResource) => r.isPublished !== false);
           setResources(pub);
           const firstUnit = pub.find((r: LisResource) => r.resourceType === 'syllabus');
-          if (firstUnit) setExpandedUnitId(firstUnit.id);
+          if (firstUnit) setSelectedUnitId(firstUnit.id);
         }
       })
       .catch(() => {})
@@ -118,37 +125,40 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
   );
   const faqs = useMemo(() => resources.filter((r) => r.resourceType === 'faq' && matchesFilters(r)), [resources, searchQuery, examTrack]);
 
-  const totalMatches = books.length + syllabusUnits.length + notesAndGuides.length + faqs.length;
+  // Keep selected syllabus unit valid when filtering
+  const activeUnit = useMemo(() => {
+    if (syllabusUnits.length === 0) return null;
+    return syllabusUnits.find((u) => u.id === selectedUnitId) || syllabusUnits[0];
+  }, [syllabusUnits, selectedUnitId]);
 
-  const showBooks = activeTab === 'all' || activeTab === 'book';
-  const showSyllabus = activeTab === 'all' || activeTab === 'syllabus';
-  const showNotesGuides = activeTab === 'all' || activeTab === 'notes_guides';
-  const showFaqs = activeTab === 'all' || activeTab === 'faq';
-
-  const detailLinkedQuizzes = detailResource ? resolveLinkedQuizzes(detailResource) : [];
+  const activeUnitQuizzes = activeUnit ? resolveLinkedQuizzes(activeUnit) : [];
+  const drawerLinkedQuizzes = drawerResource ? resolveLinkedQuizzes(drawerResource) : [];
 
   return (
-    <div className="max-w-6xl mx-auto px-3 sm:px-4 py-6 sm:py-8 space-y-7">
-      {/* Clean Editorial Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-5 border-b border-slate-200">
-        <div>
-          <h1 className="text-2xl sm:text-[28px] font-extrabold text-slate-900 tracking-tight">
-            LIS Books &amp; Syllabus
+    <div className="max-w-6xl mx-auto px-3 sm:px-5 py-6 sm:py-9 space-y-6">
+      {/* Top Editorial Masthead */}
+      <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 border-b border-slate-200">
+        <div className="space-y-1">
+          <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-slate-400">
+            Evalnium Reference Library
+          </p>
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+            Books, Syllabus &amp; Study Guides
           </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Standard Library &amp; Information Science textbooks, UGC NET Paper-II units, and KVS/NVS study guides.
+          <p className="text-xs sm:text-sm text-slate-500 max-w-xl">
+            Curated Library &amp; Information Science reading list and unit-wise syllabus, directly connected to Evalnium practice papers.
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 w-full md:w-auto">
-          <div className="relative flex-1 md:w-72">
+        <div className="flex items-center gap-2 w-full lg:w-auto">
+          <div className="relative flex-1 lg:w-72">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search books, authors, units..."
-              className="w-full pl-9 pr-3 py-2 rounded-lg bg-white border border-slate-200 text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500"
+              placeholder="Search title, author, or topic..."
+              className="w-full pl-9 pr-3 py-2 rounded-lg bg-white border border-slate-200 text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-slate-900"
             />
           </div>
           <button
@@ -156,43 +166,42 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
             onClick={onBrowseAllExams}
             className="px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer"
           >
-            Mock Tests
+            All Exams
           </button>
         </div>
-      </div>
+      </header>
 
-      {/* Tabs + Exam-Track Filter Row */}
-      <div className="space-y-3 -mt-3">
-        <div className="flex items-center gap-5 border-b border-slate-200 overflow-x-auto">
+      {/* Primary Section Switcher + Exam Track Filter */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-200 pb-3">
+        <nav className="flex items-center gap-1 overflow-x-auto">
           {[
-            { id: 'all', label: 'All Resources', count: resources.length },
-            { id: 'book', label: 'Books', count: resources.filter((r) => r.resourceType === 'book').length },
-            { id: 'syllabus', label: 'UGC NET Syllabus', count: resources.filter((r) => r.resourceType === 'syllabus').length },
-            { id: 'notes_guides', label: 'Notes & Guides', count: resources.filter((r) => r.resourceType === 'notes' || r.resourceType === 'guide').length },
-            { id: 'faq', label: 'FAQs', count: resources.filter((r) => r.resourceType === 'faq').length },
+            { id: 'books', label: 'Bookshelf', count: books.length },
+            { id: 'syllabus', label: 'UGC NET Syllabus', count: syllabusUnits.length },
+            { id: 'guides', label: 'Notes & Guides', count: notesAndGuides.length },
+            { id: 'faq', label: 'FAQs', count: faqs.length },
           ].map((tab) => {
-            const isActive = activeTab === tab.id;
+            const active = activeTab === tab.id;
             return (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id as any)}
-                className={`pb-3 text-xs sm:text-sm font-semibold whitespace-nowrap border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${
-                  isActive
-                    ? 'border-indigo-600 text-slate-900'
-                    : 'border-transparent text-slate-500 hover:text-slate-800'
+                className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer flex items-center gap-1.5 ${
+                  active
+                    ? 'bg-slate-900 text-white'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                 }`}
               >
                 <span>{tab.label}</span>
-                <span className="text-[11px] font-mono text-slate-400">{tab.count}</span>
+                <span className={`text-[11px] font-mono ${active ? 'text-slate-300' : 'text-slate-400'}`}>
+                  {tab.count}
+                </span>
               </button>
             );
           })}
-        </div>
+        </nav>
 
-        {/* Exam-Track Quick Filter */}
-        <div className="flex items-center gap-1.5 overflow-x-auto">
-          <span className="text-[11px] font-semibold text-slate-400 mr-1 shrink-0">Exam:</span>
+        <div className="flex items-center gap-1 overflow-x-auto">
           {EXAM_TRACKS.map((track) => {
             const active = examTrack === track.id;
             return (
@@ -200,10 +209,10 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                 key={track.id}
                 type="button"
                 onClick={() => setExamTrack(track.id)}
-                className={`px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap transition-colors cursor-pointer border ${
+                className={`px-2.5 py-1 rounded-md text-[11px] sm:text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
                   active
-                    ? 'bg-slate-900 text-white border-slate-900'
-                    : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
+                    ? 'bg-indigo-50 text-indigo-700 font-semibold'
+                    : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'
                 }`}
               >
                 {track.label}
@@ -213,124 +222,94 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
         </div>
       </div>
 
+      {/* Loading Skeleton */}
       {loading ? (
-        <div className="space-y-3">
-          {[1, 2, 3].map((i) => (
-            <div key={i} className="h-24 rounded-xl bg-white border border-slate-200 animate-pulse" />
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-6">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="space-y-3">
+              <div className="aspect-[3/4] rounded-lg bg-slate-200/70 animate-pulse" />
+              <div className="h-4 w-3/4 bg-slate-200/70 rounded animate-pulse" />
+              <div className="h-3 w-1/2 bg-slate-200/60 rounded animate-pulse" />
+            </div>
           ))}
         </div>
-      ) : totalMatches === 0 ? (
-        <div className="bg-white rounded-xl border border-slate-200 py-12 px-6 text-center">
-          <p className="text-sm font-semibold text-slate-700">No resources matched your filter</p>
-          <button
-            type="button"
-            onClick={() => { setSearchQuery(''); setExamTrack('all'); setActiveTab('all'); }}
-            className="mt-2 text-xs font-semibold text-indigo-600 hover:underline cursor-pointer"
-          >
-            Reset all filters
-          </button>
-        </div>
       ) : (
-        <div className="space-y-10">
-          {/* SECTION 1: RECOMMENDED BOOKS */}
-          {showBooks && books.length > 0 && (
-            <section className="space-y-4">
-              <div className="flex items-baseline justify-between">
-                <h2 className="text-base sm:text-lg font-bold text-slate-900">Recommended LIS Textbooks</h2>
-                <span className="text-xs text-slate-400">{books.length} titles</span>
+        <>
+          {/* ================= TAB 1: BOOKSHELF (Portrait Library Grid) ================= */}
+          {activeTab === 'books' && (
+            books.length === 0 ? (
+              <div className="py-16 text-center space-y-2">
+                <p className="text-sm font-semibold text-slate-700">No books match your current filter.</p>
+                <button
+                  type="button"
+                  onClick={() => { setSearchQuery(''); setExamTrack('all'); }}
+                  className="text-xs font-semibold text-indigo-600 hover:underline cursor-pointer"
+                >
+                  Reset filters
+                </button>
               </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {books.map((book) => {
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-5 gap-y-8">
+                {books.map((book, idx) => {
                   const linked = resolveLinkedQuizzes(book);
+                  const cloth = CLOTH_COVERS[idx % CLOTH_COVERS.length];
+
                   return (
                     <article
                       key={book.id}
-                      onClick={() => setDetailResource(book)}
-                      className="bg-white rounded-xl border border-slate-200 hover:border-indigo-300 hover:shadow-xs transition-all p-4 flex gap-4 cursor-pointer"
+                      onClick={() => setDrawerResource(book)}
+                      className="group cursor-pointer flex flex-col"
                     >
-                      {book.imageUrl ? (
-                        <img
-                          src={book.imageUrl}
-                          alt={book.title}
-                          loading="lazy"
-                          className="w-20 h-28 sm:w-22 sm:h-30 rounded-md object-cover border border-slate-200 shrink-0 bg-slate-50"
-                        />
-                      ) : (
-                        <div className="w-20 h-28 sm:w-22 sm:h-30 rounded-md bg-slate-100 border border-slate-200 border-l-4 border-l-indigo-600 shrink-0 flex flex-col justify-between p-2.5 select-none">
-                          <BookOpen className="w-4 h-4 text-slate-400" />
-                          <span className="text-[10px] font-bold text-slate-600 leading-tight line-clamp-3">
-                            {book.title}
-                          </span>
-                        </div>
-                      )}
-
-                      <div className="min-w-0 flex-1 flex flex-col justify-between">
-                        <div className="space-y-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-[11px] font-medium text-slate-500">{book.examTag}</span>
-                            {book.isFeatured && (
-                              <span className="text-[10px] font-semibold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded">
-                                Core Read
+                      {/* Realistic Portrait Book Cover */}
+                      <div className="relative aspect-[3/4] w-full rounded-r-md rounded-l-[3px] overflow-hidden shadow-sm group-hover:shadow-md group-hover:-translate-y-0.5 transition-all duration-200 border border-slate-200/80 bg-slate-100">
+                        {book.imageUrl ? (
+                          <img
+                            src={book.imageUrl}
+                            alt={book.title}
+                            loading="lazy"
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <div className={`w-full h-full ${cloth.bg} p-4 sm:p-5 flex flex-col justify-between relative`}>
+                            {/* Book spine crease */}
+                            <div className="absolute inset-y-0 left-0 w-3 bg-black/20 border-r border-white/10" />
+                            <div className="pl-2.5 flex items-center justify-between gap-1">
+                              <span className={`text-[9px] font-mono uppercase tracking-wider ${cloth.sub} truncate`}>
+                                {book.examTag || 'LIS'}
                               </span>
-                            )}
-                          </div>
-                          <h3 className="text-sm sm:text-[15px] font-bold text-slate-900 leading-snug">
-                            {book.title}
-                          </h3>
-                          {book.subtitle && (
-                            <p className="text-xs text-slate-500 font-medium">by {book.subtitle}</p>
-                          )}
-                          {book.description && (
-                            <p className="text-xs text-slate-600 leading-relaxed pt-1 line-clamp-2">
-                              {book.description}
+                              {book.isFeatured && (
+                                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" title="Core Read" />
+                              )}
+                            </div>
+                            <div className={`pl-2.5 py-2 border-y ${cloth.accent}`}>
+                              <h3 className={`text-sm sm:text-[15px] font-bold leading-snug line-clamp-4 ${cloth.text}`}>
+                                {book.title}
+                              </h3>
+                            </div>
+                            <p className={`pl-2.5 text-[11px] font-medium truncate ${cloth.sub}`}>
+                              {book.subtitle || 'Standard Reference'}
                             </p>
-                          )}
-                        </div>
+                          </div>
+                        )}
+                      </div>
 
-                        <div
-                          className="flex flex-wrap items-center gap-3 pt-3 mt-2 border-t border-slate-100"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          {linked.length === 1 ? (
-                            <button
-                              type="button"
-                              onClick={() => onSelectQuiz(linked[0])}
-                              className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1 cursor-pointer"
-                            >
-                              <span>Practice Quiz</span>
-                              <ArrowRight className="w-3.5 h-3.5" />
-                            </button>
-                          ) : linked.length > 1 ? (
-                            <button
-                              type="button"
-                              onClick={() => setDetailResource(book)}
-                              className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1 cursor-pointer"
-                            >
-                              <span>{linked.length} Practice Tests</span>
-                              <ArrowRight className="w-3.5 h-3.5" />
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => setDetailResource(book)}
-                              className="text-xs font-semibold text-slate-700 hover:text-indigo-700 inline-flex items-center gap-1 cursor-pointer"
-                            >
-                              <span>View Details</span>
-                              <ArrowRight className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-
-                          {book.externalUrl && (
-                            <a
-                              href={book.externalUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-xs font-medium text-slate-500 hover:text-slate-900 inline-flex items-center gap-1 ml-auto"
-                            >
-                              <span>Open Link</span>
-                              <ExternalLink className="w-3 h-3" />
-                            </a>
+                      {/* Clean Metadata Beneath Cover */}
+                      <div className="pt-3 space-y-0.5">
+                        <h3 className="text-xs sm:text-sm font-bold text-slate-900 group-hover:text-indigo-700 transition-colors line-clamp-2 leading-snug">
+                          {book.title}
+                        </h3>
+                        {book.subtitle && (
+                          <p className="text-[11px] sm:text-xs text-slate-500 truncate">{book.subtitle}</p>
+                        )}
+                        <div className="flex items-center gap-2 pt-1 text-[11px]">
+                          <span className="text-slate-400 truncate">{book.examTag}</span>
+                          {linked.length > 0 && (
+                            <>
+                              <span className="text-slate-300">·</span>
+                              <span className="font-semibold text-indigo-600 shrink-0">
+                                {linked.length} {linked.length === 1 ? 'Test' : 'Tests'}
+                              </span>
+                            </>
                           )}
                         </div>
                       </div>
@@ -338,204 +317,240 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                   );
                 })}
               </div>
-            </section>
+            )
           )}
 
-          {/* SECTION 2: UGC NET SYLLABUS — Clean Numbered Accordion with Multi-Quiz Strip */}
-          {showSyllabus && syllabusUnits.length > 0 && (
-            <section className="space-y-4">
-              <div className="flex items-baseline justify-between">
-                <div>
-                  <h2 className="text-base sm:text-lg font-bold text-slate-900">UGC NET / JRF Paper-II Syllabus</h2>
-                  <p className="text-xs text-slate-500">Select a unit to view topics and all linked CBT practice tests.</p>
-                </div>
-                <span className="text-xs font-mono text-slate-400">{syllabusUnits.length} units</span>
+          {/* ================= TAB 2: INTERACTIVE 2-COLUMN SYLLABUS EXPLORER ================= */}
+          {activeTab === 'syllabus' && (
+            syllabusUnits.length === 0 ? (
+              <div className="py-16 text-center space-y-2">
+                <p className="text-sm font-semibold text-slate-700">No syllabus units matched your filter.</p>
+                <button
+                  type="button"
+                  onClick={() => { setSearchQuery(''); setExamTrack('all'); }}
+                  className="text-xs font-semibold text-indigo-600 hover:underline cursor-pointer"
+                >
+                  Reset filters
+                </button>
               </div>
-
-              <div className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-200 overflow-hidden">
-                {syllabusUnits.map((unit, idx) => {
-                  const isOpen = expandedUnitId === unit.id;
-                  const linked = resolveLinkedQuizzes(unit);
-                  const showAllUnitQuizzes = Boolean(expandedUnitQuizzes[unit.id]);
-                  const visibleQuizzes = showAllUnitQuizzes ? linked : linked.slice(0, 3);
-                  const num = String(idx + 1).padStart(2, '0');
-
-                  return (
-                    <div key={unit.id}>
-                      <button
-                        type="button"
-                        onClick={() => setExpandedUnitId(isOpen ? null : unit.id)}
-                        className="w-full px-4 sm:px-5 py-3.5 text-left flex items-center justify-between gap-3 hover:bg-slate-50/80 transition-colors cursor-pointer"
-                      >
-                        <div className="flex items-center gap-3.5 min-w-0">
-                          <span className="text-xs font-mono font-bold text-slate-400 shrink-0 w-6">
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                {/* Left Unit Index Rail */}
+                <aside className="lg:col-span-4 bg-white rounded-xl border border-slate-200 divide-y divide-slate-100 overflow-hidden lg:sticky lg:top-20">
+                  <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                    <span className="text-[11px] font-mono uppercase tracking-wider font-bold text-slate-500">
+                      Syllabus Units
+                    </span>
+                    <span className="text-[11px] font-mono text-slate-400">{syllabusUnits.length} total</span>
+                  </div>
+                  <div className="max-h-[420px] lg:max-h-[600px] overflow-y-auto divide-y divide-slate-100">
+                    {syllabusUnits.map((unit, idx) => {
+                      const isSelected = activeUnit?.id === unit.id;
+                      const count = resolveLinkedQuizzes(unit).length;
+                      const num = String(idx + 1).padStart(2, '0');
+                      return (
+                        <button
+                          key={unit.id}
+                          type="button"
+                          onClick={() => setSelectedUnitId(unit.id)}
+                          className={`w-full px-4 py-3 text-left flex items-start gap-3 transition-colors cursor-pointer border-l-2 ${
+                            isSelected
+                              ? 'bg-slate-50 border-l-indigo-600'
+                              : 'bg-white border-l-transparent hover:bg-slate-50/70'
+                          }`}
+                        >
+                          <span className={`text-xs font-mono font-bold mt-0.5 shrink-0 ${isSelected ? 'text-indigo-600' : 'text-slate-400'}`}>
                             {num}
                           </span>
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <h3 className="text-xs sm:text-sm font-bold text-slate-900 leading-snug">
-                                {unit.title}
-                              </h3>
-                              {linked.length > 0 && (
-                                <span className="text-[10px] font-semibold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded">
-                                  {linked.length} {linked.length === 1 ? 'Test' : 'Tests'}
-                                </span>
-                              )}
-                            </div>
-                            {!isOpen && unit.topics && unit.topics.length > 0 && (
-                              <p className="text-[11px] text-slate-500 truncate mt-0.5">
-                                {unit.topics.slice(0, 3).join(' · ')}
-                              </p>
+                          <div className="min-w-0 flex-1">
+                            <p className={`text-xs sm:text-[13px] leading-snug ${isSelected ? 'font-bold text-slate-900' : 'font-medium text-slate-700'}`}>
+                              {unit.title}
+                            </p>
+                            {count > 0 && (
+                              <span className="text-[10px] font-medium text-indigo-600 mt-0.5 inline-block">
+                                {count} practice {count === 1 ? 'test' : 'tests'}
+                              </span>
                             )}
                           </div>
-                        </div>
-                        {isOpen ? (
-                          <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
-                        ) : (
-                          <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </aside>
+
+                {/* Right Reading Pane */}
+                {activeUnit && (
+                  <main className="lg:col-span-8 bg-white rounded-xl border border-slate-200 p-5 sm:p-7 space-y-6">
+                    <div className="space-y-2 pb-5 border-b border-slate-100">
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-slate-400 uppercase tracking-wider">
+                        <span>{activeUnit.examTag}</span>
+                        {activeUnit.subtitle && (
+                          <>
+                            <span>·</span>
+                            <span>{activeUnit.subtitle}</span>
+                          </>
                         )}
-                      </button>
+                      </div>
+                      <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 leading-snug">
+                        {activeUnit.title}
+                      </h2>
+                      {activeUnit.description && (
+                        <p className="text-xs sm:text-sm text-slate-600 leading-relaxed pt-1">
+                          {activeUnit.description}
+                        </p>
+                      )}
+                    </div>
 
-                      {isOpen && (
-                        <div className="px-4 sm:px-5 pb-4 pt-1 pl-12 sm:pl-14 bg-slate-50/40 space-y-3.5">
-                          {unit.imageUrl && (
-                            <img
-                              src={unit.imageUrl}
-                              alt={unit.title}
-                              loading="lazy"
-                              className="max-h-44 rounded-lg border border-slate-200 object-cover"
-                            />
-                          )}
-                          {unit.description && (
-                            <p className="text-xs text-slate-600 leading-relaxed">{unit.description}</p>
-                          )}
-                          {unit.topics && unit.topics.length > 0 && (
-                            <ul className="list-disc pl-4 space-y-1 text-xs text-slate-700">
-                              {unit.topics.map((topic, tIdx) => (
-                                <li key={tIdx}>{topic}</li>
-                              ))}
-                            </ul>
-                          )}
+                    {activeUnit.imageUrl && (
+                      <img
+                        src={activeUnit.imageUrl}
+                        alt={activeUnit.title}
+                        className="w-full max-h-60 object-cover rounded-lg border border-slate-200"
+                      />
+                    )}
 
-                          {/* Multi-Quiz Strip for this Syllabus Unit */}
-                          {linked.length > 0 ? (
-                            <div className="pt-2 space-y-2">
-                              <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">
-                                Practice Tests for this Unit ({linked.length})
-                              </p>
-                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                                {visibleQuizzes.map((qz) => (
-                                  <button
-                                    key={qz.id}
-                                    type="button"
-                                    onClick={() => onSelectQuiz(qz)}
-                                    className="text-left p-2.5 rounded-lg bg-white border border-slate-200 hover:border-indigo-400 hover:bg-indigo-50/30 transition-colors cursor-pointer flex items-center justify-between gap-2"
-                                  >
-                                    <div className="min-w-0">
-                                      <p className="text-xs font-bold text-slate-900 truncate">{qz.title}</p>
-                                      <p className="text-[10px] text-slate-500 mt-0.5">
-                                        {qz.questionCount ?? qz.questions?.length ?? 0} Qs · {qz.timeLimitMinutes > 0 ? `${qz.timeLimitMinutes}m` : 'Untimed'}
-                                      </p>
-                                    </div>
-                                    <Play className="w-3.5 h-3.5 text-indigo-600 fill-indigo-600 shrink-0" />
-                                  </button>
-                                ))}
+                    {/* Topics Outline */}
+                    {activeUnit.topics && activeUnit.topics.length > 0 && (
+                      <div className="space-y-3">
+                        <h3 className="text-xs font-mono uppercase tracking-wider font-bold text-slate-400">
+                          Key Topics Covered
+                        </h3>
+                        <ol className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5">
+                          {activeUnit.topics.map((topic, i) => (
+                            <li key={i} className="text-xs sm:text-[13px] text-slate-700 flex items-start gap-2.5 leading-relaxed">
+                              <span className="text-[11px] font-mono text-slate-400 mt-0.5 shrink-0">
+                                {i + 1}.
+                              </span>
+                              <span>{topic}</span>
+                            </li>
+                          ))}
+                        </ol>
+                      </div>
+                    )}
+
+                    {/* Practice Tests Attached to This Unit */}
+                    <div className="pt-5 border-t border-slate-100 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <h3 className="text-xs font-mono uppercase tracking-wider font-bold text-slate-400">
+                          Practice Tests {activeUnitQuizzes.length > 0 ? `(${activeUnitQuizzes.length})` : ''}
+                        </h3>
+                        {activeUnit.externalUrl && (
+                          <a
+                            href={activeUnit.externalUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-xs font-semibold text-slate-600 hover:text-slate-900 inline-flex items-center gap-1"
+                          >
+                            <span>Official Syllabus</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        )}
+                      </div>
+
+                      {activeUnitQuizzes.length > 0 ? (
+                        <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg overflow-hidden">
+                          {activeUnitQuizzes.map((qz) => (
+                            <div
+                              key={qz.id}
+                              className="px-4 py-3 bg-white hover:bg-slate-50 transition-colors flex items-center justify-between gap-3"
+                            >
+                              <div className="min-w-0">
+                                <p className="text-xs sm:text-sm font-bold text-slate-900 truncate">{qz.title}</p>
+                                <p className="text-[11px] text-slate-500 mt-0.5">
+                                  {qz.questionCount ?? qz.questions?.length ?? 0} Questions · {qz.timeLimitMinutes > 0 ? `${qz.timeLimitMinutes} mins` : 'Untimed'}
+                                </p>
                               </div>
-                              {linked.length > 3 && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setExpandedUnitQuizzes((p) => ({ ...p, [unit.id]: !p[unit.id] }))
-                                  }
-                                  className="text-xs font-semibold text-indigo-600 hover:underline cursor-pointer"
-                                >
-                                  {showAllUnitQuizzes ? 'Show fewer tests' : `Show all ${linked.length} tests`}
-                                </button>
-                              )}
-                            </div>
-                          ) : (
-                            <div className="flex flex-wrap items-center gap-4 pt-1">
                               <button
                                 type="button"
-                                onClick={onBrowseAllExams}
-                                className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1 cursor-pointer"
+                                onClick={() => onSelectQuiz(qz)}
+                                className="px-3 py-1.5 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
                               >
-                                <span>Browse related mock tests</span>
-                                <ArrowRight className="w-3.5 h-3.5" />
+                                <Play className="w-3 h-3 fill-white" />
+                                <span>Start</span>
                               </button>
                             </div>
-                          )}
-
-                          {unit.externalUrl && (
-                            <a
-                              href={unit.externalUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-xs font-medium text-slate-600 hover:text-slate-900 inline-flex items-center gap-1"
-                            >
-                              <span>Official Reference / PDF</span>
-                              <ExternalLink className="w-3 h-3" />
-                            </a>
-                          )}
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="flex items-center justify-between gap-3 p-3.5 rounded-lg bg-slate-50 border border-slate-200/80">
+                          <p className="text-xs text-slate-600">
+                            Explore full-length and topic-wise CBT papers in the Exam Catalog.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={onBrowseAllExams}
+                            className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                          >
+                            <span>Open Catalog</span>
+                            <ArrowUpRight className="w-3.5 h-3.5" />
+                          </button>
                         </div>
                       )}
                     </div>
-                  );
-                })}
+                  </main>
+                )}
               </div>
-            </section>
+            )
           )}
 
-          {/* SECTION 3: NOTES & EXAM GUIDES */}
-          {showNotesGuides && notesAndGuides.length > 0 && (
-            <section className="space-y-4">
-              <div className="flex items-baseline justify-between">
-                <h2 className="text-base sm:text-lg font-bold text-slate-900">Study Notes &amp; Exam Guides</h2>
-                <span className="text-xs text-slate-400">{notesAndGuides.length} guides</span>
+          {/* ================= TAB 3: NOTES & EXAM GUIDES (Clean Editorial List) ================= */}
+          {activeTab === 'guides' && (
+            notesAndGuides.length === 0 ? (
+              <div className="py-16 text-center space-y-2">
+                <p className="text-sm font-semibold text-slate-700">No notes or guides match your filter.</p>
+                <button
+                  type="button"
+                  onClick={() => { setSearchQuery(''); setExamTrack('all'); }}
+                  className="text-xs font-semibold text-indigo-600 hover:underline cursor-pointer"
+                >
+                  Reset filters
+                </button>
               </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            ) : (
+              <div className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-200">
                 {notesAndGuides.map((item) => {
                   const linked = resolveLinkedQuizzes(item);
                   const isGuide = item.resourceType === 'guide';
                   return (
                     <article
                       key={item.id}
-                      onClick={() => setDetailResource(item)}
-                      className="bg-white rounded-xl border border-slate-200 hover:border-indigo-300 hover:shadow-xs transition-all p-4 sm:p-5 flex flex-col justify-between gap-4 cursor-pointer"
+                      onClick={() => setDrawerResource(item)}
+                      className="p-5 hover:bg-slate-50/70 transition-colors cursor-pointer flex flex-col sm:flex-row sm:items-start gap-4"
                     >
-                      <div className="space-y-2.5">
-                        <div className="flex items-start gap-3">
-                          {item.imageUrl ? (
-                            <img
-                              src={item.imageUrl}
-                              alt={item.title}
-                              loading="lazy"
-                              className="w-16 h-20 rounded-md object-cover border border-slate-200 shrink-0"
-                            />
-                          ) : (
-                            <div className="w-9 h-9 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
-                              {isGuide ? <GraduationCap className="w-4 h-4" /> : <FileText className="w-4 h-4" />}
-                            </div>
-                          )}
-                          <div className="min-w-0">
-                            <span className="text-[11px] font-medium text-slate-500">{item.examTag}</span>
-                            <h3 className="text-sm sm:text-[15px] font-bold text-slate-900 leading-snug mt-0.5">
-                              {item.title}
-                            </h3>
-                            {item.subtitle && (
-                              <p className="text-xs text-slate-500 mt-0.5">{item.subtitle}</p>
-                            )}
-                          </div>
+                      {item.imageUrl ? (
+                        <img
+                          src={item.imageUrl}
+                          alt={item.title}
+                          loading="lazy"
+                          className="w-20 h-24 rounded-md object-cover border border-slate-200 shrink-0"
+                        />
+                      ) : (
+                        <div className="w-10 h-10 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center shrink-0 mt-0.5">
+                          {isGuide ? <GraduationCap className="w-5 h-5" /> : <FileText className="w-5 h-5" />}
                         </div>
+                      )}
 
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-slate-400 uppercase">
+                          <span>{isGuide ? 'Exam Guide' : 'Study Material'}</span>
+                          <span>·</span>
+                          <span>{item.examTag}</span>
+                        </div>
+                        <h3 className="text-sm sm:text-base font-bold text-slate-900 leading-snug">
+                          {item.title}
+                        </h3>
+                        {item.subtitle && (
+                          <p className="text-xs text-slate-500 font-medium">{item.subtitle}</p>
+                        )}
                         {item.description && (
-                          <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">{item.description}</p>
+                          <p className="text-xs sm:text-sm text-slate-600 leading-relaxed max-w-3xl">
+                            {item.description}
+                          </p>
                         )}
                       </div>
 
                       <div
-                        className="flex flex-wrap items-center gap-3 pt-3 border-t border-slate-100"
+                        className="flex sm:flex-col items-center sm:items-end justify-start gap-2 shrink-0 pt-1"
                         onClick={(e) => e.stopPropagation()}
                       >
                         {item.externalUrl && (
@@ -543,29 +558,19 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                             href={item.externalUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                            className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
                           >
-                            <span>Open Material</span>
+                            <span>Open</span>
                             <ExternalLink className="w-3 h-3" />
                           </a>
                         )}
-                        {linked.length > 0 ? (
+                        {linked.length > 0 && (
                           <button
                             type="button"
-                            onClick={() => (linked.length === 1 ? onSelectQuiz(linked[0]) : setDetailResource(item))}
-                            className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1 cursor-pointer"
+                            onClick={() => (linked.length === 1 ? onSelectQuiz(linked[0]) : setDrawerResource(item))}
+                            className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 whitespace-nowrap cursor-pointer"
                           >
-                            <span>{linked.length === 1 ? 'Practice Test' : `${linked.length} Practice Tests`}</span>
-                            <ArrowRight className="w-3.5 h-3.5" />
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setDetailResource(item)}
-                            className="text-xs font-semibold text-slate-700 hover:text-indigo-700 inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <span>View Details</span>
-                            <ArrowRight className="w-3.5 h-3.5" />
+                            {linked.length} {linked.length === 1 ? 'Mock Test' : 'Mock Tests'} →
                           </button>
                         )}
                       </div>
@@ -573,14 +578,15 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                   );
                 })}
               </div>
-            </section>
+            )
           )}
 
-          {/* SECTION 4: FAQs */}
-          {showFaqs && faqs.length > 0 && (
-            <section className="space-y-3 pt-2">
-              <h2 className="text-base sm:text-lg font-bold text-slate-900">Common Questions</h2>
-              <div className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-200">
+          {/* ================= TAB 4: FAQs (Minimal Documentation List) ================= */}
+          {activeTab === 'faq' && (
+            faqs.length === 0 ? (
+              <div className="py-16 text-center text-sm text-slate-500">No FAQs found.</div>
+            ) : (
+              <div className="max-w-3xl bg-white rounded-xl border border-slate-200 divide-y divide-slate-200">
                 {faqs.map((faq) => {
                   const isOpen = openFaqId === faq.id;
                   return (
@@ -588,9 +594,11 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                       <button
                         type="button"
                         onClick={() => setOpenFaqId(isOpen ? null : faq.id)}
-                        className="w-full px-4 sm:px-5 py-3.5 text-left flex items-center justify-between gap-3 hover:bg-slate-50/70 transition-colors cursor-pointer"
+                        className="w-full px-5 py-4 text-left flex items-center justify-between gap-4 hover:bg-slate-50/70 transition-colors cursor-pointer"
                       >
-                        <span className="text-xs sm:text-sm font-semibold text-slate-900">{faq.title}</span>
+                        <span className="text-xs sm:text-sm font-semibold text-slate-900 leading-snug">
+                          {faq.title}
+                        </span>
                         {isOpen ? (
                           <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
                         ) : (
@@ -598,7 +606,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                         )}
                       </button>
                       {isOpen && (
-                        <div className="px-4 sm:px-5 pb-4 text-xs sm:text-sm text-slate-600 leading-relaxed">
+                        <div className="px-5 pb-4 text-xs sm:text-sm text-slate-600 leading-relaxed">
                           {faq.description}
                         </div>
                       )}
@@ -606,114 +614,112 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                   );
                 })}
               </div>
-            </section>
+            )
           )}
-        </div>
+        </>
       )}
 
-      {/* Book / Resource Detail Modal */}
-      {detailResource && (
+      {/* ================= RIGHT-SIDE READING DRAWER (Book / Guide Details) ================= */}
+      {drawerResource && (
         <div
-          className="fixed inset-0 z-[70] bg-slate-900/60 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4"
-          onClick={() => setDetailResource(null)}
+          className="fixed inset-0 z-[70] bg-slate-900/40 backdrop-blur-[1px] flex justify-end"
+          onClick={() => setDrawerResource(null)}
         >
-          <div
-            className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden"
+          <aside
+            className="w-full max-w-lg bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
-              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide">
-                {detailResource.examTag || 'LIS Resource'}
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+              <span className="text-[11px] font-mono uppercase tracking-wider text-slate-400 font-bold">
+                {drawerResource.examTag || 'LIS Reference'}
               </span>
               <button
                 type="button"
-                onClick={() => setDetailResource(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                onClick={() => setDrawerResource(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100 cursor-pointer"
+                aria-label="Close details"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-5 overflow-y-auto space-y-5">
-              <div className="flex flex-col sm:flex-row gap-4">
-                {detailResource.imageUrl ? (
+            <div className="p-5 sm:p-6 overflow-y-auto flex-1 space-y-6">
+              <div className="flex gap-4 items-start">
+                {drawerResource.imageUrl && (
                   <img
-                    src={detailResource.imageUrl}
-                    alt={detailResource.title}
-                    className="w-28 h-38 sm:w-32 sm:h-44 rounded-lg object-cover border border-slate-200 shrink-0 bg-slate-50"
+                    src={drawerResource.imageUrl}
+                    alt={drawerResource.title}
+                    className="w-24 h-34 rounded-md object-cover border border-slate-200 shrink-0 shadow-xs"
                   />
-                ) : (
-                  <div className="w-24 h-32 rounded-lg bg-slate-100 border border-slate-200 border-l-4 border-l-indigo-600 shrink-0 flex flex-col justify-between p-3">
-                    <BookOpen className="w-5 h-5 text-slate-400" />
-                    <span className="text-[11px] font-bold text-slate-600 line-clamp-3">{detailResource.title}</span>
-                  </div>
                 )}
-
-                <div className="space-y-2 min-w-0">
-                  <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 leading-snug">
-                    {detailResource.title}
+                <div className="space-y-1.5 min-w-0">
+                  <h2 className="text-lg font-extrabold text-slate-900 leading-snug">
+                    {drawerResource.title}
                   </h2>
-                  {detailResource.subtitle && (
-                    <p className="text-xs sm:text-sm font-semibold text-indigo-700">{detailResource.subtitle}</p>
-                  )}
-                  {detailResource.description && (
-                    <p className="text-xs sm:text-sm text-slate-600 leading-relaxed whitespace-pre-line">
-                      {detailResource.description}
+                  {drawerResource.subtitle && (
+                    <p className="text-xs sm:text-sm font-medium text-slate-500">
+                      {drawerResource.subtitle}
                     </p>
                   )}
                 </div>
               </div>
 
-              {detailResource.topics && detailResource.topics.length > 0 && (
-                <div className="space-y-2 pt-2 border-t border-slate-100">
-                  <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wide">
-                    Key Topics &amp; Coverage
+              {drawerResource.description && (
+                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed whitespace-pre-line">
+                  {drawerResource.description}
+                </p>
+              )}
+
+              {drawerResource.topics && drawerResource.topics.length > 0 && (
+                <div className="space-y-2.5 pt-4 border-t border-slate-100">
+                  <h3 className="text-[11px] font-mono uppercase tracking-wider font-bold text-slate-400">
+                    What It Covers
                   </h3>
-                  <ul className="list-disc pl-5 space-y-1 text-xs sm:text-sm text-slate-700">
-                    {detailResource.topics.map((t, i) => (
-                      <li key={i}>{t}</li>
+                  <ul className="space-y-1.5 text-xs sm:text-sm text-slate-700">
+                    {drawerResource.topics.map((t, i) => (
+                      <li key={i} className="flex items-start gap-2">
+                        <span className="text-slate-400">—</span>
+                        <span>{t}</span>
+                      </li>
                     ))}
                   </ul>
                 </div>
               )}
 
-              {/* All Linked Practice Tests */}
-              <div className="space-y-2.5 pt-2 border-t border-slate-100">
-                <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wide">
-                  {detailLinkedQuizzes.length > 0
-                    ? `Linked Evalnium Mock Tests (${detailLinkedQuizzes.length})`
+              {/* Linked Evalnium Mock Tests */}
+              <div className="space-y-2.5 pt-4 border-t border-slate-100">
+                <h3 className="text-[11px] font-mono uppercase tracking-wider font-bold text-slate-400">
+                  {drawerLinkedQuizzes.length > 0
+                    ? `Related Practice Tests (${drawerLinkedQuizzes.length})`
                     : 'Practice on Evalnium'}
                 </h3>
 
-                {detailLinkedQuizzes.length > 0 ? (
-                  <div className="space-y-2">
-                    {detailLinkedQuizzes.map((qz) => (
-                      <div
-                        key={qz.id}
-                        className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3"
-                      >
+                {drawerLinkedQuizzes.length > 0 ? (
+                  <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg overflow-hidden">
+                    {drawerLinkedQuizzes.map((qz) => (
+                      <div key={qz.id} className="p-3.5 bg-white flex items-center justify-between gap-3">
                         <div className="min-w-0">
                           <p className="text-xs sm:text-sm font-bold text-slate-900 truncate">{qz.title}</p>
                           <div className="flex items-center gap-3 text-[11px] text-slate-500 mt-0.5">
                             <span className="inline-flex items-center gap-1">
                               <HelpCircle className="w-3 h-3" />
-                              {qz.questionCount ?? qz.questions?.length ?? 0} MCQs
+                              {qz.questionCount ?? qz.questions?.length ?? 0} Qs
                             </span>
                             <span className="inline-flex items-center gap-1">
                               <Clock className="w-3 h-3" />
-                              {qz.timeLimitMinutes > 0 ? `${qz.timeLimitMinutes} Mins` : 'Untimed'}
+                              {qz.timeLimitMinutes > 0 ? `${qz.timeLimitMinutes}m` : 'Untimed'}
                             </span>
                           </div>
                         </div>
                         <button
                           type="button"
                           onClick={() => {
-                            setDetailResource(null);
+                            setDrawerResource(null);
                             onSelectQuiz(qz);
                           }}
-                          className="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shrink-0 cursor-pointer"
+                          className="px-3 py-1.5 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shrink-0 cursor-pointer"
                         >
-                          Start Test
+                          Start
                         </button>
                       </div>
                     ))}
@@ -722,41 +728,32 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      setDetailResource(null);
+                      setDrawerResource(null);
                       onBrowseAllExams();
                     }}
-                    className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1 cursor-pointer"
                   >
-                    <span>Browse All LIS Mock Tests</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
+                    <span>Browse Exam Catalog</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
                   </button>
                 )}
               </div>
             </div>
 
-            <div className="px-5 py-3.5 border-t border-slate-100 bg-slate-50 flex items-center justify-between gap-2">
-              {detailResource.externalUrl ? (
+            {drawerResource.externalUrl && (
+              <div className="px-5 py-4 border-t border-slate-200 bg-slate-50">
                 <a
-                  href={detailResource.externalUrl}
+                  href={drawerResource.externalUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="px-3.5 py-2 rounded-lg bg-white border border-slate-200 hover:border-slate-300 text-slate-800 text-xs font-semibold inline-flex items-center gap-1.5"
+                  className="w-full py-2.5 px-4 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2"
                 >
                   <span>Open External Resource</span>
-                  <ExternalLink className="w-3.5 h-3.5 text-indigo-600" />
+                  <ExternalLink className="w-3.5 h-3.5" />
                 </a>
-              ) : (
-                <span />
-              )}
-              <button
-                type="button"
-                onClick={() => setDetailResource(null)}
-                className="px-4 py-2 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-100 cursor-pointer"
-              >
-                Close
-              </button>
-            </div>
-          </div>
+              </div>
+            )}
+          </aside>
         </div>
       )}
     </div>
