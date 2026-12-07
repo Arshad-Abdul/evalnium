@@ -22,7 +22,8 @@ import {
     ChevronLeft,
     ChevronRight,
     TrendingUp,
-    XCircle
+    XCircle,
+    X
 } from 'lucide-react';
 
 interface EmailTemplate {
@@ -876,8 +877,18 @@ export const EmailManager: React.FC = () => {
                                     placeholder="Search recipient or subject..."
                                     value={logSearchQuery}
                                     onChange={(e) => { setLogSearchQuery(e.target.value); setLogPage(1); }}
-                                    className="w-full pl-9 pr-3 py-2 text-xs font-medium rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                    className="w-full pl-9 pr-8 py-2 text-xs font-medium rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
                                 />
+                                {logSearchQuery && (
+                                    <button
+                                        type="button"
+                                        onClick={() => { setLogSearchQuery(''); setLogPage(1); }}
+                                        aria-label="Clear search"
+                                        className="p-0.5 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer"
+                                    >
+                                        <X className="w-3.5 h-3.5" />
+                                    </button>
+                                )}
                             </div>
 
                             {/* Status Filter */}

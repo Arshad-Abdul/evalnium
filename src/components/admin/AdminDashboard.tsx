@@ -12,7 +12,7 @@ import { StudentDoubtsManager } from './StudentDoubtsManager';
 import { CandidateBookmarksModal } from './CandidateBookmarksModal';
 import { QuizPreviewModal } from './QuizPreviewModal';
 import { ConfirmModal } from '../common/ConfirmModal';
-import { Plus, Trash2, FileDown, Layers, Clock, Megaphone, Database, CheckCircle, Users, Edit, AlertCircle, CheckCircle2, WifiOff, Activity, ChevronDown, ChevronRight, Eye, EyeOff, Trophy, LogOut, Globe, Radio, Laptop, Smartphone, Monitor, ShieldCheck, UserCheck, Search, Filter, RefreshCw, Compass, MapPin, Download, Image as ImageIcon, BarChart2, Calendar, TrendingUp, History, Terminal, Mail, Phone, Briefcase, Building2, GraduationCap, KeyRound, Copy, ExternalLink, ShieldAlert, Bookmark, Share2, Check } from 'lucide-react';
+import { Plus, Trash2, FileDown, Layers, Clock, Megaphone, Database, CheckCircle, Users, Edit, AlertCircle, CheckCircle2, WifiOff, Activity, ChevronDown, ChevronRight, Eye, EyeOff, Trophy, LogOut, Globe, Radio, Laptop, Smartphone, Monitor, ShieldCheck, UserCheck, Search, Filter, RefreshCw, Compass, MapPin, Download, Image as ImageIcon, BarChart2, Calendar, TrendingUp, History, Terminal, Mail, Phone, Briefcase, Building2, GraduationCap, KeyRound, Copy, ExternalLink, ShieldAlert, Bookmark, Share2, Check, X } from 'lucide-react';
 import { getStoredResults, fetchResultsFromServer } from '../../utils/storage';
 
 import { ResourcesManager } from './ResourcesManager';
@@ -1213,8 +1213,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         placeholder="Search candidate email..."
                         value={otpSearchQuery}
                         onChange={(e) => setOtpSearchQuery(e.target.value)}
-                        className="pl-8 pr-2.5 py-1 text-xs rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none w-48 font-medium"
+                        className="pl-8 pr-7 py-1 text-xs rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none w-48 font-medium"
                       />
+                      {otpSearchQuery && (
+                        <button
+                          type="button"
+                          onClick={() => setOtpSearchQuery('')}
+                          aria-label="Clear search"
+                          className="p-0.5 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                     <button
                       type="button"
@@ -1313,8 +1323,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       placeholder="Search name, email, phone, city..."
                       value={userSearchQuery}
                       onChange={(e) => { setUserSearchQuery(e.target.value); setUserPage(1); }}
-                      className="w-full pl-8 pr-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-slate-400"
+                      className="w-full pl-8 pr-8 py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-slate-400"
                     />
+                    {userSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => { setUserSearchQuery(''); setUserPage(1); }}
+                        aria-label="Clear search"
+                        className="p-0.5 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
 
                   <select
@@ -1575,8 +1595,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       placeholder="Search candidate name or email..."
                       value={candidateSearchQuery}
                       onChange={(e) => { setCandidateSearchQuery(e.target.value); setCandidatePage(1); }}
-                      className="w-full pl-9 pr-3 py-1.5 text-xs font-medium rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                      className="w-full pl-9 pr-8 py-1.5 text-xs font-medium rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
                     />
+                    {candidateSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => { setCandidateSearchQuery(''); setCandidatePage(1); }}
+                        aria-label="Clear search"
+                        className="p-0.5 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-1.5 text-xs text-slate-500 font-semibold">
@@ -2334,8 +2364,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       placeholder="Filter by IP, Name, Email, Country, OS, Browser, Page..."
                       value={visitorSearch}
                       onChange={(e) => { setVisitorSearch(e.target.value); setVisitorPage(1); }}
-                      className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-hidden focus:border-indigo-500 focus:bg-white transition-all"
+                      className="w-full pl-10 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-hidden focus:border-indigo-500 focus:bg-white transition-all"
                     />
+                    {visitorSearch && (
+                      <button
+                        type="button"
+                        onClick={() => { setVisitorSearch(''); setVisitorPage(1); }}
+                        aria-label="Clear search"
+                        className="p-0.5 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs font-bold">
@@ -2694,8 +2734,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       placeholder="Search exams by title, topic, description..."
                       value={quizSearchQuery}
                       onChange={(e) => { setQuizSearchQuery(e.target.value); setQuizPage(1); }}
-                      className="w-full pl-8 pr-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-slate-400"
+                      className="w-full pl-8 pr-8 py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-slate-400"
                     />
+                    {quizSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => { setQuizSearchQuery(''); setQuizPage(1); }}
+                        aria-label="Clear search"
+                        className="p-0.5 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
 
                   <select
@@ -2979,8 +3029,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   placeholder="Search exams by title or topic..."
                   value={examResponsesSearch}
                   onChange={(e) => setExamResponsesSearch(e.target.value)}
-                  className="w-full pl-8 pr-3 py-2 text-xs font-medium rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-slate-400"
+                  className="w-full pl-8 pr-8 py-2 text-xs font-medium rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-slate-400"
                 />
+                {examResponsesSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setExamResponsesSearch('')}
+                    aria-label="Clear search"
+                    className="p-0.5 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
 
               {/* Exams List Accordion */}

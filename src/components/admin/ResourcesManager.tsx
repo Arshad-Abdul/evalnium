@@ -590,8 +590,18 @@ export const ResourcesManager: React.FC<ResourcesManagerProps> = ({ quizzes }) =
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search title, author, unit..."
-                className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-indigo-500"
+                className="w-full pl-8 pr-8 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-indigo-500"
               />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className="p-0.5 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -1077,13 +1087,25 @@ export const ResourcesManager: React.FC<ResourcesManagerProps> = ({ quizzes }) =
                       </div>
                     )}
 
-                    <input
-                      type="text"
-                      value={quizPickerSearch}
-                      onChange={(e) => setQuizPickerSearch(e.target.value)}
-                      placeholder="Search quizzes to attach (you can select multiple)..."
-                      className="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-800"
-                    />
+                    <div className="relative">
+                      <input
+                        type="text"
+                        value={quizPickerSearch}
+                        onChange={(e) => setQuizPickerSearch(e.target.value)}
+                        placeholder="Search quizzes to attach (you can select multiple)..."
+                        className="w-full pl-3 pr-8 py-1.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-800"
+                      />
+                      {quizPickerSearch && (
+                        <button
+                          type="button"
+                          onClick={() => setQuizPickerSearch('')}
+                          aria-label="Clear quiz search"
+                          className="p-0.5 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
 
                     <div className="max-h-36 overflow-y-auto rounded-lg border border-slate-200 bg-white divide-y divide-slate-100">
                       {filteredPickerQuizzes.length === 0 ? (

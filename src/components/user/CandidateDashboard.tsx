@@ -518,8 +518,18 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
                       value={attemptSearch}
                       onChange={(e) => setAttemptSearch(e.target.value)}
                       placeholder="Filter scorecards by paper..."
-                      className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:bg-white"
+                      className="w-full pl-8 pr-8 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:bg-white"
                     />
+                    {attemptSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setAttemptSearch('')}
+                        aria-label="Clear search"
+                        className="p-0.5 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
 
                   {attemptTopics.length > 2 && (

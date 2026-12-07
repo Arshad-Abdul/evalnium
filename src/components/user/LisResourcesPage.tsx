@@ -633,7 +633,34 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
               )}
 
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                <div className="lg:col-span-4 bg-white rounded-xl border border-slate-200 overflow-hidden lg:sticky lg:top-20">
+                {/* Mobile & Tablet Compact Unit Selector (prevents scrolling past 10 units to read details) */}
+                {visibleSplitUnits.length > 0 && (
+                  <div className="lg:hidden bg-white rounded-xl border border-slate-200 p-3 flex items-center gap-2.5 shadow-2xs">
+                    <div className="min-w-0 flex-1">
+                      <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                        {activeSplitGroup || activeTypeDef.label} ({visibleSplitUnits.length} {visibleSplitUnits.length === 1 ? 'Unit' : 'Units'})
+                      </label>
+                      <select
+                        value={activeUnit?.id || ''}
+                        onChange={(e) => setSelectedUnitId(e.target.value)}
+                        className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs sm:text-sm font-semibold text-slate-900 focus:bg-white focus:outline-none focus:border-indigo-500 cursor-pointer"
+                      >
+                        {visibleSplitUnits.map((unit, idx) => {
+                          const testCount = resolveLinkedQuizzes(unit).length;
+                          return (
+                            <option key={unit.id} value={unit.id}>
+                              {String(idx + 1).padStart(2, '0')}. {unit.title}
+                              {testCount > 0 ? ` (${testCount} ${testCount === 1 ? 'test' : 'tests'})` : ''}
+                            </option>
+                          );
+                        })}
+                      </select>
+                    </div>
+                  </div>
+                )}
+
+                {/* Desktop Sticky Sidebar Unit List */}
+                <div className="hidden lg:block lg:col-span-4 bg-white rounded-xl border border-slate-200 overflow-hidden lg:sticky lg:top-20">
                   <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-slate-800 truncate">
                       {activeSplitGroup || activeTypeDef.label}
@@ -773,6 +800,36 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                           </div>
                         )}
                       </div>
+
+                      {/* Mobile / Tablet Quick Prev & Next Unit Navigation */}
+                      {visibleSplitUnits.length > 1 && (() => {
+                        const curIdx = visibleSplitUnits.findIndex((u) => u.id === activeUnit.id);
+                        const prevUnit = curIdx > 0 ? visibleSplitUnits[curIdx - 1] : null;
+                        const nextUnit = curIdx >= 0 && curIdx < visibleSplitUnits.length - 1 ? visibleSplitUnits[curIdx + 1] : null;
+                        return (
+                          <div className="lg:hidden pt-4 border-t border-slate-100 flex items-center justify-between gap-2">
+                            <button
+                              type="button"
+                              disabled={!prevUnit}
+                              onClick={() => prevUnit && setSelectedUnitId(prevUnit.id)}
+                              className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold text-slate-700 cursor-pointer truncate max-w-[48%]"
+                            >
+                              ← {prevUnit ? `Unit ${curIdx}` : 'First Unit'}
+                            </button>
+                            <span className="text-[11px] font-mono text-slate-400 shrink-0">
+                              {curIdx + 1} / {visibleSplitUnits.length}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={!nextUnit}
+                              onClick={() => nextUnit && setSelectedUnitId(nextUnit.id)}
+                              className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold text-indigo-700 cursor-pointer truncate max-w-[48%]"
+                            >
+                              {nextUnit ? `Unit ${curIdx + 2}` : 'Last Unit'} →
+                            </button>
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
                 )}
