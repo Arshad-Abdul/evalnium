@@ -6,7 +6,7 @@ import { exportLeaderboardToCSV } from '../../utils/export';
 import { 
   Trophy, Award, Medal, Search, Filter, Clock, Download, 
   Lock, LogIn, BookOpen, ShieldCheck, HelpCircle, CheckCircle2, ChevronRight,
-  Calculator, Gauge, Activity, Percent, X
+  Calculator, Gauge, Activity, Percent, X, ArrowLeft
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { AuthModal } from '../auth/AuthModal';
@@ -220,22 +220,33 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
     return (
       <div className="w-full space-y-6 animate-in fade-in duration-200 select-none">
         {/* Top Header Card */}
-        <div className="portal-card p-5 sm:p-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-                Candidate Rankings & Standings
+        <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+          <div className="flex items-center gap-3 min-w-0">
+            {onNavigateToCatalog && (
+              <button
+                type="button"
+                onClick={onNavigateToCatalog}
+                className="p-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 transition-colors cursor-pointer shrink-0"
+                title="Return to Examination Catalog"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </button>
+            )}
+            <div className="min-w-0">
+              <h1 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
+                <Trophy className="w-4 h-4 text-amber-500 shrink-0" />
+                <span>Candidate Rankings &amp; Standings</span>
               </h1>
-              <p className="text-xs sm:text-sm text-slate-500 max-w-2xl">
-                Competitive rankings and percentiles for UGC NET & SET Library Science practice exams.
+              <p className="text-xs text-slate-500 font-medium mt-0.5">
+                Competitive rankings and percentiles for UGC NET &amp; SET Library Science practice exams.
               </p>
             </div>
-
-            <span className="self-start sm:self-auto px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 text-xs font-mono font-semibold border border-slate-200 inline-flex items-center gap-1.5">
-              <Lock className="w-3.5 h-3.5 text-slate-500" />
-              <span>Candidate Sign-In Required</span>
-            </span>
           </div>
+
+          <span className="self-start sm:self-auto px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 text-xs font-mono font-semibold border border-slate-200 inline-flex items-center gap-1.5 shrink-0">
+            <Lock className="w-3.5 h-3.5 text-slate-500" />
+            <span>Candidate Sign-In Required</span>
+          </span>
         </div>
 
         {/* Protected Access Gate Card */}
@@ -306,37 +317,48 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   return (
     <div className="w-full space-y-6 animate-in fade-in duration-200">
       
-      {/* Header Bar */}
-      <div className="portal-card p-5 sm:p-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-              Candidate Rankings
+      {/* Header Bar — Unified 1:1 with Exams, Doubts, Resources & About */}
+      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+        <div className="flex items-center gap-3 min-w-0">
+          {onNavigateToCatalog && (
+            <button
+              type="button"
+              onClick={onNavigateToCatalog}
+              className="p-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 transition-colors cursor-pointer shrink-0"
+              title="Return to Examination Catalog"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+          )}
+          <div className="min-w-0">
+            <h1 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
+              <Trophy className="w-4 h-4 text-amber-500 shrink-0" />
+              <span>Candidate Rankings</span>
             </h1>
-            <p className="text-xs sm:text-sm text-slate-500">
+            <p className="text-xs text-slate-500 font-medium mt-0.5">
               Real-time standings ordered by score, accuracy, and completion speed.
             </p>
           </div>
+        </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            {isSuperAdmin && (
-              <button
-                type="button"
-                onClick={() => exportLeaderboardToCSV(filteredEntries)}
-                className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
-                title="Admin Only: Export Rankings CSV"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Export CSV</span>
-              </button>
-            )}
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {isSuperAdmin && (
+            <button
+              type="button"
+              onClick={() => exportLeaderboardToCSV(filteredEntries)}
+              className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+              title="Admin Only: Export Rankings CSV"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Export CSV</span>
+            </button>
+          )}
 
-            <div className="px-3.5 py-2 rounded-lg bg-slate-50 border border-slate-200 flex items-center gap-2.5">
-              <Trophy className="w-4 h-4 text-slate-500 shrink-0" />
-              <div className="flex items-baseline gap-1.5">
-                <span className="text-base font-bold font-mono text-slate-900 tabular-nums">{entries.length}</span>
-                <span className="text-[11px] font-medium text-slate-500 uppercase tracking-wide">Attempts Logged</span>
-              </div>
+          <div className="px-3.5 py-2 rounded-lg bg-slate-50 border border-slate-200 flex items-center gap-2">
+            <Trophy className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-sm font-bold font-mono text-slate-900 tabular-nums">{entries.length}</span>
+              <span className="text-[11px] font-medium text-slate-500 uppercase tracking-wide">Attempts Logged</span>
             </div>
           </div>
         </div>
