@@ -533,10 +533,43 @@ export const AuditLogsManager: React.FC = () => {
             </div>
           </div>
 
-          {/* Bottom Row: Event Type Pills & Severity Dropdown */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-slate-100">
-            {/* Event Type Filters */}
-            <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
+          {/* Bottom Row: Event Type Filters (compact dropdown on mobile, pill bar on desktop) & Severity Dropdown */}
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 pt-2 border-t border-slate-100">
+            {/* Mobile Compact Event Type Dropdown + Snapshots */}
+            <div className="flex sm:hidden items-center gap-2">
+              <select
+                value={eventTypeFilter}
+                onChange={(e) => {
+                  setEventTypeFilter(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="flex-1 min-w-0 bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700 rounded-xl px-2.5 py-1.5 focus:outline-hidden focus:border-indigo-500 cursor-pointer"
+              >
+                <option value="all">All Event Categories</option>
+                <option value="auth_all">🔐 Candidate Auth &amp; OTPs</option>
+                <option value="otp_issues">⚠️ OTP &amp; Login Issues</option>
+                <option value="user_register">👤 Registrations</option>
+                <option value="user_login">🔑 User Logins</option>
+                <option value="exam_submit">🎯 Exam Submissions</option>
+                <option value="exam_start">📝 Exam Starts</option>
+                <option value="doubt_post">❓ Student Doubts</option>
+                <option value="doubt_reply">💬 Doubts Replies</option>
+                <option value="bookmark_add">🔖 Saved Bookmarks</option>
+                <option value="proctoring_alert">🚨 Proctor Alerts</option>
+                <option value="admin_action">🛠️ Admin Operations</option>
+              </select>
+              <button
+                type="button"
+                onClick={openSnapshotsModal}
+                className="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border bg-slate-900 text-white border-slate-900 hover:bg-slate-800 flex items-center gap-1 shrink-0 cursor-pointer"
+              >
+                <Camera className="w-3.5 h-3.5" />
+                <span>Snapshots</span>
+              </button>
+            </div>
+
+            {/* Desktop Event Type Pill Filters */}
+            <div className="hidden sm:flex flex-wrap items-center gap-1.5 text-xs font-semibold">
               <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mr-1">Event Type:</span>
               {[
                 { id: 'all', label: 'All Categories' },
@@ -685,7 +718,56 @@ export const AuditLogsManager: React.FC = () => {
             </span>
           </div>
 
-          <div className="overflow-x-auto">
+          {/* Mobile Responsive Card List (prevents right-edge table text clipping on phones) */}
+          <div className="md:hidden divide-y divide-slate-100 bg-white">
+            {logs.length === 0 ? (
+              <div className="px-4 py-12 text-center text-slate-400 text-xs">
+                No activity logs matching current filters.
+              </div>
+            ) : (
+              logs.map((log) => {
+                const dateObj = new Date(log.createdAt);
+                const timeAgoSecs = Math.round((Date.now() - dateObj.getTime()) / 1000);
+                let relativeStr = 'Just now';
+                if (timeAgoSecs > 86400) relativeStr = `${Math.floor(timeAgoSecs / 86400)}d ago`;
+                else if (timeAgoSecs > 3600) relativeStr = `${Math.floor(timeAgoSecs / 3600)}h ago`;
+                else if (timeAgoSecs > 60) relativeStr = `${Math.floor(timeAgoSecs / 60)}m ago`;
+                else if (timeAgoSecs >= 10) relativeStr = `${timeAgoSecs}s ago`;
+
+                return (
+                  <div
+                    key={log.id}
+                    onClick={() => setSelectedLog(log)}
+                    className="p-3.5 space-y-1.5 active:bg-slate-50 cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {getSeverityBadge(log.severity)}
+                        {getEventTypeBadge(log.eventType)}
+                      </div>
+                      <span className="font-mono font-bold text-slate-500 text-[10px] shrink-0">
+                        {relativeStr}
+                      </span>
+                    </div>
+                    <p className="text-xs font-bold text-slate-900 leading-snug break-words">
+                      {log.actionTitle}
+                    </p>
+                    {log.detailsText && (
+                      <p className="text-[11px] text-slate-500 line-clamp-2 break-words">
+                        {log.detailsText}
+                      </p>
+                    )}
+                    <div className="flex items-center justify-between gap-2 pt-0.5 text-[10px] text-slate-400 font-mono">
+                      <span className="truncate">{log.actorName || log.actorEmail || 'System'}</span>
+                      <span className="shrink-0">{log.ipAddress || ''}</span>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-xs text-slate-600 border-collapse">
               <thead className="bg-slate-50/80 text-[10px] uppercase font-mono tracking-wider text-slate-500 border-b border-slate-200 font-bold">
                 <tr>
