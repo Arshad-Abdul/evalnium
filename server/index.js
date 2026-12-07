@@ -6735,13 +6735,16 @@ app.post('/api/admin/resources', authenticateAdmin, async (req, res) => {
 
     seoResourcesCache = { fetchedAt: 0, rows: [] };
 
+    const [[typeRow]] = await pool.query('SELECT label FROM lis_resource_types WHERE slug = ? LIMIT 1', [resourceType]);
+    const typeLabel = typeRow?.label || resourceType.toUpperCase();
+
     recordAuditLog({
       eventType: 'admin_action',
       severity: 'info',
       actorName: 'Admin',
       actorRole: 'admin',
-      actionTitle: `${existing ? '✏️ Resource Updated' : '📚 Resource Added'} (${resourceType.toUpperCase()}): "${title}"`,
-      detailsText: `Exam Tag: ${examTag} | Published: ${isPublished ? 'Yes' : 'Draft'} | Featured: ${isFeatured ? 'Yes' : 'No'} | Cover Image: ${imageUrl ? 'Attached' : 'None'} | Linked Quizzes: ${linkedQuizIds.length} | Device: ${describeDevice(req)}`,
+      actionTitle: `${existing ? '✏️ Resource Updated' : '📚 Resource Added'} (${typeLabel}): "${title}"`,
+      detailsText: `Type: ${typeLabel} (${resourceType}) | Subtitle: ${subtitle || 'N/A'} | Exam Tag: ${examTag} | Published: ${isPublished ? 'Yes' : 'Draft'} | Featured: ${isFeatured ? 'Yes' : 'No'} | Cover Image: ${imageUrl ? 'Attached' : 'None'} | Linked Quizzes: ${linkedQuizIds.length} | Device: ${describeDevice(req)}`,
       ipAddress: req.ip || '127.0.0.1'
     });
 
@@ -6756,8 +6759,15 @@ app.patch('/api/admin/resources/:id/publish', authenticateAdmin, async (req, res
   try {
     const id = String(req.params.id).slice(0, 100);
     const isPublished = req.body?.isPublished ? 1 : 0;
-    const [[existing]] = await pool.query('SELECT title FROM lis_resources WHERE id = ? LIMIT 1', [id]);
+    const [[existing]] = await pool.query(
+      `SELECT r.title, r.resource_type, r.exam_tag, rt.label AS type_label
+       FROM lis_resources r
+       LEFT JOIN lis_resource_types rt ON rt.slug = r.resource_type
+       WHERE r.id = ? LIMIT 1`,
+      [id]
+    );
     if (!existing) return res.status(404).json({ error: 'Resource not found.' });
+    const typeLabel = existing.type_label || (existing.resource_type || 'RESOURCE').toUpperCase();
 
     await pool.query(
       'UPDATE lis_resources SET is_published = ?, updated_at = ? WHERE id = ?',
@@ -6770,8 +6780,8 @@ app.patch('/api/admin/resources/:id/publish', authenticateAdmin, async (req, res
       severity: isPublished ? 'success' : 'warning',
       actorName: 'Admin',
       actorRole: 'admin',
-      actionTitle: `${isPublished ? '📢 Resource Published' : '📝 Resource Unpublished'}: "${existing.title}"`,
-      detailsText: `Resource ID: ${id} | Status: ${isPublished ? 'LIVE' : 'DRAFT'} | Device: ${describeDevice(req)}`,
+      actionTitle: `${isPublished ? '📢 Resource Published' : '📝 Resource Unpublished'} (${typeLabel}): "${existing.title}"`,
+      detailsText: `Resource ID: ${id} | Type: ${typeLabel} (${existing.resource_type}) | Exam Tag: ${existing.exam_tag || 'N/A'} | Status: ${isPublished ? 'LIVE' : 'DRAFT'} | Device: ${describeDevice(req)}`,
       ipAddress: req.ip || '127.0.0.1'
     });
     res.json({ success: true, id, isPublished: Boolean(isPublished) });
@@ -6783,18 +6793,38 @@ app.patch('/api/admin/resources/:id/publish', authenticateAdmin, async (req, res
 app.delete('/api/admin/resources/:id', authenticateAdmin, async (req, res) => {
   try {
     const id = String(req.params.id).slice(0, 100);
-    const [[existing]] = await pool.query('SELECT title, resource_type FROM lis_resources WHERE id = ? LIMIT 1', [id]);
+    const [[existing]] = await pool.query(
+      `SELECT r.*, rt.label AS type_label
+       FROM lis_resources r
+       LEFT JOIN lis_resource_types rt ON rt.slug = r.resource_type
+       WHERE r.id = ? LIMIT 1`,
+      [id]
+    );
     await pool.query('DELETE FROM lis_resources WHERE id = ?', [id]);
     seoResourcesCache = { fetchedAt: 0, rows: [] };
+
+    const typeLabel = existing?.type_label || (existing?.resource_type || 'Resource').toUpperCase();
+    const descPreview = existing?.description
+      ? String(existing.description).replace(/\s+/g, ' ').trim().slice(0, 140)
+      : '';
 
     recordAuditLog({
       eventType: 'admin_action',
       severity: 'warning',
       actorName: 'Admin',
       actorRole: 'admin',
-      actionTitle: `🗑️ Resource Deleted: "${existing?.title || id}"`,
-      detailsText: `Resource ID: ${id} (${existing?.resource_type || 'resource'}) permanently removed. Device: ${describeDevice(req)}`,
-      ipAddress: req.ip || '127.0.0.1'
+      actionTitle: `🗑️ Resource Deleted (${typeLabel}): "${existing?.title || id}"`,
+      detailsText: `Type: ${typeLabel} (${existing?.resource_type || 'unknown'}) | Subtitle: ${existing?.subtitle || 'N/A'} | Exam Tag: ${existing?.exam_tag || 'N/A'}${descPreview ? ` | Summary: "${descPreview}"` : ''} | Resource ID: ${id} | Device: ${describeDevice(req)}`,
+      ipAddress: req.ip || '127.0.0.1',
+      metadata: existing ? {
+        id: existing.id,
+        resourceType: existing.resource_type,
+        typeLabel,
+        title: existing.title,
+        subtitle: existing.subtitle,
+        examTag: existing.exam_tag,
+        externalUrl: existing.external_url
+      } : { id }
     });
     res.json({ success: true });
   } catch (err) {
