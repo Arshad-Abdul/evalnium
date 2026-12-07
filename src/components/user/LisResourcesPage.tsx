@@ -14,6 +14,10 @@ import {
   ArrowRight,
   X,
   FolderOpen,
+  List,
+  PlayCircle,
+  CalendarClock,
+  ClipboardList,
 } from 'lucide-react';
 import type { Quiz } from '../../types/quiz';
 import type { LisResource, LisResourceLayout, LisResourceTypeDef } from '../../types/resource';
@@ -38,6 +42,10 @@ function getIconForLayout(layout: LisResourceLayout, slug: string) {
   if (slug === 'book' || layout === 'catalogue_grid') return BookOpen;
   if (slug === 'syllabus' || layout === 'split_explorer') return Layers;
   if (slug === 'faq' || layout === 'accordion') return HelpCircle;
+  if (layout === 'compact_list') return List;
+  if (layout === 'media_grid') return PlayCircle;
+  if (layout === 'timeline') return CalendarClock;
+  if (layout === 'revision_grid') return ClipboardList;
   if (slug === 'guide') return GraduationCap;
   if (slug === 'notes') return FileText;
   return FolderOpen;
@@ -197,8 +205,8 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
       );
     });
 
-    // Split explorer (e.g. Syllabus) always sorts strictly by sortOrder ASC so units stay in exact order
-    if (activeTypeDef?.layout === 'split_explorer') {
+    // Split explorer & Timeline always sort strictly by sortOrder ASC so units/steps stay in exact sequence
+    if (activeTypeDef?.layout === 'split_explorer' || activeTypeDef?.layout === 'timeline') {
       return [...list].sort((a, b) => (a.sortOrder ?? 100) - (b.sortOrder ?? 100));
     }
     return list;
@@ -852,6 +860,341 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                       <div className="px-5 pb-4 text-sm text-slate-600 leading-[1.7]">{faq.description}</div>
                     )}
                   </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* ==================== LAYOUT 5: COMPACT LIST / DIRECTORY (PYQ PDFs, Job Alerts, Portals) ==================== */}
+          {activeTypeDef?.layout === 'compact_list' && (
+            <div className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+              {activeItems.map((item, idx) => {
+                const linked = resolveLinkedQuizzes(item);
+                const hasMoreDetails = Boolean(item.description || (item.topics && item.topics.length > 0));
+                return (
+                  <div
+                    key={item.id}
+                    className="px-4 sm:px-5 py-3.5 hover:bg-slate-50/70 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="flex items-start gap-3 min-w-0 flex-1">
+                      <span className="text-xs font-mono font-semibold text-slate-400 pt-0.5 shrink-0 w-6">
+                        {String(idx + 1).padStart(2, '0')}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setDetailResource(item)}
+                            className="text-sm font-semibold text-slate-900 hover:text-indigo-700 text-left leading-snug cursor-pointer"
+                          >
+                            {item.title}
+                          </button>
+                          {item.examTag && (
+                            <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-semibold whitespace-nowrap">
+                              {item.examTag}
+                            </span>
+                          )}
+                          {item.isFeatured && (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-semibold whitespace-nowrap">
+                              Featured
+                            </span>
+                          )}
+                        </div>
+                        {(item.subtitle || item.description) && (
+                          <p className="text-xs text-slate-500 mt-0.5 line-clamp-1">
+                            {item.subtitle ? item.subtitle : item.description}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0 pl-9 sm:pl-0">
+                      {linked.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => (linked.length === 1 ? onSelectQuiz(linked[0]) : setDetailResource(item))}
+                          className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                        >
+                          <Play className="w-3 h-3 fill-white" />
+                          <span>{linked.length === 1 ? 'Practice' : `${linked.length} Tests`}</span>
+                        </button>
+                      )}
+                      {item.externalUrl && (
+                        <a
+                          href={item.externalUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                        >
+                          <span>Open</span>
+                          <ExternalLink className="w-3 h-3 text-slate-400" />
+                        </a>
+                      )}
+                      {!item.externalUrl && hasMoreDetails && (
+                        <button
+                          type="button"
+                          onClick={() => setDetailResource(item)}
+                          className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-slate-300 text-slate-700 text-xs font-semibold whitespace-nowrap cursor-pointer"
+                        >
+                          Details
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* ==================== LAYOUT 6: VIDEO / MEDIA GRID (2-Col 16:9 Lectures & Playlists) ==================== */}
+          {activeTypeDef?.layout === 'media_grid' && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              {activeItems.map((item) => {
+                const linked = resolveLinkedQuizzes(item);
+                return (
+                  <article
+                    key={item.id}
+                    onClick={() => setDetailResource(item)}
+                    className="group bg-white rounded-xl border border-slate-200 hover:border-indigo-300 hover:shadow-md transition-all overflow-hidden flex flex-col cursor-pointer"
+                  >
+                    <div className="relative aspect-video bg-slate-100 border-b border-slate-100 overflow-hidden flex items-center justify-center">
+                      {item.imageUrl ? (
+                        <img
+                          src={item.imageUrl}
+                          alt={item.title}
+                          loading="lazy"
+                          className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform"
+                        />
+                      ) : (
+                        <div className="flex flex-col items-center justify-center gap-2 text-slate-400 p-4 text-center">
+                          <div className="w-12 h-12 rounded-full bg-white border border-slate-200 shadow-xs flex items-center justify-center text-indigo-600 group-hover:scale-105 transition-transform">
+                            <Play className="w-5 h-5 fill-indigo-600 ml-0.5" />
+                          </div>
+                          <span className="text-[11px] font-semibold text-slate-500">
+                            {item.subtitle || activeTypeDef.label}
+                          </span>
+                        </div>
+                      )}
+
+                      {item.isFeatured && (
+                        <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold">
+                          Recommended
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="p-4 sm:p-5 flex-1 flex flex-col gap-1.5">
+                      <span className="text-[11px] font-semibold text-indigo-700">{item.examTag}</span>
+                      <h3 className="text-base font-bold text-slate-900 group-hover:text-indigo-700 transition-colors leading-snug line-clamp-2">
+                        {item.title}
+                      </h3>
+                      {item.subtitle && (
+                        <p className="text-xs font-medium text-slate-500">{item.subtitle}</p>
+                      )}
+                      {item.description && (
+                        <p className="text-[13px] text-slate-600 leading-relaxed line-clamp-2 pt-1">
+                          {item.description}
+                        </p>
+                      )}
+                    </div>
+
+                    <div
+                      className="px-4 sm:px-5 py-3 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between gap-2"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {item.externalUrl ? (
+                        <a
+                          href={item.externalUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                        >
+                          <Play className="w-3 h-3 fill-white" />
+                          <span>Watch / Open</span>
+                          <ExternalLink className="w-3 h-3 text-slate-300" />
+                        </a>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setDetailResource(item)}
+                          className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <span>View Details</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+
+                      {linked.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => (linked.length === 1 ? onSelectQuiz(linked[0]) : setDetailResource(item))}
+                          className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Play className="w-3 h-3 fill-white" />
+                          <span>{linked.length === 1 ? 'Practice' : `${linked.length} Tests`}</span>
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+
+          {/* ==================== LAYOUT 7: TIMELINE / ROADMAP (Study Plans, Prep Phases, Exam Dates) ==================== */}
+          {activeTypeDef?.layout === 'timeline' && (
+            <div className="relative pl-8 sm:pl-10 space-y-5">
+              <div className="absolute left-3.5 sm:left-4 top-3 bottom-3 w-px bg-slate-200" />
+              {activeItems.map((step, idx) => {
+                const linked = resolveLinkedQuizzes(step);
+                return (
+                  <div key={step.id} className="relative">
+                    <div className="absolute -left-8 sm:-left-10 top-4 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white border-2 border-indigo-600 text-indigo-700 text-[11px] font-mono font-bold flex items-center justify-center shadow-2xs">
+                      {String(idx + 1).padStart(2, '0')}
+                    </div>
+
+                    <article className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                          <span className="font-semibold text-indigo-700">{step.examTag}</span>
+                          {step.subtitle && (
+                            <>
+                              <span className="text-slate-300">•</span>
+                              <span className="font-semibold text-slate-600">{step.subtitle}</span>
+                            </>
+                          )}
+                        </div>
+                        {step.isFeatured && (
+                          <span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold">
+                            Key Milestone
+                          </span>
+                        )}
+                      </div>
+
+                      <div>
+                        <h3 className="text-base sm:text-lg font-bold text-slate-900 leading-snug">
+                          {step.title}
+                        </h3>
+                        {step.description && (
+                          <p className="text-sm text-slate-600 leading-relaxed mt-1">
+                            {step.description}
+                          </p>
+                        )}
+                      </div>
+
+                      {step.topics && step.topics.length > 0 && (
+                        <ul className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1.5 pt-3 border-t border-slate-100 text-[13px] text-slate-700">
+                          {step.topics.map((t, i) => (
+                            <li key={i} className="flex items-start gap-2">
+                              <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 mt-2 shrink-0" />
+                              <span>{t}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+
+                      {(step.externalUrl || linked.length > 0) && (
+                        <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2.5">
+                          {linked.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => (linked.length === 1 ? onSelectQuiz(linked[0]) : setDetailResource(step))}
+                              className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <Play className="w-3 h-3 fill-white" />
+                              <span>{linked.length === 1 ? 'Start Practice Test' : `${linked.length} Practice Tests`}</span>
+                            </button>
+                          )}
+                          {step.externalUrl && (
+                            <a
+                              href={step.externalUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="px-3.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-slate-300 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5"
+                            >
+                              <span>Open Guide</span>
+                              <ExternalLink className="w-3 h-3 text-slate-400" />
+                            </a>
+                          )}
+                        </div>
+                      )}
+                    </article>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* ==================== LAYOUT 8: QUICK-REVISION / CHEAT SHEET GRID (2-Col Acronyms, Laws, Formulas) ==================== */}
+          {activeTypeDef?.layout === 'revision_grid' && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {activeItems.map((card) => {
+                const linked = resolveLinkedQuizzes(card);
+                return (
+                  <article
+                    key={card.id}
+                    className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 flex flex-col gap-3"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="text-[11px] font-semibold text-indigo-700">{card.examTag}</span>
+                        <h3 className="text-[15px] font-bold text-slate-900 leading-snug mt-0.5">
+                          {card.title}
+                        </h3>
+                        {card.subtitle && (
+                          <p className="text-xs font-medium text-slate-500 mt-0.5">{card.subtitle}</p>
+                        )}
+                      </div>
+                      {card.isFeatured && (
+                        <span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold shrink-0">
+                          Must Know
+                        </span>
+                      )}
+                    </div>
+
+                    {card.description && (
+                      <p className="text-[13px] text-slate-600 leading-relaxed">{card.description}</p>
+                    )}
+
+                    {card.topics && card.topics.length > 0 && (
+                      <ul className="space-y-1.5 pt-2.5 border-t border-slate-100 text-[13px] text-slate-700">
+                        {card.topics.map((t, i) => (
+                          <li key={i} className="flex items-start gap-2">
+                            <span className="font-mono text-[11px] text-slate-400 mt-0.5 shrink-0">{i + 1}.</span>
+                            <span>{t}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+
+                    {(card.externalUrl || linked.length > 0) && (
+                      <div className="mt-auto pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                        {linked.length > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() => (linked.length === 1 ? onSelectQuiz(linked[0]) : setDetailResource(card))}
+                            className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Play className="w-3 h-3 fill-white" />
+                            <span>{linked.length === 1 ? 'Practice' : `${linked.length} Tests`}</span>
+                          </button>
+                        ) : (
+                          <span />
+                        )}
+                        {card.externalUrl && (
+                          <a
+                            href={card.externalUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-xs font-semibold text-slate-600 hover:text-indigo-700 inline-flex items-center gap-1"
+                          >
+                            <span>Reference</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        )}
+                      </div>
+                    )}
+                  </article>
                 );
               })}
             </div>

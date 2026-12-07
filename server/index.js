@@ -6449,7 +6449,16 @@ app.post('/api/admin/resource-types', authenticateAdmin, async (req, res) => {
       .slice(0, 50);
     if (!rawSlug) return res.status(400).json({ error: 'Valid resource type name required.' });
 
-    const allowedLayouts = new Set(['split_explorer', 'catalogue_grid', 'full_cards', 'accordion']);
+    const allowedLayouts = new Set([
+      'split_explorer',
+      'catalogue_grid',
+      'full_cards',
+      'accordion',
+      'compact_list',
+      'media_grid',
+      'timeline',
+      'revision_grid'
+    ]);
     const layout = allowedLayouts.has(String(req.body?.layout || '')) ? String(req.body.layout) : 'full_cards';
     const sortOrder = Number.isFinite(Number(req.body?.sortOrder)) ? Number(req.body.sortOrder) : 100;
     const nowIso = new Date().toISOString();

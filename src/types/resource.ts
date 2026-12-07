@@ -1,6 +1,14 @@
 export type LisResourceType = string;
 
-export type LisResourceLayout = 'split_explorer' | 'catalogue_grid' | 'full_cards' | 'accordion';
+export type LisResourceLayout =
+  | 'split_explorer'
+  | 'catalogue_grid'
+  | 'full_cards'
+  | 'accordion'
+  | 'compact_list'
+  | 'media_grid'
+  | 'timeline'
+  | 'revision_grid';
 
 export interface LisResourceTypeDef {
   slug: string;

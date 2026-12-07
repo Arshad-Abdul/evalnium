@@ -30,8 +30,12 @@ const FALLBACK_TYPES: LisResourceTypeDef[] = [
 const LAYOUT_LABELS: Record<LisResourceLayout, string> = {
   catalogue_grid: 'Catalogue Grid (3-Col — Books, Courses, Journals)',
   split_explorer: 'Split Explorer (2-Col — Syllabus, Chapter Modules)',
-  full_cards: 'Full-Width Cards (Guides, PYQ PDFs, Job Alerts, Links)',
+  full_cards: 'Full-Width Cards (Guides, Study Notes, Detailed Articles)',
   accordion: 'Accordion Q&A (FAQs, Glossaries, Definitions)',
+  compact_list: 'Compact List / Directory (PYQ PDFs, Job Alerts, Useful Links)',
+  media_grid: 'Video / Media Grid (2-Col 16:9 — Lectures, Playlists, Webinars)',
+  timeline: 'Timeline / Roadmap (Study Plans, Prep Phases, Exam Dates)',
+  revision_grid: 'Quick-Revision Grid (2-Col — Acronyms, Laws, Cheat Sheets)',
 };
 
 interface ResourcesManagerProps {
