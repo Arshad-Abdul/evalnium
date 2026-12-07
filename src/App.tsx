@@ -202,7 +202,14 @@ function MainAppContent() {
       setSelectedQuiz(null);
       return;
     }
-    if (pathname === '/resources' || pathname === '/books' || hash === '#/resources' || hash === '#/books') {
+    if (
+      pathname === '/resources' ||
+      pathname === '/books' ||
+      hash === '#/resources' ||
+      hash.startsWith('#/resources?') ||
+      hash === '#/books' ||
+      hash.startsWith('#/books?')
+    ) {
       setActiveTab('resources');
       examPhaseRef.current = 'catalog';
       setExamPhase('catalog');

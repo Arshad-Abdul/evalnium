@@ -57,6 +57,44 @@ function getYouTubeThumbnail(url?: string): string | null {
   return match ? `https://i.ytimg.com/vi/${match[1]}/hqdefault.jpg` : null;
 }
 
+function getTabFromUrl(): string | null {
+  try {
+    const searchParams = new URLSearchParams(window.location.search || '');
+    const fromSearch = searchParams.get('tab');
+    if (fromSearch) return fromSearch.trim().toLowerCase();
+    const hash = window.location.hash || '';
+    const qIdx = hash.indexOf('?');
+    if (qIdx !== -1) {
+      const hashParams = new URLSearchParams(hash.slice(qIdx + 1));
+      const fromHash = hashParams.get('tab');
+      if (fromHash) return fromHash.trim().toLowerCase();
+    }
+    if (window.location.pathname === '/books' || hash === '#/books') return 'book';
+  } catch { }
+  return null;
+}
+
+function syncTabToUrl(slug: string) {
+  try {
+    const hash = window.location.hash || '';
+    if (hash.startsWith('#/resources') || hash.startsWith('#/books')) {
+      const baseHash = hash.split('?')[0];
+      const nextHash = `${baseHash}?tab=${encodeURIComponent(slug)}`;
+      if (hash !== nextHash) {
+        window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${nextHash}`);
+      }
+      return;
+    }
+    const url = new URL(window.location.href);
+    if (url.pathname === '/resources' || url.pathname === '/books') {
+      if (url.searchParams.get('tab') !== slug) {
+        url.searchParams.set('tab', slug);
+        window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+      }
+    }
+  } catch { }
+}
+
 export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
   quizzes,
   onSelectQuiz,
@@ -65,7 +103,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
   const [resources, setResources] = useState<LisResource[]>([]);
   const [resourceTypes, setResourceTypes] = useState<LisResourceTypeDef[]>(FALLBACK_TYPES);
   const [loading, setLoading] = useState(true);
-  const [activeTabSlug, setActiveTabSlug] = useState<string>('syllabus');
+  const [activeTabSlug, setActiveTabSlug] = useState<string>(() => getTabFromUrl() || 'syllabus');
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [examTrack, setExamTrack] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -100,6 +138,20 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
       });
     return () => {
       active = false;
+    };
+  }, []);
+
+  // Sync active tab when browser Back/Forward or hash changes
+  useEffect(() => {
+    const handleUrlChange = () => {
+      const urlTab = getTabFromUrl();
+      if (urlTab) setActiveTabSlug(urlTab);
+    };
+    window.addEventListener('popstate', handleUrlChange);
+    window.addEventListener('hashchange', handleUrlChange);
+    return () => {
+      window.removeEventListener('popstate', handleUrlChange);
+      window.removeEventListener('hashchange', handleUrlChange);
     };
   }, []);
 
@@ -272,11 +324,34 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
     return activeItems.filter((item) => (item.examTag || 'General Roadmap').trim() === activeTimelineGroup);
   }, [activeItems, activeTimelineGroup]);
 
+  // Smart Cross-Tab Search Matches (shows helpful 1-click jump when query matches other sections)
+  const crossTabMatches = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+    return visibleTabs
+      .filter((tab) => tab.slug !== activeTypeDef?.slug)
+      .map((tab) => {
+        const count = resources.filter((item) => {
+          if (item.resourceType !== tab.slug) return false;
+          return (
+            item.title.toLowerCase().includes(q) ||
+            (item.subtitle || '').toLowerCase().includes(q) ||
+            (item.examTag || '').toLowerCase().includes(q) ||
+            (item.description || '').toLowerCase().includes(q) ||
+            (item.topics || []).some((t) => t.toLowerCase().includes(q))
+          );
+        }).length;
+        return { slug: tab.slug, label: tab.label, count };
+      })
+      .filter((m) => m.count > 0);
+  }, [searchQuery, visibleTabs, activeTypeDef, resources]);
+
   const activeUnitQuizzes = activeUnit ? resolveLinkedQuizzes(activeUnit) : [];
   const detailQuizzes = detailResource ? resolveLinkedQuizzes(detailResource) : [];
 
   const selectTab = (slug: string) => {
     setActiveTabSlug(slug);
+    syncTabToUrl(slug);
     setExamTrack('all');
     setSelectedSyllabusGroup('');
     setSelectedTimelineGroup('');
@@ -449,6 +524,23 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
             )}
           </div>
         )}
+        {/* Subtle Cross-Tab Search Hint when current tab has results AND other tabs also match */}
+        {searchQuery.trim() && activeItems.length > 0 && crossTabMatches.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 text-[11px]">
+            <span className="font-semibold text-slate-400 mr-1">Also matched in:</span>
+            {crossTabMatches.map((m) => (
+              <button
+                key={m.slug}
+                type="button"
+                onClick={() => selectTab(m.slug)}
+                className="px-2.5 py-0.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold transition-colors cursor-pointer inline-flex items-center gap-1"
+              >
+                <span>{m.label}</span>
+                <span className="font-mono text-[10px] text-indigo-500">({m.count})</span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Main Content — Rendered Automatically by the Active Type's Layout Template */}
@@ -457,8 +549,28 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
           Loading LIS syllabus and study catalog...
         </div>
       ) : activeItems.length === 0 ? (
-        <div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-sm text-slate-500">
-          No items matched your filter in {activeTypeDef?.label}.
+        <div className="bg-white rounded-xl border border-slate-200 p-10 text-center space-y-3">
+          <p className="text-sm text-slate-600 font-medium">
+            {searchQuery.trim()
+              ? `No items matched "${searchQuery.trim()}" in ${activeTypeDef?.label}.`
+              : `No items matched your filter in ${activeTypeDef?.label}.`}
+          </p>
+          {crossTabMatches.length > 0 && (
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              <span className="text-xs text-slate-500">Found matches in:</span>
+              {crossTabMatches.map((m) => (
+                <button
+                  key={m.slug}
+                  type="button"
+                  onClick={() => selectTab(m.slug)}
+                  className="px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200/80 text-indigo-700 text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <span>{m.label}</span>
+                  <span className="font-mono text-[11px] bg-white/80 px-1.5 py-0.5 rounded">{m.count}</span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       ) : (
         <>
