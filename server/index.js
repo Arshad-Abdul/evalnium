@@ -2679,18 +2679,38 @@ app.get('/api/users', authenticateAdmin, async (req, res) => {
 // Delete a user and their test results (admin only)
 app.delete('/api/users/:uid', authenticateAdmin, async (req, res) => {
   try {
-    const [rows] = await pool.query('SELECT uid, name, email FROM users WHERE uid = ?', [req.params.uid]);
+    const [rows] = await pool.query('SELECT uid, name, email, role FROM users WHERE uid = ?', [req.params.uid]);
+    let deletedResultsCount = 0;
     if (rows.length > 0) {
-      const { name, email } = rows[0];
+      const { name, email, role } = rows[0];
       await pool.query('DELETE FROM users WHERE uid = ?', [req.params.uid]);
       if (email) {
-        await pool.query('DELETE FROM results WHERE candidate_email = ?', [email]);
+        const [rDel] = await pool.query('DELETE FROM results WHERE LOWER(TRIM(candidate_email)) = ?', [String(email).toLowerCase().trim()]);
+        deletedResultsCount += Number(rDel?.affectedRows || 0);
+      } else if (name) {
+        const [rDel] = await pool.query('DELETE FROM results WHERE candidate_email IS NULL AND candidate_name = ?', [name]);
+        deletedResultsCount += Number(rDel?.affectedRows || 0);
       }
-      if (name) {
-        await pool.query('DELETE FROM results WHERE candidate_name = ?', [name]);
-      }
+      recordAuditLog({
+        eventType: 'admin_action',
+        severity: 'danger',
+        actorName: 'Admin',
+        actorRole: 'admin',
+        actionTitle: `🗑️ User Account Deleted: ${name || email || req.params.uid}`,
+        detailsText: `Admin permanently deleted user "${name || 'Unknown'}" (${email || 'no email'}, role: ${role || 'candidate'}, UID: ${req.params.uid}) along with ${deletedResultsCount} exam result(s). Device: ${describeDevice(req)}`,
+        ipAddress: req.ip || '127.0.0.1'
+      });
     } else {
       await pool.query('DELETE FROM users WHERE uid = ?', [req.params.uid]);
+      recordAuditLog({
+        eventType: 'admin_action',
+        severity: 'warning',
+        actorName: 'Admin',
+        actorRole: 'admin',
+        actionTitle: `🗑️ User Delete Requested (UID: ${req.params.uid})`,
+        detailsText: `No matching user row found in users table. Device: ${describeDevice(req)}`,
+        ipAddress: req.ip || '127.0.0.1'
+      });
     }
     res.json({ success: true });
   } catch (err) {
@@ -4779,7 +4799,17 @@ app.post('/api/announcements', authenticateAdmin, async (req, res) => {
 app.patch('/api/announcements/:id/toggle', authenticateAdmin, async (req, res) => {
   try {
     const { isActive } = req.body;
+    const [[annRow]] = await pool.query('SELECT title FROM announcements WHERE id = ? LIMIT 1', [req.params.id]);
     await pool.query('UPDATE announcements SET is_active = ? WHERE id = ?', [isActive ? 1 : 0, req.params.id]);
+    recordAuditLog({
+      eventType: 'admin_action',
+      severity: 'info',
+      actorName: 'Admin',
+      actorRole: 'admin',
+      actionTitle: `${isActive ? '📢 Announcement Activated' : '🔇 Announcement Paused'}: "${annRow?.title || req.params.id}"`,
+      detailsText: `Announcement ID: ${req.params.id} | Active: ${Boolean(isActive)} | Device: ${describeDevice(req)}`,
+      ipAddress: req.ip || '127.0.0.1'
+    });
     res.json({ success: true, isActive: Boolean(isActive) });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -4788,7 +4818,17 @@ app.patch('/api/announcements/:id/toggle', authenticateAdmin, async (req, res) =
 
 app.delete('/api/announcements/:id', authenticateAdmin, async (req, res) => {
   try {
+    const [[annRow]] = await pool.query('SELECT title FROM announcements WHERE id = ? LIMIT 1', [req.params.id]);
     await pool.query('DELETE FROM announcements WHERE id = ?', [req.params.id]);
+    recordAuditLog({
+      eventType: 'admin_action',
+      severity: 'warning',
+      actorName: 'Admin',
+      actorRole: 'admin',
+      actionTitle: `🗑️ Announcement Deleted: "${annRow?.title || req.params.id}"`,
+      detailsText: `Announcement ID: ${req.params.id} permanently removed. Device: ${describeDevice(req)}`,
+      ipAddress: req.ip || '127.0.0.1'
+    });
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -4798,7 +4838,17 @@ app.delete('/api/announcements/:id', authenticateAdmin, async (req, res) => {
 // --- Bookmarks (per-user Revision Hub) ---
 app.delete('/api/results/:id', authenticateAdmin, async (req, res) => {
   try {
+    const [[resRow]] = await pool.query('SELECT candidate_name, candidate_email, quiz_title, percentage FROM results WHERE id = ? LIMIT 1', [req.params.id]);
     await pool.query('DELETE FROM results WHERE id = ?', [req.params.id]);
+    recordAuditLog({
+      eventType: 'admin_action',
+      severity: 'warning',
+      actorName: 'Admin',
+      actorRole: 'admin',
+      actionTitle: `🗑️ Exam Attempt Deleted: ${resRow?.candidate_name || req.params.id} (${resRow?.quiz_title || 'Exam'})`,
+      detailsText: `Result ID: ${req.params.id} | Candidate: ${resRow?.candidate_name || 'Unknown'} (${resRow?.candidate_email || 'no email'}) | Score: ${resRow?.percentage ?? '?'}% | Device: ${describeDevice(req)}`,
+      ipAddress: req.ip || '127.0.0.1'
+    });
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -5224,7 +5274,18 @@ app.put('/api/banners/:id', authenticateAdmin, async (req, res) => {
 app.patch('/api/banners/:id/toggle', authenticateAdmin, async (req, res) => {
   const { id } = req.params;
   try {
+    const [[bRow]] = await pool.query('SELECT title, is_active FROM banners WHERE id = ? LIMIT 1', [id]);
     await pool.query('UPDATE banners SET is_active = NOT is_active WHERE id = ?', [id]);
+    const nowActive = bRow ? !Boolean(bRow.is_active) : true;
+    recordAuditLog({
+      eventType: 'admin_action',
+      severity: 'info',
+      actorName: 'Admin',
+      actorRole: 'admin',
+      actionTitle: `${nowActive ? '🖼️ Banner Enabled' : '🖼️ Banner Disabled'}: "${bRow?.title || id}"`,
+      detailsText: `Banner ID: ${id} | New Status: ${nowActive ? 'ACTIVE' : 'HIDDEN'} | Device: ${describeDevice(req)}`,
+      ipAddress: req.ip || '127.0.0.1'
+    });
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -5234,7 +5295,17 @@ app.patch('/api/banners/:id/toggle', authenticateAdmin, async (req, res) => {
 app.delete('/api/banners/:id', authenticateAdmin, async (req, res) => {
   const { id } = req.params;
   try {
+    const [[bRow]] = await pool.query('SELECT title FROM banners WHERE id = ? LIMIT 1', [id]);
     await pool.query('DELETE FROM banners WHERE id = ?', [id]);
+    recordAuditLog({
+      eventType: 'admin_action',
+      severity: 'warning',
+      actorName: 'Admin',
+      actorRole: 'admin',
+      actionTitle: `🗑️ Banner Deleted: "${bRow?.title || id}"`,
+      detailsText: `Banner ID: ${id} permanently removed. Device: ${describeDevice(req)}`,
+      ipAddress: req.ip || '127.0.0.1'
+    });
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });

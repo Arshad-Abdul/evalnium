@@ -4,8 +4,6 @@ import {
   Plus,
   Pencil,
   Trash2,
-  Eye,
-  EyeOff,
   Star,
   Upload,
   X,
@@ -92,6 +90,8 @@ export const ResourcesManager: React.FC<ResourcesManagerProps> = ({ quizzes }) =
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [filterType, setFilterType] = useState<'all' | LisResourceType>('all');
+  const [filterStatus, setFilterStatus] = useState<'all' | 'live' | 'draft'>('all');
+  const [filterGroup, setFilterGroup] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [quizPickerSearch, setQuizPickerSearch] = useState('');
   const [showModal, setShowModal] = useState(false);
@@ -118,10 +118,21 @@ export const ResourcesManager: React.FC<ResourcesManagerProps> = ({ quizzes }) =
     loadResources();
   }, []);
 
+  const syllabusGroups = useMemo(() => {
+    const set = new Set<string>();
+    for (const r of resources) {
+      if (r.resourceType === 'syllabus' && r.subtitle) set.add(r.subtitle.trim());
+    }
+    return Array.from(set);
+  }, [resources]);
+
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return resources.filter((r) => {
       if (filterType !== 'all' && r.resourceType !== filterType) return false;
+      if (filterStatus === 'live' && !r.isPublished) return false;
+      if (filterStatus === 'draft' && r.isPublished) return false;
+      if (filterGroup !== 'all' && (r.subtitle || '').trim() !== filterGroup) return false;
       if (!q) return true;
       return (
         r.title.toLowerCase().includes(q) ||
@@ -130,7 +141,7 @@ export const ResourcesManager: React.FC<ResourcesManagerProps> = ({ quizzes }) =
         (r.description || '').toLowerCase().includes(q)
       );
     });
-  }, [resources, filterType, searchQuery]);
+  }, [resources, filterType, filterStatus, filterGroup, searchQuery]);
 
   const filteredPickerQuizzes = useMemo(() => {
     const q = quizPickerSearch.trim().toLowerCase();
@@ -329,149 +340,210 @@ export const ResourcesManager: React.FC<ResourcesManagerProps> = ({ quizzes }) =
         </div>
       )}
 
-      {/* Filter & Search Bar */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-          {(['all', 'book', 'syllabus', 'notes', 'guide', 'faq'] as const).map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => setFilterType(t)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wide border cursor-pointer whitespace-nowrap ${
-                filterType === t
-                  ? 'bg-slate-900 text-white border-slate-900'
-                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              {t} ({t === 'all' ? resources.length : resources.filter((r) => r.resourceType === t).length})
-            </button>
-          ))}
-        </div>
+      {/* Clean Compact Toolbar */}
+      <div className="bg-white rounded-xl border border-slate-200 p-3 space-y-2.5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg overflow-x-auto">
+            {(['all', 'syllabus', 'book', 'notes', 'guide', 'faq'] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => {
+                  setFilterType(t);
+                  if (t !== 'syllabus' && t !== 'all') setFilterGroup('all');
+                }}
+                className={`px-2.5 py-1.5 rounded-md text-xs font-semibold capitalize cursor-pointer whitespace-nowrap transition-colors ${
+                  filterType === t
+                    ? 'bg-white text-slate-900 shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {t === 'all' ? 'All' : t === 'faq' ? 'FAQs' : t}{' '}
+                <span className="text-[10px] font-mono text-slate-400">
+                  {t === 'all' ? resources.length : resources.filter((r) => r.resourceType === t).length}
+                </span>
+              </button>
+            ))}
+          </div>
 
-        <div className="relative w-full md:w-72">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Filter by title, author, unit..."
-            className="w-full pl-9 pr-3 py-2 rounded-xl bg-white border border-slate-200 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            {(filterType === 'all' || filterType === 'syllabus') && syllabusGroups.length > 1 && (
+              <select
+                value={filterGroup}
+                onChange={(e) => setFilterGroup(e.target.value)}
+                className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700"
+              >
+                <option value="all">All Syllabus Papers</option>
+                {syllabusGroups.map((g) => (
+                  <option key={g} value={g}>{g}</option>
+                ))}
+              </select>
+            )}
+
+            <select
+              value={filterStatus}
+              onChange={(e) => setFilterStatus(e.target.value as any)}
+              className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700"
+            >
+              <option value="all">All Status</option>
+              <option value="live">Live Only</option>
+              <option value="draft">Drafts Only</option>
+            </select>
+
+            <div className="relative flex-1 sm:w-64">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search title, author, unit..."
+                className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-indigo-500"
+              />
+            </div>
+          </div>
         </div>
       </div>
 
-      {/* Resource List */}
+      {/* Clean Scannable Admin Data Table */}
       {loading ? (
-        <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-xs text-slate-500">
+        <div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-xs text-slate-500">
           Loading resources...
         </div>
       ) : filtered.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-xs text-slate-500">
-          No resources found. Click <strong>Add Book / Resource</strong> to create one.
+        <div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-xs text-slate-500">
+          No resources matched your filter. Click <strong>Add Book / Resource</strong> to create one.
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
-          {filtered.map((item) => {
-            const linkedCount = (item.linkedQuizIds && item.linkedQuizIds.length > 0)
-              ? item.linkedQuizIds.length
-              : (item.linkedQuizId ? 1 : 0);
+        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-2xs">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  <th className="py-2.5 px-3.5 w-12 text-center">#</th>
+                  <th className="py-2.5 px-3.5">Resource / Title</th>
+                  <th className="py-2.5 px-3.5 w-40">Type &amp; Exam</th>
+                  <th className="py-2.5 px-3.5 w-28 text-center">Quizzes</th>
+                  <th className="py-2.5 px-3.5 w-24 text-center">Status</th>
+                  <th className="py-2.5 px-3.5 w-36 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-xs">
+                {filtered.map((item) => {
+                  const linkedCount =
+                    item.linkedQuizIds && item.linkedQuizIds.length > 0
+                      ? item.linkedQuizIds.length
+                      : item.linkedQuizId
+                        ? 1
+                        : 0;
 
-            return (
-              <div
-                key={item.id}
-                className={`bg-white rounded-2xl border p-4 flex items-start gap-3.5 ${
-                  item.isPublished ? 'border-slate-200' : 'border-amber-200 bg-amber-50/30'
-                }`}
-              >
-                {item.resourceType !== 'faq' && (
-                  item.imageUrl ? (
-                    <img
-                      src={item.imageUrl}
-                      alt={item.title}
-                      className="w-16 h-22 rounded-xl object-cover border border-slate-200 shrink-0 bg-slate-50"
-                    />
-                  ) : (
-                    <div className="w-12 h-12 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0 text-slate-400">
-                      <ImageIcon className="w-5 h-5" />
-                    </div>
-                  )
-                )}
+                  return (
+                    <tr
+                      key={item.id}
+                      className={`hover:bg-slate-50/80 transition-colors ${!item.isPublished ? 'bg-amber-50/25' : ''}`}
+                    >
+                      <td className="py-3 px-3.5 text-center font-mono text-[11px] text-slate-400">
+                        {item.sortOrder}
+                      </td>
 
-                <div className="min-w-0 flex-1 space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-indigo-50 text-indigo-700 border border-indigo-200">
-                      {item.resourceType}
-                    </span>
-                    <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600">
-                      {item.examTag}
-                    </span>
-                    {linkedCount > 0 && (
-                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        {linkedCount} {linkedCount === 1 ? 'Quiz' : 'Quizzes'} Linked
-                      </span>
-                    )}
-                    {item.isFeatured && item.resourceType !== 'faq' && (
-                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                        <Star className="w-2.5 h-2.5 fill-amber-500 text-amber-500" />
-                        Featured
-                      </span>
-                    )}
-                    <span
-                      className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                        item.isPublished ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-100 text-amber-800'
-                      }`}
-                    >
-                      {item.isPublished ? 'LIVE' : 'DRAFT'}
-                    </span>
-                  </div>
+                      <td className="py-3 px-3.5">
+                        <div className="flex items-center gap-3 min-w-[240px]">
+                          {item.imageUrl && item.resourceType !== 'faq' && (
+                            <img
+                              src={item.imageUrl}
+                              alt=""
+                              className="w-9 h-12 rounded object-cover border border-slate-200 shrink-0 bg-slate-50"
+                            />
+                          )}
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-bold text-slate-900 truncate max-w-[360px]" title={item.title}>
+                                {item.title}
+                              </span>
+                              {item.isFeatured && item.resourceType !== 'faq' && (
+                                <Star className="w-3 h-3 fill-amber-400 text-amber-500 shrink-0" />
+                              )}
+                            </div>
+                            {item.subtitle && item.resourceType !== 'faq' && (
+                              <p className="text-[11px] text-slate-500 truncate max-w-[360px] mt-0.5">
+                                {item.subtitle}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      </td>
 
-                  <h3 className="text-sm font-bold text-slate-900 leading-snug">{item.title}</h3>
-                  {item.subtitle && item.resourceType !== 'faq' && (
-                    <p className="text-xs font-semibold text-indigo-600">{item.subtitle}</p>
-                  )}
-                  <p className="text-xs text-slate-600 line-clamp-2">{item.description}</p>
+                      <td className="py-3 px-3.5 whitespace-nowrap">
+                        <span className="inline-block px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-indigo-50 text-indigo-700">
+                          {item.resourceType}
+                        </span>
+                        <p className="text-[11px] text-slate-500 mt-0.5 truncate max-w-[150px]">
+                          {item.examTag}
+                        </p>
+                      </td>
 
-                  <div className="flex flex-wrap items-center gap-2 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => openEditModal(item)}
-                      className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs flex items-center gap-1 cursor-pointer"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                      <span>Edit</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleTogglePublish(item)}
-                      className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs flex items-center gap-1 cursor-pointer"
-                    >
-                      {item.isPublished ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                      <span>{item.isPublished ? 'Unpublish' : 'Publish'}</span>
-                    </button>
-                    {item.externalUrl && item.resourceType !== 'faq' && (
-                      <a
-                        href={item.externalUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-2.5 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 font-semibold text-xs flex items-center gap-1"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                        <span>Link</span>
-                      </a>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(item)}
-                      className="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold text-xs flex items-center gap-1 cursor-pointer ml-auto"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>Delete</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+                      <td className="py-3 px-3.5 text-center whitespace-nowrap">
+                        {linkedCount > 0 ? (
+                          <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+                            {linkedCount} linked
+                          </span>
+                        ) : (
+                          <span className="text-slate-300">—</span>
+                        )}
+                      </td>
+
+                      <td className="py-3 px-3.5 text-center whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => handleTogglePublish(item)}
+                          title={item.isPublished ? 'Click to unpublish' : 'Click to publish'}
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer transition-colors inline-flex items-center gap-1 ${
+                            item.isPublished
+                              ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                              : 'bg-amber-100 text-amber-800 hover:bg-amber-200'
+                          }`}
+                        >
+                          <span className={`w-1.5 h-1.5 rounded-full ${item.isPublished ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                          <span>{item.isPublished ? 'Live' : 'Draft'}</span>
+                        </button>
+                      </td>
+
+                      <td className="py-3 px-3.5 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          {item.externalUrl && item.resourceType !== 'faq' && (
+                            <a
+                              href={item.externalUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title="Open external link"
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            </a>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(item)}
+                            className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Pencil className="w-3 h-3" />
+                            <span>Edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(item)}
+                            title="Delete resource"
+                            className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
