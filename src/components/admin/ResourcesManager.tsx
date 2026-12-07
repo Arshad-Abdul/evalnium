@@ -438,7 +438,7 @@ export const ResourcesManager: React.FC<ResourcesManagerProps> = ({ quizzes }) =
             >
               All <span className="text-[10px] font-mono text-slate-400">{resources.length}</span>
             </button>
-            {resourceTypes.map((t) => (
+            {resourceTypes.slice(0, 5).map((t) => (
               <button
                 key={t.slug}
                 type="button"
@@ -458,6 +458,26 @@ export const ResourcesManager: React.FC<ResourcesManagerProps> = ({ quizzes }) =
                 </span>
               </button>
             ))}
+            {resourceTypes.length > 5 && (
+              <select
+                value={resourceTypes.slice(5).some((t) => t.slug === filterType) ? filterType : ''}
+                onChange={(e) => {
+                  if (e.target.value) setFilterType(e.target.value);
+                }}
+                className={`px-2 py-1 rounded-md text-xs font-semibold border cursor-pointer ${
+                  resourceTypes.slice(5).some((t) => t.slug === filterType)
+                    ? 'bg-white text-indigo-700 border-indigo-200'
+                    : 'bg-transparent text-slate-600 border-transparent hover:text-slate-900'
+                }`}
+              >
+                <option value="">More (+{resourceTypes.length - 5})…</option>
+                {resourceTypes.slice(5).map((t) => (
+                  <option key={t.slug} value={t.slug}>
+                    {t.label} ({resources.filter((r) => r.resourceType === t.slug).length})
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">

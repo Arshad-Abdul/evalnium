@@ -811,11 +811,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         icon: <Megaphone className="w-4 h-4" />,
         defaultTab: 'discussions',
         items: [
-          { id: 'resources', label: 'Books & Resources' },
           { id: 'discussions', label: 'Student Doubts Hub' },
           { id: 'banners', label: 'Banners & Ads' },
           { id: 'announcements', label: 'Bulletins & Notices', count: announcements.length },
           { id: 'emails', label: 'Email Campaigns' },
+          { id: 'resources', label: 'Books & Resources' },
         ],
       },
       {
