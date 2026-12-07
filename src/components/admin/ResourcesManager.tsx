@@ -250,6 +250,19 @@ export const ResourcesManager: React.FC<ResourcesManagerProps> = ({ quizzes }) =
     loadResources();
   }, []);
 
+  // Auto-dismiss success banners after 4 seconds so green notifications don't linger
+  useEffect(() => {
+    if (!statusBanner || statusBanner.type !== 'success') return;
+    const t = setTimeout(() => setStatusBanner(null), 4000);
+    return () => clearTimeout(t);
+  }, [statusBanner]);
+
+  useEffect(() => {
+    if (!typeModalBanner || typeModalBanner.type !== 'success') return;
+    const t = setTimeout(() => setTypeModalBanner(null), 4000);
+    return () => clearTimeout(t);
+  }, [typeModalBanner]);
+
   const syllabusGroups = useMemo(() => {
     const set = new Set<string>();
     for (const r of resources) {
