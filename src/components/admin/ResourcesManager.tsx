@@ -537,12 +537,20 @@ export const ResourcesManager: React.FC<ResourcesManagerProps> = ({ quizzes }) =
 
               {!isFaqForm && (
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Author / Publisher / Subtitle</label>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    {form.resourceType === 'syllabus'
+                      ? 'Paper / Exam Group (creates separate syllabus tab)'
+                      : 'Author / Publisher / Subtitle'}
+                  </label>
                   <input
                     type="text"
                     value={form.subtitle}
                     onChange={(e) => setForm((p) => ({ ...p, subtitle: e.target.value }))}
-                    placeholder="e.g. Krishan Kumar · Vikas Publishing"
+                    placeholder={
+                      form.resourceType === 'syllabus'
+                        ? 'e.g. UGC NET Paper I, UGC NET Paper II (Code 59), KVS Librarian'
+                        : 'e.g. Krishan Kumar · Vikas Publishing'
+                    }
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 text-slate-800"
                   />
                 </div>

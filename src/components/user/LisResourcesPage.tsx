@@ -41,8 +41,8 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
   const [activeTab, setActiveTab] = useState<'syllabus' | 'books' | 'guides' | 'faq'>('syllabus');
   const [examTrack, setExamTrack] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedSyllabusGroup, setSelectedSyllabusGroup] = useState<string>('all');
   const [selectedUnitId, setSelectedUnitId] = useState<string | null>(null);
-  const [expandedBookTopics, setExpandedBookTopics] = useState<Record<string, boolean>>({});
   const [openFaqId, setOpenFaqId] = useState<string | null>(null);
   const [quizListModalResource, setQuizListModalResource] = useState<LisResource | null>(null);
 
@@ -131,10 +131,26 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
     [resources, searchQuery, examTrack]
   );
 
+  const syllabusGroups = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const u of syllabusUnits) {
+      const grp = (u.subtitle || u.examTag || 'General Syllabus').trim();
+      counts.set(grp, (counts.get(grp) || 0) + 1);
+    }
+    return Array.from(counts.entries()).map(([name, count]) => ({ name, count }));
+  }, [syllabusUnits]);
+
+  const visibleSyllabusUnits = useMemo(() => {
+    if (selectedSyllabusGroup === 'all') return syllabusUnits;
+    return syllabusUnits.filter(
+      (u) => (u.subtitle || u.examTag || 'General Syllabus').trim() === selectedSyllabusGroup
+    );
+  }, [syllabusUnits, selectedSyllabusGroup]);
+
   const activeUnit = useMemo(() => {
-    if (syllabusUnits.length === 0) return null;
-    return syllabusUnits.find((u) => u.id === selectedUnitId) || syllabusUnits[0];
-  }, [syllabusUnits, selectedUnitId]);
+    if (visibleSyllabusUnits.length === 0) return null;
+    return visibleSyllabusUnits.find((u) => u.id === selectedUnitId) || visibleSyllabusUnits[0];
+  }, [visibleSyllabusUnits, selectedUnitId]);
 
   const activeUnitQuizzes = activeUnit ? resolveLinkedQuizzes(activeUnit) : [];
   const modalQuizzes = quizListModalResource ? resolveLinkedQuizzes(quizListModalResource) : [];
@@ -245,53 +261,94 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
         </div>
       ) : (
         <>
-          {/* ==================== 1. SYLLABUS EXPLORER ==================== */}
+          {/* ==================== 1. SYLLABUS EXPLORER (Multi-Paper Ready: Paper I, Paper II, KVS, etc.) ==================== */}
           {activeTab === 'syllabus' && (
             syllabusUnits.length === 0 ? (
               <div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-xs text-slate-500">
                 No syllabus units matched your filter.
               </div>
             ) : (
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-                {/* Left Unit List */}
-                <div className="lg:col-span-4 bg-white rounded-xl border border-slate-200 overflow-hidden lg:sticky lg:top-20">
-                  <div className="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-700">Paper II Units</span>
-                    <span className="text-[11px] font-mono text-slate-500">{syllabusUnits.length} Units</span>
+              <div className="space-y-4">
+                {/* Dynamic Paper / Exam Group Switcher (auto-appears when Admin adds Paper I, KVS, etc.) */}
+                {syllabusGroups.length > 1 && (
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedSyllabusGroup('all')}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap border transition-colors cursor-pointer ${
+                        selectedSyllabusGroup === 'all'
+                          ? 'bg-indigo-600 text-white border-indigo-600'
+                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      All Papers ({syllabusUnits.length})
+                    </button>
+                    {syllabusGroups.map((g) => (
+                      <button
+                        key={g.name}
+                        type="button"
+                        onClick={() => setSelectedSyllabusGroup(g.name)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap border transition-colors cursor-pointer ${
+                          selectedSyllabusGroup === g.name
+                            ? 'bg-indigo-600 text-white border-indigo-600'
+                            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                        }`}
+                      >
+                        {g.name} ({g.count})
+                      </button>
+                    ))}
                   </div>
-                  <div className="divide-y divide-slate-100 max-h-[380px] lg:max-h-[620px] overflow-y-auto">
-                    {syllabusUnits.map((unit, idx) => {
-                      const isSelected = activeUnit?.id === unit.id;
-                      const testCount = resolveLinkedQuizzes(unit).length;
-                      return (
-                        <button
-                          key={unit.id}
-                          type="button"
-                          onClick={() => setSelectedUnitId(unit.id)}
-                          className={`w-full px-3.5 py-2.5 text-left flex items-start gap-2.5 transition-colors cursor-pointer border-l-[3px] ${
-                            isSelected
-                              ? 'bg-indigo-50/70 border-l-indigo-600'
-                              : 'bg-white border-l-transparent hover:bg-slate-50'
-                          }`}
-                        >
-                          <span className={`text-[11px] font-mono font-bold mt-0.5 shrink-0 ${isSelected ? 'text-indigo-700' : 'text-slate-400'}`}>
-                            {String(idx + 1).padStart(2, '0')}
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <p className={`text-xs leading-snug ${isSelected ? 'font-bold text-slate-900' : 'font-medium text-slate-700'}`}>
-                              {unit.title}
-                            </p>
-                            {testCount > 0 && (
-                              <span className="text-[10px] font-semibold text-indigo-600">
-                                {testCount} linked {testCount === 1 ? 'test' : 'tests'}
-                              </span>
-                            )}
-                          </div>
-                        </button>
-                      );
-                    })}
+                )}
+
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                  {/* Left Unit List */}
+                  <div className="lg:col-span-4 bg-white rounded-xl border border-slate-200 overflow-hidden lg:sticky lg:top-20">
+                    <div className="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                      <span className="text-xs font-bold text-slate-700 truncate">
+                        {selectedSyllabusGroup === 'all' ? 'Syllabus Units' : selectedSyllabusGroup}
+                      </span>
+                      <span className="text-[11px] font-mono text-slate-500 shrink-0">
+                        {visibleSyllabusUnits.length} Units
+                      </span>
+                    </div>
+                    <div className="divide-y divide-slate-100 max-h-[380px] lg:max-h-[620px] overflow-y-auto">
+                      {visibleSyllabusUnits.map((unit, idx) => {
+                        const isSelected = activeUnit?.id === unit.id;
+                        const testCount = resolveLinkedQuizzes(unit).length;
+                        return (
+                          <button
+                            key={unit.id}
+                            type="button"
+                            onClick={() => setSelectedUnitId(unit.id)}
+                            className={`w-full px-3.5 py-2.5 text-left flex items-start gap-2.5 transition-colors cursor-pointer border-l-[3px] ${
+                              isSelected
+                                ? 'bg-indigo-50/70 border-l-indigo-600'
+                                : 'bg-white border-l-transparent hover:bg-slate-50'
+                            }`}
+                          >
+                            <span className={`text-[11px] font-mono font-bold mt-0.5 shrink-0 ${isSelected ? 'text-indigo-700' : 'text-slate-400'}`}>
+                              {String(idx + 1).padStart(2, '0')}
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <p className={`text-xs leading-snug ${isSelected ? 'font-bold text-slate-900' : 'font-medium text-slate-700'}`}>
+                                {unit.title}
+                              </p>
+                              <div className="flex items-center gap-2 mt-0.5">
+                                {selectedSyllabusGroup === 'all' && unit.subtitle && (
+                                  <span className="text-[10px] text-slate-400 truncate">{unit.subtitle}</span>
+                                )}
+                                {testCount > 0 && (
+                                  <span className="text-[10px] font-semibold text-indigo-600 shrink-0">
+                                    {testCount} {testCount === 1 ? 'test' : 'tests'}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
 
                 {/* Right Study Sheet */}
                 {activeUnit && (
@@ -403,134 +460,130 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                     </div>
                   </div>
                 )}
+                </div>
               </div>
             )
           )}
 
-          {/* ==================== 2. BOOKS DIRECTORY (Clean OPAC / Reading List Rows) ==================== */}
+          {/* ==================== 2. BOOKS — Clean 2-Column Structured Evalnium Cards ==================== */}
           {activeTab === 'books' && (
             books.length === 0 ? (
               <div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-xs text-slate-500">
                 No books matched your filter.
               </div>
             ) : (
-              <div className="bg-white rounded-xl border border-slate-200 overflow-hidden divide-y divide-slate-200">
-                <div className="px-4 py-2.5 bg-slate-50 flex items-center justify-between text-[11px] font-bold text-slate-500 uppercase tracking-wide">
-                  <span>Standard Reference Books ({books.length})</span>
-                  <span className="hidden sm:inline">Actions</span>
-                </div>
-
-                {books.map((book, idx) => {
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {books.map((book) => {
                   const linked = resolveLinkedQuizzes(book);
-                  const topicsOpen = Boolean(expandedBookTopics[book.id]);
 
                   return (
-                    <div key={book.id} className="p-4 hover:bg-slate-50/50 transition-colors">
-                      <div className="flex flex-col sm:flex-row sm:items-start gap-4">
-                        {/* Show real cover ONLY if Admin uploaded one; otherwise crisp catalog index */}
-                        {book.imageUrl ? (
-                          <img
-                            src={book.imageUrl}
-                            alt={book.title}
-                            loading="lazy"
-                            className="w-16 h-22 sm:w-18 sm:h-24 rounded-md object-cover border border-slate-200 shrink-0 bg-slate-50"
-                          />
-                        ) : (
-                          <div className="hidden sm:flex w-9 h-9 rounded-lg bg-slate-100 border border-slate-200 items-center justify-center shrink-0 text-xs font-mono font-bold text-slate-500 mt-0.5">
-                            {String(idx + 1).padStart(2, '0')}
-                          </div>
-                        )}
+                    <article
+                      key={book.id}
+                      className="bg-white rounded-xl border border-slate-200 hover:border-indigo-300 shadow-2xs hover:shadow-sm transition-all flex flex-col justify-between overflow-hidden"
+                    >
+                      {/* Top subtle accent matching Exam Catalog cards */}
+                      <div className="h-1 w-full bg-indigo-600/80" />
 
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="text-sm sm:text-[15px] font-bold text-slate-900">
-                              {book.title}
-                            </h3>
-                            <span className="text-[11px] font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded">
-                              {book.examTag}
-                            </span>
-                            {book.isFeatured && (
-                              <span className="text-[10px] font-semibold text-indigo-700 bg-indigo-50 border border-indigo-100 px-1.5 py-0.5 rounded">
-                                Essential
+                      <div className="p-4 sm:p-5 flex-1 flex flex-col gap-3.5">
+                        <div className="flex items-start gap-4">
+                          {/* Real uploaded cover image (only rendered when Admin uploads one) */}
+                          {book.imageUrl && (
+                            <img
+                              src={book.imageUrl}
+                              alt={book.title}
+                              loading="lazy"
+                              className="w-20 h-28 sm:w-22 sm:h-30 rounded-lg object-cover border border-slate-200 shrink-0 bg-slate-50 shadow-2xs"
+                            />
+                          )}
+
+                          <div className="min-w-0 flex-1 space-y-1.5">
+                            <div className="flex flex-wrap items-center justify-between gap-1.5">
+                              <span className="text-[11px] font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md">
+                                {book.examTag}
                               </span>
-                            )}
-                          </div>
-
-                          {book.subtitle && (
-                            <p className="text-xs font-semibold text-slate-500">Author / Publisher: {book.subtitle}</p>
-                          )}
-
-                          {book.description && (
-                            <p className="text-xs sm:text-[13px] text-slate-600 leading-relaxed pt-0.5">
-                              {book.description}
-                            </p>
-                          )}
-
-                          {book.topics && book.topics.length > 0 && (
-                            <div className="pt-1">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setExpandedBookTopics((p) => ({ ...p, [book.id]: !p[book.id] }))
-                                }
-                                className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1 cursor-pointer"
-                              >
-                                <span>{topicsOpen ? 'Hide covered topics' : `Show ${book.topics.length} covered topics`}</span>
-                                {topicsOpen ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-                              </button>
-                              {topicsOpen && (
-                                <ul className="mt-1.5 pl-4 list-disc space-y-0.5 text-xs text-slate-600">
-                                  {book.topics.map((t, i) => (
-                                    <li key={i}>{t}</li>
-                                  ))}
-                                </ul>
+                              {book.isFeatured && (
+                                <span className="text-[10px] font-bold uppercase tracking-wide text-amber-700 bg-amber-50 border border-amber-200/80 px-2 py-0.5 rounded-md">
+                                  Core Read
+                                </span>
                               )}
                             </div>
-                          )}
+
+                            <h3 className="text-base font-bold text-slate-900 leading-snug">
+                              {book.title}
+                            </h3>
+
+                            {book.subtitle && (
+                              <p className="text-xs font-medium text-slate-500">
+                                Author: <span className="text-slate-700 font-semibold">{book.subtitle}</span>
+                              </p>
+                            )}
+                          </div>
                         </div>
 
-                        {/* Right-Aligned Clean Actions */}
-                        <div className="flex sm:flex-col items-center sm:items-end gap-2 shrink-0 pt-1 sm:pt-0">
-                          {linked.length === 1 ? (
-                            <button
-                              type="button"
-                              onClick={() => onSelectQuiz(linked[0])}
-                              className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold whitespace-nowrap cursor-pointer"
-                            >
-                              Practice Test
-                            </button>
-                          ) : linked.length > 1 ? (
-                            <button
-                              type="button"
-                              onClick={() => setQuizListModalResource(book)}
-                              className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold whitespace-nowrap cursor-pointer"
-                            >
-                              {linked.length} Practice Tests
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={onBrowseAllExams}
-                              className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold whitespace-nowrap cursor-pointer"
-                            >
-                              Practice MCQs
-                            </button>
-                          )}
+                        {book.description && (
+                          <p className="text-xs sm:text-[13px] text-slate-600 leading-relaxed">
+                            {book.description}
+                          </p>
+                        )}
 
-                          {book.externalUrl && (
-                            <a
-                              href={book.externalUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap"
-                            >
-                              <span>Open Book</span>
-                              <ExternalLink className="w-3 h-3" />
-                            </a>
-                          )}
-                        </div>
+                        {book.topics && book.topics.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5 pt-1">
+                            {book.topics.map((topic, i) => (
+                              <span
+                                key={i}
+                                className="px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200/80 text-[11px] font-medium text-slate-700"
+                              >
+                                {topic}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </div>
-                    </div>
+
+                      {/* Crisp Card Footer */}
+                      <div className="px-4 sm:px-5 py-3 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between gap-2">
+                        {linked.length === 1 ? (
+                          <button
+                            type="button"
+                            onClick={() => onSelectQuiz(linked[0])}
+                            className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Play className="w-3 h-3 fill-white" />
+                            <span>Practice Test</span>
+                          </button>
+                        ) : linked.length > 1 ? (
+                          <button
+                            type="button"
+                            onClick={() => setQuizListModalResource(book)}
+                            className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Play className="w-3 h-3 fill-white" />
+                            <span>{linked.length} Practice Tests</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={onBrowseAllExams}
+                            className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <span>Practice Related MCQs</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+
+                        {book.externalUrl && (
+                          <a
+                            href={book.externalUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-slate-300 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5"
+                          >
+                            <span>Open Book</span>
+                            <ExternalLink className="w-3 h-3 text-slate-500" />
+                          </a>
+                        )}
+                      </div>
+                    </article>
                   );
                 })}
               </div>
