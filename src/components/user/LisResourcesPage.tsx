@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Search,
   ExternalLink,
@@ -13,14 +13,34 @@ import {
   Layers,
   ArrowRight,
   X,
+  FolderOpen,
 } from 'lucide-react';
 import type { Quiz } from '../../types/quiz';
-import type { LisResource } from '../../types/resource';
+import type { LisResource, LisResourceLayout, LisResourceTypeDef } from '../../types/resource';
 
 interface LisResourcesPageProps {
   quizzes: Quiz[];
   onSelectQuiz: (quiz: Quiz) => void;
   onBrowseAllExams: () => void;
+}
+
+const FALLBACK_TYPES: LisResourceTypeDef[] = [
+  { slug: 'syllabus', label: 'Syllabus', layout: 'split_explorer', sortOrder: 10, isSystem: true },
+  { slug: 'book', label: 'Books', layout: 'catalogue_grid', sortOrder: 20, isSystem: true },
+  { slug: 'notes', label: 'Notes & PDFs', layout: 'full_cards', sortOrder: 30, isSystem: true },
+  { slug: 'guide', label: 'Exam Guides', layout: 'full_cards', sortOrder: 40, isSystem: true },
+  { slug: 'faq', label: 'FAQs', layout: 'accordion', sortOrder: 50, isSystem: true },
+];
+
+const MAX_PRIMARY_TABS = 4;
+
+function getIconForLayout(layout: LisResourceLayout, slug: string) {
+  if (slug === 'book' || layout === 'catalogue_grid') return BookOpen;
+  if (slug === 'syllabus' || layout === 'split_explorer') return Layers;
+  if (slug === 'faq' || layout === 'accordion') return HelpCircle;
+  if (slug === 'guide') return GraduationCap;
+  if (slug === 'notes') return FileText;
+  return FolderOpen;
 }
 
 export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
@@ -29,26 +49,35 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
   onBrowseAllExams,
 }) => {
   const [resources, setResources] = useState<LisResource[]>([]);
+  const [resourceTypes, setResourceTypes] = useState<LisResourceTypeDef[]>(FALLBACK_TYPES);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'syllabus' | 'books' | 'guides' | 'faq'>('syllabus');
+  const [activeTabSlug, setActiveTabSlug] = useState<string>('syllabus');
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [examTrack, setExamTrack] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSyllabusGroup, setSelectedSyllabusGroup] = useState<string>('');
   const [selectedUnitId, setSelectedUnitId] = useState<string | null>(null);
   const [openFaqId, setOpenFaqId] = useState<string | null>(null);
   const [detailResource, setDetailResource] = useState<LisResource | null>(null);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     let active = true;
-    fetch('/api/resources', { credentials: 'include' })
-      .then((res) => (res.ok ? res.json() : []))
-      .then((data) => {
-        if (active && Array.isArray(data)) {
-          const pub = data.filter((r: LisResource) => r.isPublished !== false);
-          setResources(pub);
-          const firstUnit = pub.find((r: LisResource) => r.resourceType === 'syllabus');
-          if (firstUnit) setSelectedUnitId(firstUnit.id);
+    Promise.all([
+      fetch('/api/resources', { credentials: 'include' }).then((r) => (r.ok ? r.json() : [])),
+      fetch('/api/resource-types', { credentials: 'include' }).then((r) => (r.ok ? r.json() : [])),
+    ])
+      .then(([resData, typesData]) => {
+        if (!active) return;
+        const pub = Array.isArray(resData)
+          ? resData.filter((r: LisResource) => r.isPublished !== false)
+          : [];
+        setResources(pub);
+        if (Array.isArray(typesData) && typesData.length > 0) {
+          setResourceTypes(typesData);
         }
+        const firstUnit = pub.find((r: LisResource) => r.resourceType === 'syllabus');
+        if (firstUnit) setSelectedUnitId(firstUnit.id);
       })
       .catch(() => {})
       .finally(() => {
@@ -59,22 +88,41 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
     };
   }, []);
 
+  // Close "More ▾" menu on outside click
+  useEffect(() => {
+    if (!showMoreMenu) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setShowMoreMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [showMoreMenu]);
+
   const publishedQuizzes = useMemo(
     () => quizzes.filter((q) => q.isPublished !== false),
     [quizzes]
   );
 
-  const matchesSearchAndTab = (item: LisResource) => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      item.title.toLowerCase().includes(q) ||
-      (item.subtitle || '').toLowerCase().includes(q) ||
-      (item.examTag || '').toLowerCase().includes(q) ||
-      (item.description || '').toLowerCase().includes(q) ||
-      (item.topics || []).some((t) => t.toLowerCase().includes(q))
-    );
-  };
+  // Only show tabs that have at least 1 published resource (prevents empty/cluttered tabs)
+  const visibleTabs = useMemo(() => {
+    const withCounts = resourceTypes
+      .map((t) => ({
+        ...t,
+        count: resources.filter((r) => r.resourceType === t.slug).length,
+      }))
+      .filter((t) => t.count > 0);
+    return withCounts.length > 0 ? withCounts : resourceTypes.slice(0, 4).map((t) => ({ ...t, count: 0 }));
+  }, [resourceTypes, resources]);
+
+  const activeTypeDef = useMemo(() => {
+    return visibleTabs.find((t) => t.slug === activeTabSlug) || visibleTabs[0] || FALLBACK_TYPES[0];
+  }, [visibleTabs, activeTabSlug]);
+
+  const primaryTabs = useMemo(() => visibleTabs.slice(0, MAX_PRIMARY_TABS), [visibleTabs]);
+  const overflowTabs = useMemo(() => visibleTabs.slice(MAX_PRIMARY_TABS), [visibleTabs]);
+  const activeIsInOverflow = overflowTabs.some((t) => t.slug === activeTypeDef?.slug);
 
   const normalizeExamPill = (rawPart: string): string => {
     const cleaned = rawPart.replace(/\bUnit\s*\d+(\s*&\s*\d+)?\b/gi, '').replace(/[!]+$/g, '').trim();
@@ -87,15 +135,9 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
     return cleaned;
   };
 
-  // Derive clean, deduplicated exam filter pills relevant to the currently active tab
+  // Tab-scoped, deduplicated exam filter pills
   const dynamicExamFilters = useMemo(() => {
-    const tabItems = resources.filter((r) => {
-      if (activeTab === 'syllabus') return r.resourceType === 'syllabus';
-      if (activeTab === 'books') return r.resourceType === 'book';
-      if (activeTab === 'guides') return r.resourceType === 'notes' || r.resourceType === 'guide';
-      if (activeTab === 'faq') return r.resourceType === 'faq';
-      return true;
-    });
+    const tabItems = resources.filter((r) => r.resourceType === activeTypeDef?.slug);
     const map = new Map<string, string>();
     for (const r of tabItems) {
       const raw = (r.examTag || '').trim();
@@ -109,7 +151,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
       }
     }
     return ['all', ...Array.from(map.values())];
-  }, [resources, activeTab]);
+  }, [resources, activeTypeDef]);
 
   const resolveLinkedQuizzes = (res: LisResource): Quiz[] => {
     const ids =
@@ -131,73 +173,76 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
     return matched;
   };
 
-  const matchesFilters = (item: LisResource) => {
-    if (examTrack !== 'all') {
-      const itemPills = (item.examTag || '')
-        .split('/')
-        .map(normalizeExamPill)
-        .filter(Boolean)
-        .map((p) => p.toLowerCase());
-      const haystack = `${item.examTag || ''} ${item.title || ''} ${item.subtitle || ''}`.toLowerCase();
-      const target = examTrack.toLowerCase();
-      if (!itemPills.includes(target) && !haystack.includes(target)) return false;
+  const activeItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = resources.filter((item) => {
+      if (item.resourceType !== activeTypeDef?.slug) return false;
+      if (examTrack !== 'all') {
+        const itemPills = (item.examTag || '')
+          .split('/')
+          .map(normalizeExamPill)
+          .filter(Boolean)
+          .map((p) => p.toLowerCase());
+        const haystack = `${item.examTag || ''} ${item.title || ''} ${item.subtitle || ''}`.toLowerCase();
+        const target = examTrack.toLowerCase();
+        if (!itemPills.includes(target) && !haystack.includes(target)) return false;
+      }
+      if (!q) return true;
+      return (
+        item.title.toLowerCase().includes(q) ||
+        (item.subtitle || '').toLowerCase().includes(q) ||
+        (item.examTag || '').toLowerCase().includes(q) ||
+        (item.description || '').toLowerCase().includes(q) ||
+        (item.topics || []).some((t) => t.toLowerCase().includes(q))
+      );
+    });
+
+    // Split explorer (e.g. Syllabus) always sorts strictly by sortOrder ASC so units stay in exact order
+    if (activeTypeDef?.layout === 'split_explorer') {
+      return [...list].sort((a, b) => (a.sortOrder ?? 100) - (b.sortOrder ?? 100));
     }
-    return matchesSearchAndTab(item);
-  };
+    return list;
+  }, [resources, activeTypeDef, examTrack, searchQuery]);
 
-  // Strictly sort syllabus units by sortOrder ASC so Unit V never jumps ahead of Unit III
-  const syllabusUnits = useMemo(
-    () =>
-      resources
-        .filter((r) => r.resourceType === 'syllabus' && matchesFilters(r))
-        .sort((a, b) => (a.sortOrder ?? 100) - (b.sortOrder ?? 100)),
-    [resources, searchQuery, examTrack]
-  );
-  const books = useMemo(
-    () => resources.filter((r) => r.resourceType === 'book' && matchesFilters(r)),
-    [resources, searchQuery, examTrack]
-  );
-  const notesAndGuides = useMemo(
-    () => resources.filter((r) => (r.resourceType === 'notes' || r.resourceType === 'guide') && matchesFilters(r)),
-    [resources, searchQuery, examTrack]
-  );
-  const faqs = useMemo(
-    () => resources.filter((r) => r.resourceType === 'faq' && matchesFilters(r)),
-    [resources, searchQuery, examTrack]
-  );
-
-  const syllabusGroups = useMemo(() => {
+  // Split Explorer Grouping (Paper I, Paper II, KVS, etc. stay strictly separated)
+  const splitGroups = useMemo(() => {
+    if (activeTypeDef?.layout !== 'split_explorer') return [];
     const counts = new Map<string, number>();
-    for (const u of syllabusUnits) {
-      const grp = (u.subtitle || u.examTag || 'General Syllabus').trim();
+    for (const u of activeItems) {
+      const grp = (u.subtitle || u.examTag || 'General').trim();
       counts.set(grp, (counts.get(grp) || 0) + 1);
     }
     return Array.from(counts.entries()).map(([name, count]) => ({ name, count }));
-  }, [syllabusUnits]);
+  }, [activeItems, activeTypeDef]);
 
-  // Always select a specific Paper/Exam group so Paper I, Paper II, KVS, etc. never mix together
-  const activeSyllabusGroup = useMemo(() => {
-    if (syllabusGroups.length === 0) return '';
-    if (selectedSyllabusGroup && syllabusGroups.some((g) => g.name === selectedSyllabusGroup)) {
+  const activeSplitGroup = useMemo(() => {
+    if (splitGroups.length === 0) return '';
+    if (selectedSyllabusGroup && splitGroups.some((g) => g.name === selectedSyllabusGroup)) {
       return selectedSyllabusGroup;
     }
-    return syllabusGroups[0].name;
-  }, [syllabusGroups, selectedSyllabusGroup]);
+    return splitGroups[0].name;
+  }, [splitGroups, selectedSyllabusGroup]);
 
-  const visibleSyllabusUnits = useMemo(() => {
-    if (!activeSyllabusGroup) return syllabusUnits;
-    return syllabusUnits.filter(
-      (u) => (u.subtitle || u.examTag || 'General Syllabus').trim() === activeSyllabusGroup
-    );
-  }, [syllabusUnits, activeSyllabusGroup]);
+  const visibleSplitUnits = useMemo(() => {
+    if (!activeSplitGroup) return activeItems;
+    return activeItems.filter((u) => (u.subtitle || u.examTag || 'General').trim() === activeSplitGroup);
+  }, [activeItems, activeSplitGroup]);
 
   const activeUnit = useMemo(() => {
-    if (visibleSyllabusUnits.length === 0) return null;
-    return visibleSyllabusUnits.find((u) => u.id === selectedUnitId) || visibleSyllabusUnits[0];
-  }, [visibleSyllabusUnits, selectedUnitId]);
+    if (visibleSplitUnits.length === 0) return null;
+    return visibleSplitUnits.find((u) => u.id === selectedUnitId) || visibleSplitUnits[0];
+  }, [visibleSplitUnits, selectedUnitId]);
 
   const activeUnitQuizzes = activeUnit ? resolveLinkedQuizzes(activeUnit) : [];
   const detailQuizzes = detailResource ? resolveLinkedQuizzes(detailResource) : [];
+
+  const selectTab = (slug: string) => {
+    setActiveTabSlug(slug);
+    setExamTrack('all');
+    setSelectedSyllabusGroup('');
+    setSelectedUnitId(null);
+    setShowMoreMenu(false);
+  };
 
   return (
     <div className="max-w-6xl mx-auto px-3 sm:px-4 py-5 sm:py-6 space-y-5">
@@ -221,7 +266,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
         </button>
       </div>
 
-      {/* Unified Full-Width Toolbar */}
+      {/* Unified Full-Width Toolbar with Overflow-Safe "More ▾" Tabs */}
       <div className="bg-white rounded-xl border border-slate-200 p-3 space-y-3 shadow-2xs">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
           <div className="relative flex-1 max-w-md">
@@ -230,28 +275,20 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search syllabus units, book titles, authors..."
+              placeholder={`Search in ${activeTypeDef?.label || 'resources'}...`}
               className="w-full pl-9 pr-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-indigo-500"
             />
           </div>
 
-          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg overflow-x-auto">
-            {[
-              { id: 'syllabus', label: 'Syllabus', count: syllabusUnits.length, icon: Layers },
-              { id: 'books', label: 'Books', count: books.length, icon: BookOpen },
-              { id: 'guides', label: 'Notes & Guides', count: notesAndGuides.length, icon: FileText },
-              { id: 'faq', label: 'FAQs', count: faqs.length, icon: HelpCircle },
-            ].map((tab) => {
-              const active = activeTab === tab.id;
-              const Icon = tab.icon;
+          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg flex-wrap sm:flex-nowrap">
+            {primaryTabs.map((tab) => {
+              const active = activeTypeDef?.slug === tab.slug;
+              const Icon = getIconForLayout(tab.layout, tab.slug);
               return (
                 <button
-                  key={tab.id}
+                  key={tab.slug}
                   type="button"
-                  onClick={() => {
-                    setActiveTab(tab.id as any);
-                    setExamTrack('all');
-                  }}
+                  onClick={() => selectTab(tab.slug)}
                   className={`px-2.5 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer flex items-center gap-1.5 ${
                     active ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
                   }`}
@@ -262,498 +299,518 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                 </button>
               );
             })}
-          </div>
-        </div>
 
-        {/* Dynamic Exam Filter Strip (auto-generated from DB exam tags) */}
-        <div className="flex items-center gap-1.5 pt-2.5 border-t border-slate-100 overflow-x-auto">
-          <span className="text-[11px] font-semibold text-slate-400 mr-1 shrink-0">Filter by exam:</span>
-          {dynamicExamFilters.map((track) => {
-            const active = examTrack === track;
-            return (
-              <button
-                key={track}
-                type="button"
-                onClick={() => setExamTrack(track)}
-                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                  active ? 'bg-slate-900 text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-                }`}
-              >
-                {track === 'all' ? 'All Exams' : track}
-              </button>
-            );
-          })}
-          {(searchQuery || examTrack !== 'all') && (
-            <button
-              type="button"
-              onClick={() => { setSearchQuery(''); setExamTrack('all'); }}
-              className="ml-auto text-[11px] font-semibold text-indigo-600 hover:underline whitespace-nowrap cursor-pointer"
-            >
-              Reset
-            </button>
-          )}
-        </div>
-      </div>
+            {/* Clean "More ▾" Dropdown for 5th..15th Custom Resource Types (prevents screen clutter!) */}
+            {overflowTabs.length > 0 && (
+              <div className="relative" ref={moreMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => setShowMoreMenu((prev) => !prev)}
+                  className={`px-2.5 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer flex items-center gap-1 ${
+                    activeIsInOverflow
+                      ? 'bg-white text-indigo-700 shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <span>
+                    {activeIsInOverflow ? activeTypeDef.label : `More (${overflowTabs.length})`}
+                  </span>
+                  <ChevronDown className="w-3.5 h-3.5" />
+                </button>
 
-      {/* Main Content */}
-      {loading ? (
-        <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-500">
-          Loading LIS syllabus and study catalog...
-        </div>
-      ) : (
-        <>
-          {/* ==================== 1. SYLLABUS EXPLORER (Strictly Separated Papers) ==================== */}
-          {activeTab === 'syllabus' && (
-            syllabusUnits.length === 0 ? (
-              <div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-sm text-slate-500">
-                No syllabus units matched your filter.
-              </div>
-            ) : (
-              <div className="space-y-5">
-                {syllabusGroups.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    {syllabusGroups.map((g) => {
-                      const isActiveGroup = activeSyllabusGroup === g.name;
+                {showMoreMenu && (
+                  <div className="absolute right-0 mt-1.5 w-52 bg-white rounded-xl border border-slate-200 shadow-lg py-1.5 z-30">
+                    {overflowTabs.map((tab) => {
+                      const active = activeTypeDef?.slug === tab.slug;
+                      const Icon = getIconForLayout(tab.layout, tab.slug);
                       return (
                         <button
-                          key={g.name}
+                          key={tab.slug}
                           type="button"
-                          onClick={() => {
-                            setSelectedSyllabusGroup(g.name);
-                            setSelectedUnitId(null);
-                          }}
-                          className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer flex items-center gap-2 ${
-                            isActiveGroup
-                              ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                              : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300 hover:bg-slate-50'
+                          onClick={() => selectTab(tab.slug)}
+                          className={`w-full px-3.5 py-2 text-left text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                            active ? 'bg-indigo-50 text-indigo-700' : 'text-slate-700 hover:bg-slate-50'
                           }`}
                         >
-                          <span>{g.name}</span>
-                          <span className={`text-[11px] font-mono px-1.5 py-0.5 rounded ${isActiveGroup ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'}`}>
-                            {g.count}
+                          <span className="flex items-center gap-2 truncate">
+                            <Icon className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-indigo-600' : 'text-slate-400'}`} />
+                            <span className="truncate">{tab.label}</span>
                           </span>
+                          <span className="text-[10px] font-mono text-slate-400">{tab.count}</span>
                         </button>
                       );
                     })}
                   </div>
                 )}
+              </div>
+            )}
+          </div>
+        </div>
 
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                  {/* Left Unit List */}
-                  <div className="lg:col-span-4 bg-white rounded-xl border border-slate-200 overflow-hidden lg:sticky lg:top-20">
-                    <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-slate-800 truncate">
-                        {activeSyllabusGroup || 'Syllabus Units'}
-                      </span>
-                      <span className="text-[11px] font-mono text-slate-500 shrink-0">
-                        {visibleSyllabusUnits.length} {visibleSyllabusUnits.length === 1 ? 'Unit' : 'Units'}
-                      </span>
-                    </div>
-                    <div className="divide-y divide-slate-100 max-h-[380px] lg:max-h-[620px] overflow-y-auto">
-                      {visibleSyllabusUnits.map((unit, idx) => {
-                        const isSelected = activeUnit?.id === unit.id;
-                        const testCount = resolveLinkedQuizzes(unit).length;
-                        return (
-                          <button
-                            key={unit.id}
-                            type="button"
-                            onClick={() => setSelectedUnitId(unit.id)}
-                            className={`w-full px-4 py-3 text-left flex items-start gap-3 transition-colors cursor-pointer border-l-[3px] ${
-                              isSelected
-                                ? 'bg-indigo-50/70 border-l-indigo-600'
-                                : 'bg-white border-l-transparent hover:bg-slate-50'
-                            }`}
+        {/* Clean Tab-Scoped Exam Filter Strip */}
+        {dynamicExamFilters.length > 2 && (
+          <div className="flex items-center gap-1.5 pt-2.5 border-t border-slate-100 overflow-x-auto">
+            <span className="text-[11px] font-semibold text-slate-400 mr-1 shrink-0">Filter by exam:</span>
+            {dynamicExamFilters.map((track) => {
+              const active = examTrack === track;
+              return (
+                <button
+                  key={track}
+                  type="button"
+                  onClick={() => setExamTrack(track)}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                    active ? 'bg-slate-900 text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                  }`}
+                >
+                  {track === 'all' ? 'All Exams' : track}
+                </button>
+              );
+            })}
+            {(searchQuery || examTrack !== 'all') && (
+              <button
+                type="button"
+                onClick={() => { setSearchQuery(''); setExamTrack('all'); }}
+                className="ml-auto text-[11px] font-semibold text-indigo-600 hover:underline whitespace-nowrap cursor-pointer"
+              >
+                Reset
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Main Content — Rendered Automatically by the Active Type's Layout Template */}
+      {loading ? (
+        <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-500">
+          Loading LIS syllabus and study catalog...
+        </div>
+      ) : activeItems.length === 0 ? (
+        <div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-sm text-slate-500">
+          No items matched your filter in {activeTypeDef?.label}.
+        </div>
+      ) : (
+        <>
+          {/* ==================== LAYOUT 1: SPLIT EXPLORER (Syllabus / Chapter Modules) ==================== */}
+          {activeTypeDef?.layout === 'split_explorer' && (
+            <div className="space-y-5">
+              {splitGroups.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {splitGroups.map((g) => {
+                    const isActiveGroup = activeSplitGroup === g.name;
+                    return (
+                      <button
+                        key={g.name}
+                        type="button"
+                        onClick={() => {
+                          setSelectedSyllabusGroup(g.name);
+                          setSelectedUnitId(null);
+                        }}
+                        className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer flex items-center gap-2 ${
+                          isActiveGroup
+                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                            : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300 hover:bg-slate-50'
+                        }`}
+                      >
+                        <span>{g.name}</span>
+                        <span className={`text-[11px] font-mono px-1.5 py-0.5 rounded ${isActiveGroup ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'}`}>
+                          {g.count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                <div className="lg:col-span-4 bg-white rounded-xl border border-slate-200 overflow-hidden lg:sticky lg:top-20">
+                  <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-800 truncate">
+                      {activeSplitGroup || activeTypeDef.label}
+                    </span>
+                    <span className="text-[11px] font-mono text-slate-500 shrink-0">
+                      {visibleSplitUnits.length} {visibleSplitUnits.length === 1 ? 'Unit' : 'Units'}
+                    </span>
+                  </div>
+                  <div className="divide-y divide-slate-100 max-h-[380px] lg:max-h-[620px] overflow-y-auto">
+                    {visibleSplitUnits.map((unit, idx) => {
+                      const isSelected = activeUnit?.id === unit.id;
+                      const testCount = resolveLinkedQuizzes(unit).length;
+                      return (
+                        <button
+                          key={unit.id}
+                          type="button"
+                          onClick={() => setSelectedUnitId(unit.id)}
+                          className={`w-full px-4 py-3 text-left flex items-start gap-3 transition-colors cursor-pointer border-l-[3px] ${
+                            isSelected
+                              ? 'bg-indigo-50/70 border-l-indigo-600'
+                              : 'bg-white border-l-transparent hover:bg-slate-50'
+                          }`}
+                        >
+                          <span className={`text-xs font-mono font-bold mt-0.5 shrink-0 ${isSelected ? 'text-indigo-700' : 'text-slate-400'}`}>
+                            {String(idx + 1).padStart(2, '0')}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <p className={`text-[13px] leading-snug ${isSelected ? 'font-bold text-slate-900' : 'font-medium text-slate-700'}`}>
+                              {unit.title}
+                            </p>
+                            {testCount > 0 && (
+                              <span className="text-[11px] font-semibold text-indigo-600 mt-0.5 inline-block">
+                                {testCount} {testCount === 1 ? 'test' : 'tests'} linked
+                              </span>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {activeUnit && (
+                  <div className="lg:col-span-8 bg-white rounded-xl border border-slate-200 overflow-hidden">
+                    <div className="px-5 sm:px-6 py-4 sm:py-5 border-b border-slate-100 bg-slate-50/50">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-100 px-2.5 py-0.5 rounded">
+                          {activeUnit.examTag}
+                        </span>
+                        {activeUnit.externalUrl && (
+                          <a
+                            href={activeUnit.externalUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-xs font-semibold text-slate-600 hover:text-indigo-700 inline-flex items-center gap-1"
                           >
-                            <span className={`text-xs font-mono font-bold mt-0.5 shrink-0 ${isSelected ? 'text-indigo-700' : 'text-slate-400'}`}>
-                              {String(idx + 1).padStart(2, '0')}
+                            <span>Official PDF</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        )}
+                      </div>
+                      <h2 className="text-lg font-bold text-slate-900 mt-2">{activeUnit.title}</h2>
+                      {activeUnit.description && (
+                        <p className="text-sm text-slate-600 leading-relaxed mt-1.5">{activeUnit.description}</p>
+                      )}
+                    </div>
+
+                    <div className="p-5 sm:p-6 space-y-6">
+                      {activeUnit.imageUrl && (
+                        <img
+                          src={activeUnit.imageUrl}
+                          alt={activeUnit.title}
+                          className="w-full max-h-60 object-cover rounded-lg border border-slate-200"
+                        />
+                      )}
+
+                      {activeUnit.topics && activeUnit.topics.length > 0 && (
+                        <div>
+                          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wide mb-3">
+                            Detailed Syllabus Topics
+                          </h3>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            {activeUnit.topics.map((topic, i) => (
+                              <div
+                                key={i}
+                                className="px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-200/70 text-[13px] text-slate-700 flex items-start gap-2.5 leading-relaxed"
+                              >
+                                <span className="font-mono text-xs text-slate-400 shrink-0 mt-0.5">{i + 1}.</span>
+                                <span>{topic}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="pt-4 border-t border-slate-100">
+                        <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wide mb-3">
+                          Practice Mock Tests {activeUnitQuizzes.length > 0 ? `(${activeUnitQuizzes.length})` : ''}
+                        </h3>
+
+                        {activeUnitQuizzes.length > 0 ? (
+                          <div className="border border-slate-200 rounded-xl divide-y divide-slate-100 overflow-hidden">
+                            {activeUnitQuizzes.map((qz) => (
+                              <div
+                                key={qz.id}
+                                className="px-4 py-3 bg-white hover:bg-slate-50 flex items-center justify-between gap-3"
+                              >
+                                <div className="min-w-0">
+                                  <p className="text-sm font-semibold text-slate-900 truncate">{qz.title}</p>
+                                  <p className="text-xs text-slate-500 mt-0.5">
+                                    {qz.questionCount ?? qz.questions?.length ?? 0} MCQs · {qz.timeLimitMinutes > 0 ? `${qz.timeLimitMinutes} min` : 'Untimed'}
+                                  </p>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => onSelectQuiz(qz)}
+                                  className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shrink-0 cursor-pointer"
+                                >
+                                  Start Test
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="px-4 py-3.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-3">
+                            <span className="text-xs sm:text-sm text-slate-600">
+                              Practice topic-wise &amp; PYQ papers from the Exam Catalog.
                             </span>
-                            <div className="min-w-0 flex-1">
-                              <p className={`text-[13px] leading-snug ${isSelected ? 'font-bold text-slate-900' : 'font-medium text-slate-700'}`}>
-                                {unit.title}
-                              </p>
-                              {testCount > 0 && (
-                                <span className="text-[11px] font-semibold text-indigo-600 mt-0.5 inline-block">
-                                  {testCount} {testCount === 1 ? 'test' : 'tests'} linked
-                                </span>
-                              )}
-                            </div>
-                          </button>
-                        );
-                      })}
+                            <button
+                              type="button"
+                              onClick={onBrowseAllExams}
+                              className="text-xs sm:text-sm font-semibold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                            >
+                              <span>Browse Exams</span>
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </div>
-
-                  {/* Right Study Sheet */}
-                  {activeUnit && (
-                    <div className="lg:col-span-8 bg-white rounded-xl border border-slate-200 overflow-hidden">
-                      <div className="px-5 sm:px-6 py-4 sm:py-5 border-b border-slate-100 bg-slate-50/50">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-100 px-2.5 py-0.5 rounded">
-                            {activeUnit.examTag}
-                          </span>
-                          {activeUnit.externalUrl && (
-                            <a
-                              href={activeUnit.externalUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-xs font-semibold text-slate-600 hover:text-indigo-700 inline-flex items-center gap-1"
-                            >
-                              <span>Official PDF</span>
-                              <ExternalLink className="w-3 h-3" />
-                            </a>
-                          )}
-                        </div>
-                        <h2 className="text-lg font-bold text-slate-900 mt-2">{activeUnit.title}</h2>
-                        {activeUnit.description && (
-                          <p className="text-sm text-slate-600 leading-relaxed mt-1.5">{activeUnit.description}</p>
-                        )}
-                      </div>
-
-                      <div className="p-5 sm:p-6 space-y-6">
-                        {activeUnit.imageUrl && (
-                          <img
-                            src={activeUnit.imageUrl}
-                            alt={activeUnit.title}
-                            className="w-full max-h-60 object-cover rounded-lg border border-slate-200"
-                          />
-                        )}
-
-                        {activeUnit.topics && activeUnit.topics.length > 0 && (
-                          <div>
-                            <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wide mb-3">
-                              Detailed Syllabus Topics
-                            </h3>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                              {activeUnit.topics.map((topic, i) => (
-                                <div
-                                  key={i}
-                                  className="px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-200/70 text-[13px] text-slate-700 flex items-start gap-2.5 leading-relaxed"
-                                >
-                                  <span className="font-mono text-xs text-slate-400 shrink-0 mt-0.5">{i + 1}.</span>
-                                  <span>{topic}</span>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-
-                        <div className="pt-4 border-t border-slate-100">
-                          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wide mb-3">
-                            Practice Mock Tests {activeUnitQuizzes.length > 0 ? `(${activeUnitQuizzes.length})` : ''}
-                          </h3>
-
-                          {activeUnitQuizzes.length > 0 ? (
-                            <div className="border border-slate-200 rounded-xl divide-y divide-slate-100 overflow-hidden">
-                              {activeUnitQuizzes.map((qz) => (
-                                <div
-                                  key={qz.id}
-                                  className="px-4 py-3 bg-white hover:bg-slate-50 flex items-center justify-between gap-3"
-                                >
-                                  <div className="min-w-0">
-                                    <p className="text-sm font-semibold text-slate-900 truncate">{qz.title}</p>
-                                    <p className="text-xs text-slate-500 mt-0.5">
-                                      {qz.questionCount ?? qz.questions?.length ?? 0} MCQs · {qz.timeLimitMinutes > 0 ? `${qz.timeLimitMinutes} min` : 'Untimed'}
-                                    </p>
-                                  </div>
-                                  <button
-                                    type="button"
-                                    onClick={() => onSelectQuiz(qz)}
-                                    className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shrink-0 cursor-pointer"
-                                  >
-                                    Start Test
-                                  </button>
-                                </div>
-                              ))}
-                            </div>
-                          ) : (
-                            <div className="px-4 py-3.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-3">
-                              <span className="text-xs sm:text-sm text-slate-600">
-                                Practice topic-wise &amp; PYQ papers from the Exam Catalog.
-                              </span>
-                              <button
-                                type="button"
-                                onClick={onBrowseAllExams}
-                                className="text-xs sm:text-sm font-semibold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1 shrink-0 cursor-pointer"
-                              >
-                                <span>Browse Exams</span>
-                                <ArrowRight className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
+                )}
               </div>
-            )
+            </div>
           )}
 
-          {/* ==================== 2. BOOKS CATALOGUE (3-Column Bookstore / Library Catalogue Grid) ==================== */}
-          {activeTab === 'books' && (
-            books.length === 0 ? (
-              <div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-sm text-slate-500">
-                No books matched your filter.
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                {books.map((book) => {
-                  const linked = resolveLinkedQuizzes(book);
-                  return (
-                    <article
-                      key={book.id}
-                      onClick={() => setDetailResource(book)}
-                      className="group bg-white rounded-xl border border-slate-200 hover:border-indigo-300 hover:shadow-md transition-all flex flex-col overflow-hidden cursor-pointer"
-                    >
-                      {/* Catalogue Cover Stage */}
-                      <div className="relative h-48 bg-slate-50 border-b border-slate-100 flex items-center justify-center p-4 overflow-hidden">
-                        {book.imageUrl ? (
-                          <img
-                            src={book.imageUrl}
-                            alt={book.title}
-                            loading="lazy"
-                            className="h-40 w-auto max-w-full object-contain rounded shadow-sm group-hover:scale-[1.03] transition-transform"
-                          />
-                        ) : (
-                          <div className="w-28 h-38 rounded bg-white border border-slate-200 border-l-4 border-l-indigo-600 shadow-xs p-3 flex flex-col justify-between text-left">
-                            <span className="text-[9px] font-mono uppercase tracking-wider text-slate-400 truncate">
-                              LIS Catalogue
-                            </span>
-                            <p className="text-[11px] font-bold text-slate-800 leading-snug line-clamp-4">
-                              {book.title}
-                            </p>
-                            <p className="text-[9px] text-slate-500 truncate">
-                              {book.subtitle || 'Textbook'}
-                            </p>
-                          </div>
-                        )}
-
-                        {book.isFeatured && (
-                          <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold">
-                            Recommended
+          {/* ==================== LAYOUT 2: CATALOGUE GRID (Books / Journals / Courses) ==================== */}
+          {activeTypeDef?.layout === 'catalogue_grid' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              {activeItems.map((book) => {
+                const linked = resolveLinkedQuizzes(book);
+                return (
+                  <article
+                    key={book.id}
+                    onClick={() => setDetailResource(book)}
+                    className="group bg-white rounded-xl border border-slate-200 hover:border-indigo-300 hover:shadow-md transition-all flex flex-col overflow-hidden cursor-pointer"
+                  >
+                    <div className="relative h-48 bg-slate-50 border-b border-slate-100 flex items-center justify-center p-4 overflow-hidden">
+                      {book.imageUrl ? (
+                        <img
+                          src={book.imageUrl}
+                          alt={book.title}
+                          loading="lazy"
+                          className="h-40 w-auto max-w-full object-contain rounded shadow-sm group-hover:scale-[1.03] transition-transform"
+                        />
+                      ) : (
+                        <div className="w-28 h-38 rounded bg-white border border-slate-200 border-l-4 border-l-indigo-600 shadow-xs p-3 flex flex-col justify-between text-left">
+                          <span className="text-[9px] font-mono uppercase tracking-wider text-slate-400 truncate">
+                            {activeTypeDef.label}
                           </span>
-                        )}
-                      </div>
+                          <p className="text-[11px] font-bold text-slate-800 leading-snug line-clamp-4">
+                            {book.title}
+                          </p>
+                          <p className="text-[9px] text-slate-500 truncate">
+                            {book.subtitle || 'Reference'}
+                          </p>
+                        </div>
+                      )}
 
-                      {/* Catalogue Card Body */}
-                      <div className="p-4 sm:p-5 flex-1 flex flex-col gap-2">
-                        <span className="text-[11px] font-semibold text-indigo-700">
-                          {book.examTag}
+                      {book.isFeatured && (
+                        <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold">
+                          Recommended
                         </span>
-                        <h3 className="text-base font-bold text-slate-900 group-hover:text-indigo-700 transition-colors leading-snug line-clamp-2">
-                          {book.title}
-                        </h3>
-                        {book.subtitle && (
-                          <p className="text-xs font-medium text-slate-500">by {book.subtitle}</p>
-                        )}
-                        {book.description && (
-                          <p className="text-[13px] text-slate-600 leading-relaxed line-clamp-3 pt-1">
-                            {book.description}
-                          </p>
-                        )}
-                      </div>
-
-                      {/* Catalogue Card Footer */}
-                      <div
-                        className="px-4 sm:px-5 py-3 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between gap-2"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        {linked.length === 1 ? (
-                          <button
-                            type="button"
-                            onClick={() => onSelectQuiz(linked[0])}
-                            className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                          >
-                            <Play className="w-3 h-3 fill-white" />
-                            <span>Practice</span>
-                          </button>
-                        ) : linked.length > 1 ? (
-                          <button
-                            type="button"
-                            onClick={() => setDetailResource(book)}
-                            className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                          >
-                            <Play className="w-3 h-3 fill-white" />
-                            <span>{linked.length} Tests</span>
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setDetailResource(book)}
-                            className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <span>View Details</span>
-                            <ArrowRight className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-
-                        {book.externalUrl && (
-                          <a
-                            href={book.externalUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-slate-300 text-slate-700 text-xs font-semibold inline-flex items-center gap-1"
-                          >
-                            <span>Open</span>
-                            <ExternalLink className="w-3 h-3 text-slate-400" />
-                          </a>
-                        )}
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            )
-          )}
-
-          {/* ==================== 3. NOTES & EXAM GUIDES (Full Width Matching Toolbar) ==================== */}
-          {activeTab === 'guides' && (
-            notesAndGuides.length === 0 ? (
-              <div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-sm text-slate-500">
-                No study notes or exam guides matched your filter.
-              </div>
-            ) : (
-              <div className="space-y-5 w-full">
-                {notesAndGuides.map((item) => {
-                  const linked = resolveLinkedQuizzes(item);
-                  const isGuide = item.resourceType === 'guide';
-                  return (
-                    <article
-                      key={item.id}
-                      className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-7 space-y-5 shadow-2xs w-full"
-                    >
-                      <div className="flex flex-col sm:flex-row sm:items-start gap-5">
-                        {item.imageUrl ? (
-                          <img
-                            src={item.imageUrl}
-                            alt={item.title}
-                            loading="lazy"
-                            className="w-24 h-28 rounded-lg object-cover border border-slate-200 shrink-0"
-                          />
-                        ) : (
-                          <div className="w-11 h-11 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0 mt-0.5">
-                            {isGuide ? <GraduationCap className="w-5 h-5" /> : <FileText className="w-5 h-5" />}
-                          </div>
-                        )}
-
-                        <div className="min-w-0 flex-1 space-y-1.5">
-                          <div className="flex flex-wrap items-center gap-2 text-xs">
-                            <span className="font-semibold text-indigo-700">{item.examTag}</span>
-                            <span className="text-slate-300">•</span>
-                            <span className="text-slate-500">{isGuide ? 'Exam Guide' : 'Study Notes & PDF'}</span>
-                          </div>
-                          <h3 className="text-lg sm:text-xl font-bold text-slate-900 leading-snug">
-                            {item.title}
-                          </h3>
-                          {item.subtitle && (
-                            <p className="text-sm text-slate-500 font-medium">{item.subtitle}</p>
-                          )}
-                        </div>
-                      </div>
-
-                      {item.description && (
-                        <p className="text-sm text-slate-600 leading-[1.75]">{item.description}</p>
-                      )}
-
-                      {item.topics && item.topics.length > 0 && (
-                        <div className="pt-4 border-t border-slate-100 space-y-2.5">
-                          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                            Topics Included
-                          </p>
-                          <ul className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-2 text-sm text-slate-700 leading-relaxed">
-                            {item.topics.map((t, i) => (
-                              <li key={i} className="flex items-start gap-2.5">
-                                <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 mt-2 shrink-0" />
-                                <span>{t}</span>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
-
-                      <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center gap-3">
-                        {item.externalUrl && (
-                          <a
-                            href={item.externalUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2"
-                          >
-                            <span>Open Material</span>
-                            <ExternalLink className="w-3.5 h-3.5" />
-                          </a>
-                        )}
-                        {linked.length > 0 ? (
-                          <button
-                            type="button"
-                            onClick={() => (linked.length === 1 ? onSelectQuiz(linked[0]) : setDetailResource(item))}
-                            className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
-                          >
-                            <Play className="w-3.5 h-3.5 fill-white" />
-                            <span>{linked.length === 1 ? 'Start Practice Test' : `${linked.length} Practice Tests`}</span>
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={onBrowseAllExams}
-                            className="text-xs sm:text-sm font-semibold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1.5 cursor-pointer"
-                          >
-                            <span>Browse Mock Tests</span>
-                            <ArrowRight className="w-4 h-4" />
-                          </button>
-                        )}
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            )
-          )}
-
-          {/* ==================== 4. FAQs ==================== */}
-          {activeTab === 'faq' && (
-            faqs.length === 0 ? (
-              <div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-sm text-slate-500">
-                No FAQs matched your filter.
-              </div>
-            ) : (
-              <div className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-200 overflow-hidden">
-                {faqs.map((faq) => {
-                  const isOpen = openFaqId === faq.id;
-                  return (
-                    <div key={faq.id}>
-                      <button
-                        type="button"
-                        onClick={() => setOpenFaqId(isOpen ? null : faq.id)}
-                        className="w-full px-5 py-4 text-left flex items-center justify-between gap-3 hover:bg-slate-50 transition-colors cursor-pointer"
-                      >
-                        <div className="min-w-0">
-                          {faq.examTag && (
-                            <span className="text-[10px] font-semibold text-indigo-600 uppercase tracking-wide block mb-0.5">
-                              {faq.examTag}
-                            </span>
-                          )}
-                          <span className="text-sm font-semibold text-slate-900 leading-snug">{faq.title}</span>
-                        </div>
-                        {isOpen ? (
-                          <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
-                        ) : (
-                          <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
-                        )}
-                      </button>
-                      {isOpen && (
-                        <div className="px-5 pb-4 text-sm text-slate-600 leading-[1.7]">{faq.description}</div>
                       )}
                     </div>
-                  );
-                })}
-              </div>
-            )
+
+                    <div className="p-4 sm:p-5 flex-1 flex flex-col gap-2">
+                      <span className="text-[11px] font-semibold text-indigo-700">{book.examTag}</span>
+                      <h3 className="text-base font-bold text-slate-900 group-hover:text-indigo-700 transition-colors leading-snug line-clamp-2">
+                        {book.title}
+                      </h3>
+                      {book.subtitle && (
+                        <p className="text-xs font-medium text-slate-500">by {book.subtitle}</p>
+                      )}
+                      {book.description && (
+                        <p className="text-[13px] text-slate-600 leading-relaxed line-clamp-3 pt-1">
+                          {book.description}
+                        </p>
+                      )}
+                    </div>
+
+                    <div
+                      className="px-4 sm:px-5 py-3 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between gap-2"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {linked.length === 1 ? (
+                        <button
+                          type="button"
+                          onClick={() => onSelectQuiz(linked[0])}
+                          className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Play className="w-3 h-3 fill-white" />
+                          <span>Practice</span>
+                        </button>
+                      ) : linked.length > 1 ? (
+                        <button
+                          type="button"
+                          onClick={() => setDetailResource(book)}
+                          className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Play className="w-3 h-3 fill-white" />
+                          <span>{linked.length} Tests</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setDetailResource(book)}
+                          className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <span>View Details</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+
+                      {book.externalUrl && (
+                        <a
+                          href={book.externalUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-slate-300 text-slate-700 text-xs font-semibold inline-flex items-center gap-1"
+                        >
+                          <span>Open</span>
+                          <ExternalLink className="w-3 h-3 text-slate-400" />
+                        </a>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+
+          {/* ==================== LAYOUT 3: FULL-WIDTH CARDS (Notes, Guides, PYQ PDFs, Job Alerts) ==================== */}
+          {activeTypeDef?.layout === 'full_cards' && (
+            <div className="space-y-5 w-full">
+              {activeItems.map((item) => {
+                const linked = resolveLinkedQuizzes(item);
+                const Icon = getIconForLayout(activeTypeDef.layout, item.resourceType);
+                return (
+                  <article
+                    key={item.id}
+                    className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-7 space-y-5 shadow-2xs w-full"
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-start gap-5">
+                      {item.imageUrl ? (
+                        <img
+                          src={item.imageUrl}
+                          alt={item.title}
+                          loading="lazy"
+                          className="w-24 h-28 rounded-lg object-cover border border-slate-200 shrink-0"
+                        />
+                      ) : (
+                        <div className="w-11 h-11 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0 mt-0.5">
+                          <Icon className="w-5 h-5" />
+                        </div>
+                      )}
+
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                          <span className="font-semibold text-indigo-700">{item.examTag}</span>
+                          <span className="text-slate-300">•</span>
+                          <span className="text-slate-500">{activeTypeDef.label}</span>
+                        </div>
+                        <h3 className="text-lg sm:text-xl font-bold text-slate-900 leading-snug">
+                          {item.title}
+                        </h3>
+                        {item.subtitle && (
+                          <p className="text-sm text-slate-500 font-medium">{item.subtitle}</p>
+                        )}
+                      </div>
+                    </div>
+
+                    {item.description && (
+                      <p className="text-sm text-slate-600 leading-[1.75]">{item.description}</p>
+                    )}
+
+                    {item.topics && item.topics.length > 0 && (
+                      <div className="pt-4 border-t border-slate-100 space-y-2.5">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                          Key Highlights / Topics
+                        </p>
+                        <ul className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-2 text-sm text-slate-700 leading-relaxed">
+                          {item.topics.map((t, i) => (
+                            <li key={i} className="flex items-start gap-2.5">
+                              <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 mt-2 shrink-0" />
+                              <span>{t}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center gap-3">
+                      {item.externalUrl && (
+                        <a
+                          href={item.externalUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2"
+                        >
+                          <span>Open Material</span>
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      )}
+                      {linked.length > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => (linked.length === 1 ? onSelectQuiz(linked[0]) : setDetailResource(item))}
+                          className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
+                        >
+                          <Play className="w-3.5 h-3.5 fill-white" />
+                          <span>{linked.length === 1 ? 'Start Practice Test' : `${linked.length} Practice Tests`}</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={onBrowseAllExams}
+                          className="text-xs sm:text-sm font-semibold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <span>Browse Mock Tests</span>
+                          <ArrowRight className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+
+          {/* ==================== LAYOUT 4: ACCORDION Q&A (FAQs / Glossaries) ==================== */}
+          {activeTypeDef?.layout === 'accordion' && (
+            <div className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-200 overflow-hidden">
+              {activeItems.map((faq) => {
+                const isOpen = openFaqId === faq.id;
+                return (
+                  <div key={faq.id}>
+                    <button
+                      type="button"
+                      onClick={() => setOpenFaqId(isOpen ? null : faq.id)}
+                      className="w-full px-5 py-4 text-left flex items-center justify-between gap-3 hover:bg-slate-50 transition-colors cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        {faq.examTag && (
+                          <span className="text-[10px] font-semibold text-indigo-600 uppercase tracking-wide block mb-0.5">
+                            {faq.examTag}
+                          </span>
+                        )}
+                        <span className="text-sm font-semibold text-slate-900 leading-snug">{faq.title}</span>
+                      </div>
+                      {isOpen ? (
+                        <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+                      )}
+                    </button>
+                    {isOpen && (
+                      <div className="px-5 pb-4 text-sm text-slate-600 leading-[1.7]">{faq.description}</div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           )}
         </>
       )}
 
-      {/* Book / Resource Catalogue Detail Modal */}
+      {/* Resource Catalogue Detail Modal */}
       {detailResource && (
         <div
           className="fixed inset-0 z-[70] bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4"

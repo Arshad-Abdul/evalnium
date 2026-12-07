@@ -213,7 +213,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 title="LIS Books, UGC NET Syllabus & Study Guides"
               >
                 <Library className="w-4 h-4 text-indigo-500" />
-                <span>Books</span>
+                <span>Resources</span>
               </button>
 
               <button
@@ -520,7 +520,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 >
                   <span className="flex items-center gap-2.5">
                     <Library className="w-4 h-4 text-indigo-500" />
-                    <span>Books &amp; Syllabus</span>
+                    <span>Resources &amp; Books</span>
                   </span>
                 </button>
 

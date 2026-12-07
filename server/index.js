@@ -1114,6 +1114,37 @@ async function initDatabase() {
     try { await pool.query(`CREATE INDEX idx_lis_resources_type_pub ON lis_resources(resource_type, is_published);`); } catch { }
     try { await pool.query(`ALTER TABLE lis_resources ADD COLUMN linked_quiz_ids_json LONGTEXT DEFAULT NULL;`); } catch { }
 
+    // Dynamic Admin-Managed Resource Types (maps each custom type to one of 4 proven UI layouts)
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS lis_resource_types (
+        slug VARCHAR(60) PRIMARY KEY,
+        label VARCHAR(100) NOT NULL,
+        layout VARCHAR(30) NOT NULL DEFAULT 'full_cards',
+        sort_order INT DEFAULT 100,
+        is_system TINYINT(1) DEFAULT 0,
+        created_at VARCHAR(100)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `);
+    try {
+      const nowTypes = new Date().toISOString();
+      const defaultTypes = [
+        { slug: 'syllabus', label: 'Syllabus', layout: 'split_explorer', sort_order: 10 },
+        { slug: 'book', label: 'Books', layout: 'catalogue_grid', sort_order: 20 },
+        { slug: 'notes', label: 'Notes & PDFs', layout: 'full_cards', sort_order: 30 },
+        { slug: 'guide', label: 'Exam Guides', layout: 'full_cards', sort_order: 40 },
+        { slug: 'faq', label: 'FAQs', layout: 'accordion', sort_order: 50 },
+      ];
+      for (const dt of defaultTypes) {
+        await pool.query(
+          `INSERT IGNORE INTO lis_resource_types (slug, label, layout, sort_order, is_system, created_at)
+           VALUES (?, ?, ?, ?, 1, ?)`,
+          [dt.slug, dt.label, dt.layout, dt.sort_order, nowTypes]
+        );
+      }
+    } catch (rtErr) {
+      console.warn('Default resource types seed skipped:', rtErr.message);
+    }
+
     try {
       const [[{ cnt: existingResCount }]] = await pool.query('SELECT COUNT(*) AS cnt FROM lis_resources');
       if (Number(existingResCount) === 0) {
@@ -6392,6 +6423,94 @@ function mapLisResourceRow(row) {
   };
 }
 
+app.get('/api/resource-types', async (req, res) => {
+  try {
+    const [rows] = await pool.query('SELECT * FROM lis_resource_types ORDER BY sort_order ASC, label ASC');
+    res.json(rows.map(r => ({
+      slug: r.slug,
+      label: r.label,
+      layout: r.layout || 'full_cards',
+      sortOrder: Number(r.sort_order ?? 100),
+      isSystem: Boolean(r.is_system)
+    })));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/admin/resource-types', authenticateAdmin, async (req, res) => {
+  try {
+    const label = String(req.body?.label || '').trim().slice(0, 80);
+    if (!label) return res.status(400).json({ error: 'Resource type name is required.' });
+    const rawSlug = String(req.body?.slug || label)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 50);
+    if (!rawSlug) return res.status(400).json({ error: 'Valid resource type name required.' });
+
+    const allowedLayouts = new Set(['split_explorer', 'catalogue_grid', 'full_cards', 'accordion']);
+    const layout = allowedLayouts.has(String(req.body?.layout || '')) ? String(req.body.layout) : 'full_cards';
+    const sortOrder = Number.isFinite(Number(req.body?.sortOrder)) ? Number(req.body.sortOrder) : 100;
+    const nowIso = new Date().toISOString();
+
+    const [[existing]] = await pool.query('SELECT slug, is_system FROM lis_resource_types WHERE slug = ? LIMIT 1', [rawSlug]);
+    if (existing) {
+      await pool.query(
+        'UPDATE lis_resource_types SET label = ?, layout = ?, sort_order = ? WHERE slug = ?',
+        [label, layout, sortOrder, rawSlug]
+      );
+    } else {
+      await pool.query(
+        'INSERT INTO lis_resource_types (slug, label, layout, sort_order, is_system, created_at) VALUES (?, ?, ?, ?, 0, ?)',
+        [rawSlug, label, layout, sortOrder, nowIso]
+      );
+    }
+
+    recordAuditLog({
+      eventType: 'admin_action',
+      severity: 'info',
+      actorName: 'Admin',
+      actorRole: 'admin',
+      actionTitle: `${existing ? '✏️ Resource Type Updated' : '➕ Resource Type Added'}: "${label}"`,
+      detailsText: `Slug: ${rawSlug} | Layout: ${layout} | Order: ${sortOrder} | Device: ${describeDevice(req)}`,
+      ipAddress: req.ip || '127.0.0.1'
+    });
+
+    res.json({ success: true, type: { slug: rawSlug, label, layout, sortOrder, isSystem: Boolean(existing?.is_system) } });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/admin/resource-types/:slug', authenticateAdmin, async (req, res) => {
+  try {
+    const slug = String(req.params.slug || '').trim().slice(0, 60);
+    const [[existing]] = await pool.query('SELECT slug, label, is_system FROM lis_resource_types WHERE slug = ? LIMIT 1', [slug]);
+    if (!existing) return res.status(404).json({ error: 'Resource type not found.' });
+    if (existing.is_system) return res.status(400).json({ error: 'Built-in system types cannot be deleted.' });
+
+    const [[{ cnt }]] = await pool.query('SELECT COUNT(*) AS cnt FROM lis_resources WHERE resource_type = ?', [slug]);
+    if (Number(cnt) > 0) {
+      return res.status(400).json({ error: `Cannot delete "${existing.label}" while ${cnt} resource(s) use it. Delete or move those resources first.` });
+    }
+
+    await pool.query('DELETE FROM lis_resource_types WHERE slug = ?', [slug]);
+    recordAuditLog({
+      eventType: 'admin_action',
+      severity: 'warning',
+      actorName: 'Admin',
+      actorRole: 'admin',
+      actionTitle: `🗑️ Resource Type Deleted: "${existing.label}"`,
+      detailsText: `Custom resource type "${slug}" removed. Device: ${describeDevice(req)}`,
+      ipAddress: req.ip || '127.0.0.1'
+    });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 app.get('/api/resources', async (req, res) => {
   try {
     const isAdmin = isAdminAuthenticatedRequest(req);
@@ -6412,10 +6531,13 @@ app.post('/api/admin/resources', authenticateAdmin, async (req, res) => {
     if (!title) {
       return res.status(400).json({ error: 'Resource title is required.' });
     }
-    const allowedTypes = new Set(['book', 'syllabus', 'notes', 'guide', 'faq']);
-    const resourceType = allowedTypes.has(String(body.resourceType || '').toLowerCase())
-      ? String(body.resourceType).toLowerCase()
-      : 'book';
+    const rawType = String(body.resourceType || 'book')
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 50) || 'book';
+    const [[validTypeRow]] = await pool.query('SELECT slug FROM lis_resource_types WHERE slug = ? LIMIT 1', [rawType]);
+    const resourceType = validTypeRow ? validTypeRow.slug : rawType;
 
     const subtitle = body.subtitle ? String(body.subtitle).trim().slice(0, 255) : null;
     const examTag = body.examTag ? String(body.examTag).trim().slice(0, 120) : 'UGC NET LIS';

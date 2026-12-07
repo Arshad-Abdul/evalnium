@@ -1,4 +1,14 @@
-export type LisResourceType = 'book' | 'syllabus' | 'notes' | 'guide' | 'faq';
+export type LisResourceType = string;
+
+export type LisResourceLayout = 'split_explorer' | 'catalogue_grid' | 'full_cards' | 'accordion';
+
+export interface LisResourceTypeDef {
+  slug: string;
+  label: string;
+  layout: LisResourceLayout;
+  sortOrder: number;
+  isSystem: boolean;
+}
 
 export interface LisResource {
   id: string;
