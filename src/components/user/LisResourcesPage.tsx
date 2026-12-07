@@ -19,13 +19,18 @@ import {
   CalendarClock,
   ClipboardList,
 } from 'lucide-react';
-import type { Quiz } from '../../types/quiz';
+import type { Quiz, QuizAttemptResult } from '../../types/quiz';
 import type { LisResource, LisResourceLayout, LisResourceTypeDef } from '../../types/resource';
+import { useAuth } from '../../context/AuthContext';
+import { ExamCountdownAction } from '../common/ExamCountdownBadge';
 
 interface LisResourcesPageProps {
   quizzes: Quiz[];
+  attemptsHistory?: QuizAttemptResult[];
   onSelectQuiz: (quiz: Quiz) => void;
   onBrowseAllExams: () => void;
+  onViewHistory?: () => void;
+  onRequireAuth?: () => void;
 }
 
 const FALLBACK_TYPES: LisResourceTypeDef[] = [
@@ -97,9 +102,13 @@ function syncTabToUrl(slug: string) {
 
 export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
   quizzes,
+  attemptsHistory = [],
   onSelectQuiz,
   onBrowseAllExams,
+  onViewHistory,
+  onRequireAuth,
 }) => {
+  const { currentUser } = useAuth();
   const [resources, setResources] = useState<LisResource[]>([]);
   const [resourceTypes, setResourceTypes] = useState<LisResourceTypeDef[]>(FALLBACK_TYPES);
   const [loading, setLoading] = useState(true);
@@ -129,8 +138,6 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
         if (Array.isArray(typesData) && typesData.length > 0) {
           setResourceTypes(typesData);
         }
-        const firstUnit = pub.find((r: LisResource) => r.resourceType === 'syllabus');
-        if (firstUnit) setSelectedUnitId(firstUnit.id);
       })
       .catch(() => {})
       .finally(() => {
@@ -349,6 +356,88 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
   const activeUnitQuizzes = activeUnit ? resolveLinkedQuizzes(activeUnit) : [];
   const detailQuizzes = detailResource ? resolveLinkedQuizzes(detailResource) : [];
 
+  const myAttempts = useMemo(() => {
+    if (!currentUser) return [];
+    return attemptsHistory.filter((attempt) => {
+      if (currentUser.email && attempt.candidateEmail) {
+        return attempt.candidateEmail.toLowerCase().trim() === currentUser.email.toLowerCase().trim();
+      }
+      return Boolean(
+        currentUser.name &&
+          attempt.candidateName &&
+          attempt.candidateName.trim().toLowerCase() === currentUser.name.trim().toLowerCase()
+      );
+    });
+  }, [attemptsHistory, currentUser]);
+
+  const getQuizAttempts = (quizId: string) => myAttempts.filter((a) => a.quizId === quizId);
+
+  const handleStartLinkedQuiz = (qz: Quiz) => {
+    if (!currentUser) {
+      onRequireAuth?.();
+      return;
+    }
+    setDetailResource(null);
+    onSelectQuiz(qz);
+  };
+
+  const renderLinkedQuizRow = (qz: Quiz) => {
+    const qAttempts = getQuizAttempts(qz.id);
+    const bestAttempt = qAttempts.reduce<QuizAttemptResult | null>(
+      (best, curr) => (!best || curr.percentage > best.percentage ? curr : best),
+      null
+    );
+    const maxAtt = qz.maxAttempts && qz.maxAttempts > 0 ? qz.maxAttempts : 0;
+    return (
+      <div
+        key={qz.id}
+        className="px-3.5 sm:px-4 py-2.5 sm:py-3 bg-white hover:bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+      >
+        <div className="min-w-0">
+          <p className="text-[13px] sm:text-sm font-semibold text-slate-900 truncate">{qz.title}</p>
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px] sm:text-xs text-slate-500 mt-0.5">
+            <span>{qz.questionCount ?? qz.questions?.length ?? 0} MCQs</span>
+            <span>·</span>
+            <span className="inline-flex items-center gap-1">
+              <Clock className="w-3 h-3" />
+              {qz.timeLimitMinutes > 0 ? `${qz.timeLimitMinutes} min` : 'Untimed'}
+            </span>
+            {bestAttempt && (
+              <span
+                className={`font-mono font-semibold text-[10px] px-1.5 py-0.5 rounded border ${
+                  bestAttempt.passed
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : 'bg-slate-100 text-slate-700 border-slate-200'
+                }`}
+              >
+                Best: {bestAttempt.percentage}%
+              </span>
+            )}
+            {qAttempts.length > 0 && (
+              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-100">
+                {maxAtt > 0 ? `${qAttempts.length}/${maxAtt} attempts` : `${qAttempts.length} attempted`}
+              </span>
+            )}
+          </div>
+        </div>
+        <div className="shrink-0">
+          <ExamCountdownAction
+            quiz={qz}
+            quizAttempts={qAttempts}
+            compact
+            currentUser={currentUser}
+            onStartExam={handleStartLinkedQuiz}
+            onViewHistory={() => {
+              setDetailResource(null);
+              onViewHistory?.();
+            }}
+            onRequireAuth={onRequireAuth}
+          />
+        </div>
+      </div>
+    );
+  };
+
   const selectTab = (slug: string) => {
     setActiveTabSlug(slug);
     syncTabToUrl(slug);
@@ -360,30 +449,31 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-3 sm:px-4 py-5 sm:py-6 space-y-5">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+    <div className="max-w-6xl mx-auto px-3 sm:px-4 py-3.5 sm:py-6 space-y-3.5 sm:space-y-5">
+      {/* Header — Compact on mobile so content starts above the fold */}
+      <div className="flex items-start sm:items-center justify-between gap-2.5">
+        <div className="min-w-0">
+          <h1 className="text-lg sm:text-2xl font-bold text-slate-900 tracking-tight leading-snug">
             LIS Syllabus, Books &amp; Study Material
           </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+          <p className="text-[11px] sm:text-sm text-slate-500 mt-0.5 line-clamp-2 sm:line-clamp-none">
             UGC NET LIS, KVS/NVS Librarian syllabus, standard textbooks, and linked CBT mock tests.
           </p>
         </div>
         <button
           type="button"
           onClick={onBrowseAllExams}
-          className="self-start sm:self-auto px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+          className="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
         >
-          <Play className="w-3.5 h-3.5 fill-white" />
-          <span>Go to Exam Catalog</span>
+          <Play className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-white" />
+          <span className="hidden sm:inline">Go to Exam Catalog</span>
+          <span className="sm:hidden">Exams</span>
         </button>
       </div>
 
-      {/* Unified Full-Width Toolbar with Overflow-Safe "More ▾" Tabs */}
-      <div className="bg-white rounded-xl border border-slate-200 p-3 space-y-3 shadow-2xs">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+      {/* Unified Full-Width Toolbar with Single-Row Mobile Scroll + Overflow-Safe "More ▾" Tabs */}
+      <div className="bg-white rounded-xl border border-slate-200 p-2.5 sm:p-3 space-y-2.5 sm:space-y-3 shadow-2xs">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-2">
           <div className="relative flex-1 max-w-md">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
@@ -405,29 +495,31 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
             )}
           </div>
 
-          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg flex-wrap sm:flex-nowrap">
-            {primaryTabs.map((tab) => {
-              const active = activeTypeDef?.slug === tab.slug;
-              const Icon = getIconForLayout(tab.layout, tab.slug);
-              return (
-                <button
-                  key={tab.slug}
-                  type="button"
-                  onClick={() => selectTab(tab.slug)}
-                  className={`px-2.5 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer flex items-center gap-1.5 ${
-                    active ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <Icon className={`w-3.5 h-3.5 ${active ? 'text-indigo-600' : 'text-slate-400'}`} />
-                  <span>{tab.label}</span>
-                  <span className="text-[10px] font-mono text-slate-400">{tab.count}</span>
-                </button>
-              );
-            })}
+          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg">
+            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar min-w-0 flex-1 sm:flex-initial">
+              {primaryTabs.map((tab) => {
+                const active = activeTypeDef?.slug === tab.slug;
+                const Icon = getIconForLayout(tab.layout, tab.slug);
+                return (
+                  <button
+                    key={tab.slug}
+                    type="button"
+                    onClick={() => selectTab(tab.slug)}
+                    className={`px-2.5 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer flex items-center gap-1.5 ${
+                      active ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Icon className={`w-3.5 h-3.5 ${active ? 'text-indigo-600' : 'text-slate-400'}`} />
+                    <span>{tab.label}</span>
+                    <span className="text-[10px] font-mono text-slate-400">{tab.count}</span>
+                  </button>
+                );
+              })}
+            </div>
 
-            {/* Clean "More ▾" Dropdown for 5th..15th Custom Resource Types (prevents screen clutter!) */}
+            {/* Clean "More ▾" Dropdown kept outside overflow-x-auto so menu is never clipped */}
             {overflowTabs.length > 0 && (
-              <div className="relative" ref={moreMenuRef}>
+              <div className="relative shrink-0" ref={moreMenuRef}>
                 <button
                   type="button"
                   onClick={() => setShowMoreMenu((prev) => !prev)}
@@ -472,10 +564,10 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
           </div>
         </div>
 
-        {/* Clean Tab-Scoped Exam Filter Strip (overflow-proof: max 5 pills + dropdown for 6+; hidden on timeline where timeline pills already group by examTag) */}
+        {/* Clean Tab-Scoped Exam Filter Strip (single-row scroll on mobile, overflow-proof dropdown for 6+) */}
         {activeTypeDef?.layout !== 'timeline' && dynamicExamFilters.length > 2 && (
-          <div className="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-slate-100">
-            <span className="text-[11px] font-semibold text-slate-400 mr-1 shrink-0">Filter by exam:</span>
+          <div className="flex items-center gap-1.5 pt-2 border-t border-slate-100 overflow-x-auto sm:flex-wrap no-scrollbar">
+            <span className="text-[11px] font-semibold text-slate-400 mr-0.5 shrink-0">Exam:</span>
             {dynamicExamFilters.slice(0, 6).map((track) => {
               const active = examTrack === track;
               return (
@@ -576,9 +668,9 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
         <>
           {/* ==================== LAYOUT 1: SPLIT EXPLORER (Syllabus / Chapter Modules) ==================== */}
           {activeTypeDef?.layout === 'split_explorer' && (
-            <div className="space-y-5">
+            <div className="space-y-3 sm:space-y-5">
               {splitGroups.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-2 overflow-x-auto sm:flex-wrap no-scrollbar pb-0.5">
                   {splitGroups.slice(0, 3).map((g) => {
                     const isActiveGroup = activeSplitGroup === g.name;
                     return (
@@ -589,7 +681,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                           setSelectedSyllabusGroup(g.name);
                           setSelectedUnitId(null);
                         }}
-                        className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer flex items-center gap-2 ${
+                        className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-semibold border whitespace-nowrap shrink-0 transition-colors cursor-pointer flex items-center gap-2 ${
                           isActiveGroup
                             ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
                             : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300 hover:bg-slate-50'
@@ -763,26 +855,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
 
                         {activeUnitQuizzes.length > 0 ? (
                           <div className="border border-slate-200 rounded-xl divide-y divide-slate-100 overflow-hidden">
-                            {activeUnitQuizzes.map((qz) => (
-                              <div
-                                key={qz.id}
-                                className="px-4 py-3 bg-white hover:bg-slate-50 flex items-center justify-between gap-3"
-                              >
-                                <div className="min-w-0">
-                                  <p className="text-sm font-semibold text-slate-900 truncate">{qz.title}</p>
-                                  <p className="text-xs text-slate-500 mt-0.5">
-                                    {qz.questionCount ?? qz.questions?.length ?? 0} MCQs · {qz.timeLimitMinutes > 0 ? `${qz.timeLimitMinutes} min` : 'Untimed'}
-                                  </p>
-                                </div>
-                                <button
-                                  type="button"
-                                  onClick={() => onSelectQuiz(qz)}
-                                  className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shrink-0 cursor-pointer"
-                                >
-                                  Start Test
-                                </button>
-                              </div>
-                            ))}
+                            {activeUnitQuizzes.map((qz) => renderLinkedQuizRow(qz))}
                           </div>
                         ) : (
                           <div className="px-4 py-3.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-3">
@@ -837,105 +910,115 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
             </div>
           )}
 
-          {/* ==================== LAYOUT 2: CATALOGUE GRID (Books / Journals / Courses) ==================== */}
+          {/* ==================== LAYOUT 2: CATALOGUE GRID (Books / Journals / Courses — Horizontal Compact on Mobile, 3-Col Grid on Desktop) ==================== */}
           {activeTypeDef?.layout === 'catalogue_grid' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-5">
               {activeItems.map((book) => {
                 const linked = resolveLinkedQuizzes(book);
                 return (
                   <article
                     key={book.id}
                     onClick={() => setDetailResource(book)}
-                    className="group bg-white rounded-xl border border-slate-200 hover:border-indigo-300 hover:shadow-md transition-all flex flex-col overflow-hidden cursor-pointer"
+                    className="group bg-white rounded-xl border border-slate-200 hover:border-indigo-300 hover:shadow-md transition-all flex flex-row sm:flex-col overflow-hidden cursor-pointer"
                   >
-                    <div className="relative h-48 bg-slate-50 border-b border-slate-100 flex items-center justify-center p-4 overflow-hidden">
+                    <div className="relative w-24 sm:w-full shrink-0 sm:h-48 bg-slate-50 border-r sm:border-r-0 sm:border-b border-slate-100 flex items-center justify-center p-2.5 sm:p-4 overflow-hidden">
                       {book.imageUrl ? (
                         <img
                           src={book.imageUrl}
                           alt={book.title}
                           loading="lazy"
-                          className="h-40 w-auto max-w-full object-contain rounded shadow-sm group-hover:scale-[1.03] transition-transform"
+                          className="h-28 sm:h-40 w-auto max-w-full object-contain rounded shadow-sm group-hover:scale-[1.03] transition-transform"
                         />
                       ) : (
-                        <div className="w-28 h-38 rounded bg-white border border-slate-200 border-l-4 border-l-indigo-600 shadow-xs p-3 flex flex-col justify-between text-left">
-                          <span className="text-[9px] font-mono uppercase tracking-wider text-slate-400 truncate">
+                        <div className="w-full h-28 sm:w-28 sm:h-38 rounded bg-white border border-slate-200 border-l-4 border-l-indigo-600 shadow-xs p-2 sm:p-3 flex flex-col justify-between text-left">
+                          <span className="text-[8px] sm:text-[9px] font-mono uppercase tracking-wider text-slate-400 truncate">
                             {activeTypeDef.label}
                           </span>
-                          <p className="text-[11px] font-bold text-slate-800 leading-snug line-clamp-4">
+                          <p className="text-[10px] sm:text-[11px] font-bold text-slate-800 leading-snug line-clamp-3 sm:line-clamp-4">
                             {book.title}
                           </p>
-                          <p className="text-[9px] text-slate-500 truncate">
+                          <p className="text-[8px] sm:text-[9px] text-slate-500 truncate">
                             {book.subtitle || 'Reference'}
                           </p>
                         </div>
                       )}
 
                       {book.isFeatured && (
-                        <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold">
+                        <span className="hidden sm:inline-block absolute top-2.5 right-2.5 px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold">
                           Recommended
                         </span>
                       )}
                     </div>
 
-                    <div className="p-4 sm:p-5 flex-1 flex flex-col gap-2">
-                      <span className="text-[11px] font-semibold text-indigo-700">{book.examTag}</span>
-                      <h3 className="text-base font-bold text-slate-900 group-hover:text-indigo-700 transition-colors leading-snug line-clamp-2">
-                        {book.title}
-                      </h3>
-                      {book.subtitle && (
-                        <p className="text-xs font-medium text-slate-500">by {book.subtitle}</p>
-                      )}
-                      {book.description && (
-                        <p className="text-[13px] text-slate-600 leading-relaxed line-clamp-3 pt-1">
-                          {book.description}
-                        </p>
-                      )}
-                    </div>
+                    <div className="flex-1 flex flex-col min-w-0">
+                      <div className="p-3 sm:p-5 flex-1 flex flex-col gap-1 sm:gap-2">
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="text-[10px] sm:text-[11px] font-semibold text-indigo-700 truncate">{book.examTag}</span>
+                          {book.isFeatured && (
+                            <span className="sm:hidden px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[9px] font-bold shrink-0">
+                              Top Pick
+                            </span>
+                          )}
+                        </div>
+                        <h3 className="text-sm sm:text-base font-bold text-slate-900 group-hover:text-indigo-700 transition-colors leading-snug line-clamp-2">
+                          {book.title}
+                        </h3>
+                        {book.subtitle && (
+                          <p className="text-[11px] sm:text-xs font-medium text-slate-500 truncate">by {book.subtitle}</p>
+                        )}
+                        {book.description && (
+                          <p className="text-xs sm:text-[13px] text-slate-600 leading-relaxed line-clamp-2 sm:line-clamp-3 pt-0.5">
+                            {book.description}
+                          </p>
+                        )}
+                      </div>
 
-                    <div
-                      className="px-4 sm:px-5 py-3 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between gap-2"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      {linked.length === 1 ? (
-                        <button
-                          type="button"
-                          onClick={() => onSelectQuiz(linked[0])}
-                          className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                        >
-                          <Play className="w-3 h-3 fill-white" />
-                          <span>Practice</span>
-                        </button>
-                      ) : linked.length > 1 ? (
-                        <button
-                          type="button"
-                          onClick={() => setDetailResource(book)}
-                          className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                        >
-                          <Play className="w-3 h-3 fill-white" />
-                          <span>{linked.length} Tests</span>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setDetailResource(book)}
-                          className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <span>View Details</span>
-                          <ArrowRight className="w-3.5 h-3.5" />
-                        </button>
-                      )}
+                      <div
+                        className="px-3 sm:px-5 py-2 sm:py-3 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between gap-2"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {linked.length === 1 ? (
+                          <ExamCountdownAction
+                            quiz={linked[0]}
+                            quizAttempts={getQuizAttempts(linked[0].id)}
+                            compact
+                            currentUser={currentUser}
+                            onStartExam={handleStartLinkedQuiz}
+                            onViewHistory={() => onViewHistory?.()}
+                            onRequireAuth={onRequireAuth}
+                          />
+                        ) : linked.length > 1 ? (
+                          <button
+                            type="button"
+                            onClick={() => setDetailResource(book)}
+                            className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Play className="w-3 h-3 fill-white" />
+                            <span>{linked.length} Tests</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setDetailResource(book)}
+                            className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <span>View Details</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </button>
+                        )}
 
-                      {book.externalUrl && (
-                        <a
-                          href={book.externalUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-slate-300 text-slate-700 text-xs font-semibold inline-flex items-center gap-1"
-                        >
-                          <span>Open</span>
-                          <ExternalLink className="w-3 h-3 text-slate-400" />
-                        </a>
-                      )}
+                        {book.externalUrl && (
+                          <a
+                            href={book.externalUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-slate-300 text-slate-700 text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1 shrink-0"
+                          >
+                            <span>Open</span>
+                            <ExternalLink className="w-3 h-3 text-slate-400" />
+                          </a>
+                        )}
+                      </div>
                     </div>
                   </article>
                 );
@@ -943,58 +1026,58 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
             </div>
           )}
 
-          {/* ==================== LAYOUT 3: FULL-WIDTH CARDS (Notes, Guides, PYQ PDFs, Job Alerts) ==================== */}
+          {/* ==================== LAYOUT 3: FULL-WIDTH CARDS (Notes, Guides, Articles) ==================== */}
           {activeTypeDef?.layout === 'full_cards' && (
-            <div className="space-y-5 w-full">
+            <div className="space-y-3.5 sm:space-y-5 w-full">
               {activeItems.map((item) => {
                 const linked = resolveLinkedQuizzes(item);
                 const Icon = getIconForLayout(activeTypeDef.layout, item.resourceType);
                 return (
                   <article
                     key={item.id}
-                    className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-7 space-y-5 shadow-2xs w-full"
+                    className="bg-white rounded-xl sm:rounded-2xl border border-slate-200/90 p-4 sm:p-7 space-y-3.5 sm:space-y-5 shadow-2xs w-full"
                   >
-                    <div className="flex flex-col sm:flex-row sm:items-start gap-5">
+                    <div className="flex items-start gap-3 sm:gap-5">
                       {item.imageUrl ? (
                         <img
                           src={item.imageUrl}
                           alt={item.title}
                           loading="lazy"
-                          className="w-24 h-28 rounded-lg object-cover border border-slate-200 shrink-0"
+                          className="w-16 h-20 sm:w-24 sm:h-28 rounded-lg object-cover border border-slate-200 shrink-0"
                         />
                       ) : (
-                        <div className="w-11 h-11 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0 mt-0.5">
-                          <Icon className="w-5 h-5" />
+                        <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-lg sm:rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0 mt-0.5">
+                          <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
                         </div>
                       )}
 
-                      <div className="min-w-0 flex-1 space-y-1.5">
-                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] sm:text-xs">
                           <span className="font-semibold text-indigo-700">{item.examTag}</span>
                           <span className="text-slate-300">•</span>
                           <span className="text-slate-500">{activeTypeDef.label}</span>
                         </div>
-                        <h3 className="text-lg sm:text-xl font-bold text-slate-900 leading-snug">
+                        <h3 className="text-base sm:text-xl font-bold text-slate-900 leading-snug">
                           {item.title}
                         </h3>
                         {item.subtitle && (
-                          <p className="text-sm text-slate-500 font-medium">{item.subtitle}</p>
+                          <p className="text-xs sm:text-sm text-slate-500 font-medium">{item.subtitle}</p>
                         )}
                       </div>
                     </div>
 
                     {item.description && (
-                      <p className="text-sm text-slate-600 leading-[1.75]">{item.description}</p>
+                      <p className="text-[13px] sm:text-sm text-slate-600 leading-[1.65] sm:leading-[1.75]">{item.description}</p>
                     )}
 
                     {item.topics && item.topics.length > 0 && (
-                      <div className="pt-4 border-t border-slate-100 space-y-2.5">
-                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      <div className="pt-3 sm:pt-4 border-t border-slate-100 space-y-2">
+                        <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400">
                           Key Highlights / Topics
                         </p>
-                        <ul className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-2 text-sm text-slate-700 leading-relaxed">
+                        <ul className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-1.5 sm:gap-y-2 text-[13px] sm:text-sm text-slate-700 leading-relaxed">
                           {item.topics.map((t, i) => (
-                            <li key={i} className="flex items-start gap-2.5">
+                            <li key={i} className="flex items-start gap-2">
                               <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 mt-2 shrink-0" />
                               <span>{t}</span>
                             </li>
@@ -1003,26 +1086,36 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                       </div>
                     )}
 
-                    <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center gap-3">
+                    <div className="pt-3 sm:pt-4 border-t border-slate-100 flex flex-wrap items-center gap-2.5 sm:gap-3">
                       {item.externalUrl && (
                         <a
                           href={item.externalUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2"
+                          className="px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5"
                         >
                           <span>Open Material</span>
                           <ExternalLink className="w-3.5 h-3.5" />
                         </a>
                       )}
-                      {linked.length > 0 ? (
+                      {linked.length === 1 ? (
+                        <ExamCountdownAction
+                          quiz={linked[0]}
+                          quizAttempts={getQuizAttempts(linked[0].id)}
+                          compact
+                          currentUser={currentUser}
+                          onStartExam={handleStartLinkedQuiz}
+                          onViewHistory={() => onViewHistory?.()}
+                          onRequireAuth={onRequireAuth}
+                        />
+                      ) : linked.length > 1 ? (
                         <button
                           type="button"
-                          onClick={() => (linked.length === 1 ? onSelectQuiz(linked[0]) : setDetailResource(item))}
-                          className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
+                          onClick={() => setDetailResource(item)}
+                          className="px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <Play className="w-3.5 h-3.5 fill-white" />
-                          <span>{linked.length === 1 ? 'Start Practice Test' : `${linked.length} Practice Tests`}</span>
+                          <span>{linked.length} Practice Tests</span>
                         </button>
                       ) : (
                         <button
@@ -1051,7 +1144,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                     <button
                       type="button"
                       onClick={() => setOpenFaqId(isOpen ? null : faq.id)}
-                      className="w-full px-5 py-4 text-left flex items-center justify-between gap-3 hover:bg-slate-50 transition-colors cursor-pointer"
+                      className="w-full px-4 sm:px-5 py-3 sm:py-4 text-left flex items-center justify-between gap-3 hover:bg-slate-50 transition-colors cursor-pointer"
                     >
                       <div className="min-w-0">
                         {faq.examTag && (
@@ -1059,7 +1152,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                             {faq.examTag}
                           </span>
                         )}
-                        <span className="text-sm font-semibold text-slate-900 leading-snug">{faq.title}</span>
+                        <span className="text-[13px] sm:text-sm font-semibold text-slate-900 leading-snug">{faq.title}</span>
                       </div>
                       {isOpen ? (
                         <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
@@ -1068,7 +1161,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                       )}
                     </button>
                     {isOpen && (
-                      <div className="px-5 pb-4 text-sm text-slate-600 leading-[1.7]">{faq.description}</div>
+                      <div className="px-4 sm:px-5 pb-3.5 sm:pb-4 text-[13px] sm:text-sm text-slate-600 leading-[1.65] sm:leading-[1.7]">{faq.description}</div>
                     )}
                   </div>
                 );
@@ -1085,7 +1178,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                 return (
                   <div
                     key={item.id}
-                    className="px-4 sm:px-5 py-3.5 hover:bg-slate-50/70 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    className="px-3.5 sm:px-5 py-3 sm:py-3.5 hover:bg-slate-50/70 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3"
                   >
                     <div className="flex items-start gap-3 min-w-0 flex-1">
                       <span className="text-xs font-mono font-semibold text-slate-400 pt-0.5 shrink-0 w-6">
@@ -1120,16 +1213,26 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0 pl-9 sm:pl-0">
-                      {linked.length > 0 && (
+                      {linked.length === 1 ? (
+                        <ExamCountdownAction
+                          quiz={linked[0]}
+                          quizAttempts={getQuizAttempts(linked[0].id)}
+                          compact
+                          currentUser={currentUser}
+                          onStartExam={handleStartLinkedQuiz}
+                          onViewHistory={() => onViewHistory?.()}
+                          onRequireAuth={onRequireAuth}
+                        />
+                      ) : linked.length > 1 ? (
                         <button
                           type="button"
-                          onClick={() => (linked.length === 1 ? onSelectQuiz(linked[0]) : setDetailResource(item))}
+                          onClick={() => setDetailResource(item)}
                           className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
                         >
                           <Play className="w-3 h-3 fill-white" />
-                          <span>{linked.length === 1 ? 'Practice' : `${linked.length} Tests`}</span>
+                          <span>{linked.length} Tests</span>
                         </button>
-                      )}
+                      ) : null}
                       {item.externalUrl && (
                         <a
                           href={item.externalUrl}
@@ -1159,7 +1262,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
 
           {/* ==================== LAYOUT 6: VIDEO / MEDIA GRID (2-Col 16:9 Lectures & Playlists) ==================== */}
           {activeTypeDef?.layout === 'media_grid' && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-5">
               {activeItems.map((item) => {
                 const linked = resolveLinkedQuizzes(item);
                 const thumbUrl = item.imageUrl || getYouTubeThumbnail(item.externalUrl);
@@ -1204,23 +1307,23 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                       )}
                     </div>
 
-                    <div className="p-4 sm:p-5 flex-1 flex flex-col gap-1.5">
+                    <div className="p-3.5 sm:p-5 flex-1 flex flex-col gap-1 sm:gap-1.5">
                       <span className="text-[11px] font-semibold text-indigo-700">{item.examTag}</span>
-                      <h3 className="text-base font-bold text-slate-900 group-hover:text-indigo-700 transition-colors leading-snug line-clamp-2">
+                      <h3 className="text-sm sm:text-base font-bold text-slate-900 group-hover:text-indigo-700 transition-colors leading-snug line-clamp-2">
                         {item.title}
                       </h3>
                       {item.subtitle && (
                         <p className="text-xs font-medium text-slate-500">{item.subtitle}</p>
                       )}
                       {item.description && (
-                        <p className="text-[13px] text-slate-600 leading-relaxed line-clamp-2 pt-1">
+                        <p className="text-xs sm:text-[13px] text-slate-600 leading-relaxed line-clamp-2 pt-0.5">
                           {item.description}
                         </p>
                       )}
                     </div>
 
                     <div
-                      className="px-4 sm:px-5 py-3 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between gap-2"
+                      className="px-3.5 sm:px-5 py-2.5 sm:py-3 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between gap-2"
                       onClick={(e) => e.stopPropagation()}
                     >
                       {item.externalUrl ? (
@@ -1245,16 +1348,26 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                         </button>
                       )}
 
-                      {linked.length > 0 && (
+                      {linked.length === 1 ? (
+                        <ExamCountdownAction
+                          quiz={linked[0]}
+                          quizAttempts={getQuizAttempts(linked[0].id)}
+                          compact
+                          currentUser={currentUser}
+                          onStartExam={handleStartLinkedQuiz}
+                          onViewHistory={() => onViewHistory?.()}
+                          onRequireAuth={onRequireAuth}
+                        />
+                      ) : linked.length > 1 ? (
                         <button
                           type="button"
-                          onClick={() => (linked.length === 1 ? onSelectQuiz(linked[0]) : setDetailResource(item))}
+                          onClick={() => setDetailResource(item)}
                           className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <Play className="w-3 h-3 fill-white" />
-                          <span>{linked.length === 1 ? 'Practice' : `${linked.length} Tests`}</span>
+                          <span>{linked.length} Tests</span>
                         </button>
-                      )}
+                      ) : null}
                     </div>
                   </article>
                 );
@@ -1264,9 +1377,9 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
 
           {/* ==================== LAYOUT 7: TIMELINE / ROADMAP (Study Plans, Prep Phases, Exam Dates) ==================== */}
           {activeTypeDef?.layout === 'timeline' && (
-            <div className="space-y-5">
+            <div className="space-y-3.5 sm:space-y-5">
               {timelineGroups.length > 1 && (
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-2 overflow-x-auto sm:flex-wrap no-scrollbar pb-0.5">
                   {timelineGroups.slice(0, 3).map((g) => {
                     const isActiveGroup = activeTimelineGroup === g.name;
                     return (
@@ -1274,7 +1387,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                         key={g.name}
                         type="button"
                         onClick={() => setSelectedTimelineGroup(g.name)}
-                        className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer flex items-center gap-2 ${
+                        className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-semibold border whitespace-nowrap shrink-0 transition-colors cursor-pointer flex items-center gap-2 ${
                           isActiveGroup
                             ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
                             : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300 hover:bg-slate-50'
@@ -1313,17 +1426,17 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                 </div>
               )}
 
-              <div className="relative pl-8 sm:pl-10 space-y-5">
-                <div className="absolute left-3.5 sm:left-4 top-3 bottom-3 w-px bg-slate-200" />
+              <div className="relative pl-7 sm:pl-10 space-y-3.5 sm:space-y-5">
+                <div className="absolute left-3 sm:left-4 top-3 bottom-3 w-px bg-slate-200" />
                 {visibleTimelineSteps.map((step, idx) => {
                 const linked = resolveLinkedQuizzes(step);
                 return (
                   <div key={step.id} className="relative">
-                    <div className="absolute -left-8 sm:-left-10 top-4 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white border-2 border-indigo-600 text-indigo-700 text-[11px] font-mono font-bold flex items-center justify-center shadow-2xs">
+                    <div className="absolute -left-7 sm:-left-10 top-3.5 sm:top-4 w-6 h-6 sm:w-8 sm:h-8 rounded-full bg-white border-2 border-indigo-600 text-indigo-700 text-[10px] sm:text-[11px] font-mono font-bold flex items-center justify-center shadow-2xs">
                       {String(idx + 1).padStart(2, '0')}
                     </div>
 
-                    <article className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 space-y-3">
+                    <article className="bg-white rounded-xl border border-slate-200 p-3.5 sm:p-5 space-y-2.5 sm:space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2 text-xs">
                           <span className="font-semibold text-indigo-700">{step.examTag}</span>
@@ -1364,17 +1477,27 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                       )}
 
                       {(step.externalUrl || linked.length > 0) && (
-                        <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2.5">
-                          {linked.length > 0 && (
+                        <div className="pt-2.5 sm:pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2">
+                          {linked.length === 1 ? (
+                            <ExamCountdownAction
+                              quiz={linked[0]}
+                              quizAttempts={getQuizAttempts(linked[0].id)}
+                              compact
+                              currentUser={currentUser}
+                              onStartExam={handleStartLinkedQuiz}
+                              onViewHistory={() => onViewHistory?.()}
+                              onRequireAuth={onRequireAuth}
+                            />
+                          ) : linked.length > 1 ? (
                             <button
                               type="button"
-                              onClick={() => (linked.length === 1 ? onSelectQuiz(linked[0]) : setDetailResource(step))}
+                              onClick={() => setDetailResource(step)}
                               className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                             >
                               <Play className="w-3 h-3 fill-white" />
-                              <span>{linked.length === 1 ? 'Start Practice Test' : `${linked.length} Practice Tests`}</span>
+                              <span>{linked.length} Practice Tests</span>
                             </button>
-                          )}
+                          ) : null}
                           {step.externalUrl && (
                             <a
                               href={step.externalUrl}
@@ -1398,13 +1521,13 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
 
           {/* ==================== LAYOUT 8: QUICK-REVISION / CHEAT SHEET GRID (2-Col Acronyms, Laws, Formulas) ==================== */}
           {activeTypeDef?.layout === 'revision_grid' && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
               {activeItems.map((card) => {
                 const linked = resolveLinkedQuizzes(card);
                 return (
                   <article
                     key={card.id}
-                    className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 flex flex-col gap-3"
+                    className="bg-white rounded-xl border border-slate-200 p-3.5 sm:p-5 flex flex-col gap-2.5 sm:gap-3"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
@@ -1439,15 +1562,25 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                     )}
 
                     {(card.externalUrl || linked.length > 0) && (
-                      <div className="mt-auto pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-                        {linked.length > 0 ? (
+                      <div className="mt-auto pt-2.5 sm:pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                        {linked.length === 1 ? (
+                          <ExamCountdownAction
+                            quiz={linked[0]}
+                            quizAttempts={getQuizAttempts(linked[0].id)}
+                            compact
+                            currentUser={currentUser}
+                            onStartExam={handleStartLinkedQuiz}
+                            onViewHistory={() => onViewHistory?.()}
+                            onRequireAuth={onRequireAuth}
+                          />
+                        ) : linked.length > 1 ? (
                           <button
                             type="button"
-                            onClick={() => (linked.length === 1 ? onSelectQuiz(linked[0]) : setDetailResource(card))}
+                            onClick={() => setDetailResource(card)}
                             className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                           >
                             <Play className="w-3 h-3 fill-white" />
-                            <span>{linked.length === 1 ? 'Practice' : `${linked.length} Tests`}</span>
+                            <span>{linked.length} Tests</span>
                           </button>
                         ) : (
                           <span />
@@ -1549,31 +1682,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                 </h3>
                 {detailQuizzes.length > 0 ? (
                   <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
-                    {detailQuizzes.map((qz) => (
-                      <div key={qz.id} className="px-4 py-3 flex items-center justify-between gap-3 bg-white hover:bg-slate-50">
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-slate-900 truncate">{qz.title}</p>
-                          <p className="text-xs text-slate-500 flex items-center gap-2 mt-0.5">
-                            <span>{qz.questionCount ?? qz.questions?.length ?? 0} MCQs</span>
-                            <span>·</span>
-                            <span className="inline-flex items-center gap-1">
-                              <Clock className="w-3 h-3" />
-                              {qz.timeLimitMinutes > 0 ? `${qz.timeLimitMinutes}m` : 'Untimed'}
-                            </span>
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setDetailResource(null);
-                            onSelectQuiz(qz);
-                          }}
-                          className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shrink-0 cursor-pointer"
-                        >
-                          Start Test
-                        </button>
-                      </div>
-                    ))}
+                    {detailQuizzes.map((qz) => renderLinkedQuizRow(qz))}
                   </div>
                 ) : (
                   <button

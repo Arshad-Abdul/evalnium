@@ -1053,11 +1053,14 @@ function MainAppContent() {
           ) : activeTab === 'resources' ? (
             <LisResourcesPage
               quizzes={candidateVisibleQuizzes}
+              attemptsHistory={attemptsHistory}
               onSelectQuiz={(q) => {
                 setActiveTab('user');
                 handleSelectQuiz(q);
               }}
               onBrowseAllExams={() => handleTabChange('user')}
+              onViewHistory={() => handleTabChange('dashboard')}
+              onRequireAuth={() => setShowAuthModal(true)}
             />
           ) : activeTab === 'about' ? (
             <AboutPage

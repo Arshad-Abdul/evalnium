@@ -1,7 +1,7 @@
 import type { Quiz, QuizAttemptResult } from '../types/quiz';
 import type { Announcement } from '../types/announcement';
 import { INITIAL_QUIZZES } from '../data/initialQuizzes';
-import { healOptionText } from './parsers';
+import { healOptionText } from './textHeal';
 
 const QUIZZES_KEY = 'evalnium_quizzes_v3';
 const RESULTS_KEY = 'evalnium_results_v3';

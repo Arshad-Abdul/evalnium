@@ -193,7 +193,7 @@ export const ResourcesManager: React.FC<ResourcesManagerProps> = ({ quizzes }) =
       const payload: Record<string, any> = {
         label: newTypeLabel.trim(),
         layout: newTypeLayout,
-        sortOrder: Number(newTypeOrder) || 60,
+        sortOrder: Number.isFinite(Number(newTypeOrder)) ? Number(newTypeOrder) : 60,
       };
       if (editingTypeSlug) payload.slug = editingTypeSlug;
 
@@ -381,7 +381,7 @@ export const ResourcesManager: React.FC<ResourcesManagerProps> = ({ quizzes }) =
           linkedQuizIds: isFaq ? [] : form.linkedQuizIds,
           isFeatured: isFaq ? false : form.isFeatured,
           isPublished: form.isPublished,
-          sortOrder: Number(form.sortOrder) || 100,
+          sortOrder: Number.isFinite(Number(form.sortOrder)) ? Number(form.sortOrder) : 100,
         }),
       });
       const data = await res.json().catch(() => ({}));

@@ -5946,7 +5946,7 @@ app.get('/api/certificates/verify/:certId', certificateVerificationLimiter, asyn
 // ==========================================
 
 // Endpoint A: Fetch all email templates for Admin Studio
-app.get('/api/admin/email/templates', async (req, res) => {
+app.get('/api/admin/email/templates', authenticateAdmin, async (req, res) => {
   try {
     const [rows] = await pool.query('SELECT * FROM email_templates ORDER BY id ASC');
     res.json({
@@ -5960,7 +5960,7 @@ app.get('/api/admin/email/templates', async (req, res) => {
 });
 
 // Endpoint B: Update an existing email template
-app.put('/api/admin/email/templates/:id', async (req, res) => {
+app.put('/api/admin/email/templates/:id', authenticateAdmin, async (req, res) => {
   const { id } = req.params;
   const { template_name, subject, heading, body_text, cta_text, cta_url } = req.body;
 
@@ -6041,7 +6041,7 @@ app.put('/api/admin/email/templates/:id', async (req, res) => {
 // ==========================================
 
 // Endpoint C: Fetch Broadcast History
-app.get('/api/admin/email/broadcasts', async (req, res) => {
+app.get('/api/admin/email/broadcasts', authenticateAdmin, async (req, res) => {
   try {
     const [rows] = await pool.query('SELECT * FROM email_broadcasts ORDER BY id DESC LIMIT 50');
     res.json({
@@ -6286,7 +6286,7 @@ app.post('/api/admin/email/test', authenticateAdmin, async (req, res) => {
 // ==========================================
 
 // Endpoint F: Fetch Paginated Email Telemetry Audit Logs with Filters & KPI Stats
-app.get('/api/admin/email/logs', async (req, res) => {
+app.get('/api/admin/email/logs', authenticateAdmin, async (req, res) => {
   try {
     const page = Math.max(1, parseInt(req.query.page) || 1);
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit) || 20));
@@ -6995,6 +6995,10 @@ app.get('/sitemap.xml', async (req, res) => {
 
 // Serve static client build if present (SPA fallback for direct routes like /exam/:id, /about, /rankings, etc.)
 if (fs.existsSync(distPath)) {
+  app.use('/assets', express.static(path.join(distPath, 'assets'), {
+    maxAge: '1y',
+    immutable: true,
+  }));
   app.use(express.static(distPath));
   app.use((req, res, next) => {
     if (req.method === 'GET' && !req.path.startsWith('/api')) {
