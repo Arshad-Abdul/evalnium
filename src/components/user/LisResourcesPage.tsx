@@ -449,8 +449,8 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-3 sm:px-4 py-3.5 sm:py-6 space-y-3.5 sm:space-y-5">
-      {/* Header — Compact on mobile so content starts above the fold */}
+    <div className="w-full space-y-3.5 sm:space-y-5">
+      {/* Header — Compact on mobile, full max-w-7xl width matching Exams/Rankings/Doubts */}
       <div className="flex items-start sm:items-center justify-between gap-2.5">
         <div className="min-w-0">
           <h1 className="text-lg sm:text-2xl font-bold text-slate-900 tracking-tight leading-snug">
@@ -495,29 +495,47 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
             )}
           </div>
 
-          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg">
-            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar min-w-0 flex-1 sm:flex-initial">
-              {primaryTabs.map((tab) => {
-                const active = activeTypeDef?.slug === tab.slug;
-                const Icon = getIconForLayout(tab.layout, tab.slug);
-                return (
-                  <button
-                    key={tab.slug}
-                    type="button"
-                    onClick={() => selectTab(tab.slug)}
-                    className={`px-2.5 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer flex items-center gap-1.5 ${
-                      active ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    <Icon className={`w-3.5 h-3.5 ${active ? 'text-indigo-600' : 'text-slate-400'}`} />
-                    <span>{tab.label}</span>
-                    <span className="text-[10px] font-mono text-slate-400">{tab.count}</span>
-                  </button>
-                );
-              })}
-            </div>
+          {/* Mobile Section Picker (< sm): shows 100% of tabs including FAQs & custom types with zero hidden/clipped tabs */}
+          <div className="sm:hidden flex items-center gap-2">
+            <label htmlFor="mobile-resource-tab" className="text-[11px] font-semibold text-slate-500 shrink-0">
+              Section:
+            </label>
+            <select
+              id="mobile-resource-tab"
+              value={activeTypeDef?.slug || ''}
+              onChange={(e) => selectTab(e.target.value)}
+              className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-900 focus:bg-white focus:outline-none focus:border-indigo-500 cursor-pointer"
+            >
+              {visibleTabs.map((tab) => (
+                <option key={tab.slug} value={tab.slug}>
+                  {tab.label} ({tab.count})
+                </option>
+              ))}
+            </select>
+          </div>
 
-            {/* Clean "More ▾" Dropdown kept outside overflow-x-auto so menu is never clipped */}
+          {/* Tablet & Desktop Segmented Tab Bar + Overflow-Safe "More ▾" Dropdown */}
+          <div className="hidden sm:flex items-center gap-1 bg-slate-100 p-1 rounded-lg">
+            {primaryTabs.map((tab) => {
+              const active = activeTypeDef?.slug === tab.slug;
+              const Icon = getIconForLayout(tab.layout, tab.slug);
+              return (
+                <button
+                  key={tab.slug}
+                  type="button"
+                  onClick={() => selectTab(tab.slug)}
+                  className={`px-2.5 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer flex items-center gap-1.5 ${
+                    active ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Icon className={`w-3.5 h-3.5 ${active ? 'text-indigo-600' : 'text-slate-400'}`} />
+                  <span>{tab.label}</span>
+                  <span className="text-[10px] font-mono text-slate-400">{tab.count}</span>
+                </button>
+              );
+            })}
+
+            {/* Clean "More ▾" Dropdown for 5th..15th Custom Resource Types (never clipped) */}
             {overflowTabs.length > 0 && (
               <div className="relative shrink-0" ref={moreMenuRef}>
                 <button
@@ -564,9 +582,9 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
           </div>
         </div>
 
-        {/* Clean Tab-Scoped Exam Filter Strip (single-row scroll on mobile, overflow-proof dropdown for 6+) */}
+        {/* Clean Tab-Scoped Exam Filter Strip (clean wrap on all screens so no pill is ever silently cut off) */}
         {activeTypeDef?.layout !== 'timeline' && dynamicExamFilters.length > 2 && (
-          <div className="flex items-center gap-1.5 pt-2 border-t border-slate-100 overflow-x-auto sm:flex-wrap no-scrollbar">
+          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">
             <span className="text-[11px] font-semibold text-slate-400 mr-0.5 shrink-0">Exam:</span>
             {dynamicExamFilters.slice(0, 6).map((track) => {
               const active = examTrack === track;
@@ -669,8 +687,9 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
           {/* ==================== LAYOUT 1: SPLIT EXPLORER (Syllabus / Chapter Modules) ==================== */}
           {activeTypeDef?.layout === 'split_explorer' && (
             <div className="space-y-3 sm:space-y-5">
+              {/* Desktop & Tablet Paper Switcher Pills (never cut off, overflow dropdown for 4+ papers) */}
               {splitGroups.length > 0 && (
-                <div className="flex items-center gap-2 overflow-x-auto sm:flex-wrap no-scrollbar pb-0.5">
+                <div className="hidden sm:flex flex-wrap items-center gap-2">
                   {splitGroups.slice(0, 3).map((g) => {
                     const isActiveGroup = activeSplitGroup === g.name;
                     return (
@@ -681,7 +700,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                           setSelectedSyllabusGroup(g.name);
                           setSelectedUnitId(null);
                         }}
-                        className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-semibold border whitespace-nowrap shrink-0 transition-colors cursor-pointer flex items-center gap-2 ${
+                        className={`px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-semibold border whitespace-nowrap shrink-0 transition-colors cursor-pointer flex items-center gap-2 ${
                           isActiveGroup
                             ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
                             : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300 hover:bg-slate-50'
@@ -724,13 +743,34 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                 </div>
               )}
 
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                {/* Mobile & Tablet Compact Unit Selector (prevents scrolling past 10 units to read details) */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
+                {/* Mobile & Tablet Compact Paper + Unit Selector Card (zero cut-off boxes, zero scrolling past 10 units) */}
                 {visibleSplitUnits.length > 0 && (
-                  <div className="lg:hidden bg-white rounded-xl border border-slate-200 p-3 flex items-center gap-2.5 shadow-2xs">
-                    <div className="min-w-0 flex-1">
+                  <div className="lg:hidden bg-white rounded-xl border border-slate-200 p-3 space-y-2.5 shadow-2xs">
+                    {splitGroups.length > 1 && (
+                      <div className="sm:hidden">
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                          Select Syllabus Paper ({splitGroups.length})
+                        </label>
+                        <select
+                          value={activeSplitGroup}
+                          onChange={(e) => {
+                            setSelectedSyllabusGroup(e.target.value);
+                            setSelectedUnitId(null);
+                          }}
+                          className="w-full px-3 py-2 rounded-lg bg-indigo-50/70 border border-indigo-200 text-xs font-bold text-indigo-900 focus:bg-white focus:outline-none focus:border-indigo-500 cursor-pointer"
+                        >
+                          {splitGroups.map((g) => (
+                            <option key={g.name} value={g.name}>
+                              {g.name} ({g.count} {g.count === 1 ? 'Unit' : 'Units'})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                    <div>
                       <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                        {activeSplitGroup || activeTypeDef.label} ({visibleSplitUnits.length} {visibleSplitUnits.length === 1 ? 'Unit' : 'Units'})
+                        Select Unit ({visibleSplitUnits.length} {visibleSplitUnits.length === 1 ? 'Unit' : 'Units'})
                       </label>
                       <select
                         value={activeUnit?.id || ''}
@@ -1379,7 +1419,27 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
           {activeTypeDef?.layout === 'timeline' && (
             <div className="space-y-3.5 sm:space-y-5">
               {timelineGroups.length > 1 && (
-                <div className="flex items-center gap-2 overflow-x-auto sm:flex-wrap no-scrollbar pb-0.5">
+                <>
+                  {/* Mobile compact Timeline selector (never cut off) */}
+                  <div className="sm:hidden bg-white rounded-xl border border-slate-200 p-3 shadow-2xs">
+                    <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                      Select Roadmap ({timelineGroups.length})
+                    </label>
+                    <select
+                      value={activeTimelineGroup}
+                      onChange={(e) => setSelectedTimelineGroup(e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg bg-indigo-50/70 border border-indigo-200 text-xs font-bold text-indigo-900 focus:bg-white focus:outline-none focus:border-indigo-500 cursor-pointer"
+                    >
+                      {timelineGroups.map((g) => (
+                        <option key={g.name} value={g.name}>
+                          {g.name} ({g.count} steps)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Desktop & Tablet Timeline Switcher Pills */}
+                  <div className="hidden sm:flex flex-wrap items-center gap-2">
                   {timelineGroups.slice(0, 3).map((g) => {
                     const isActiveGroup = activeTimelineGroup === g.name;
                     return (
@@ -1423,7 +1483,8 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                       ))}
                     </select>
                   )}
-                </div>
+                  </div>
+                </>
               )}
 
               <div className="relative pl-7 sm:pl-10 space-y-3.5 sm:space-y-5">
@@ -1627,37 +1688,68 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
               </button>
             </div>
 
-            <div className="p-5 sm:p-6 overflow-y-auto space-y-5">
+            <div className="p-4 sm:p-6 overflow-y-auto space-y-4 sm:space-y-5">
               {(() => {
                 const detailLayout =
                   resourceTypes.find((t) => t.slug === detailResource.resourceType)?.layout || activeTypeDef?.layout;
                 const isMediaDetail = detailLayout === 'media_grid';
                 const detailThumb =
                   detailResource.imageUrl || (isMediaDetail ? getYouTubeThumbnail(detailResource.externalUrl) : null);
-                return (
-                  <div className="flex flex-col sm:flex-row gap-5 items-start">
-                    {detailThumb && (
-                      <img
-                        src={detailThumb}
-                        alt={detailResource.title}
-                        className={
-                          isMediaDetail
-                            ? 'w-full sm:w-56 aspect-video rounded-lg object-cover border border-slate-200 shrink-0 bg-slate-100 shadow-xs'
-                            : 'w-28 h-38 rounded-lg object-cover border border-slate-200 shrink-0 bg-slate-50 shadow-xs'
-                        }
-                      />
-                    )}
-                    <div className="space-y-1.5 min-w-0">
-                      <h2 className="text-lg sm:text-xl font-bold text-slate-900 leading-snug">
-                        {detailResource.title}
-                      </h2>
-                      {detailResource.subtitle && (
-                        <p className="text-sm font-medium text-slate-500">{detailResource.subtitle}</p>
+
+                if (isMediaDetail) {
+                  return (
+                    <div className="space-y-3">
+                      {detailThumb && (
+                        <img
+                          src={detailThumb}
+                          alt={detailResource.title}
+                          className="w-full aspect-video rounded-xl object-cover border border-slate-200 bg-slate-100 shadow-xs"
+                        />
                       )}
-                      {detailResource.description && (
-                        <p className="text-sm text-slate-600 leading-[1.7] pt-1">{detailResource.description}</p>
-                      )}
+                      <div className="space-y-1.5">
+                        <h2 className="text-base sm:text-xl font-bold text-slate-900 leading-snug">
+                          {detailResource.title}
+                        </h2>
+                        {detailResource.subtitle && (
+                          <p className="text-xs sm:text-sm font-medium text-slate-500">{detailResource.subtitle}</p>
+                        )}
+                        {detailResource.description && (
+                          <p className="text-[13px] sm:text-sm text-slate-600 leading-[1.7] pt-0.5">{detailResource.description}</p>
+                        )}
+                      </div>
                     </div>
+                  );
+                }
+
+                return (
+                  <div className="space-y-3">
+                    <div className="flex flex-row gap-3.5 sm:gap-5 items-start">
+                      {detailThumb && (
+                        <img
+                          src={detailThumb}
+                          alt={detailResource.title}
+                          className="w-20 h-28 sm:w-28 sm:h-38 rounded-lg object-cover border border-slate-200 shrink-0 bg-slate-50 shadow-xs"
+                        />
+                      )}
+                      <div className="space-y-1 min-w-0 flex-1">
+                        <h2 className="text-base sm:text-xl font-bold text-slate-900 leading-snug">
+                          {detailResource.title}
+                        </h2>
+                        {detailResource.subtitle && (
+                          <p className="text-xs sm:text-sm font-medium text-slate-500">{detailResource.subtitle}</p>
+                        )}
+                        {detailResource.description && (
+                          <p className="hidden sm:block text-sm text-slate-600 leading-[1.7] pt-1">
+                            {detailResource.description}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    {detailResource.description && (
+                      <p className="sm:hidden text-[13px] text-slate-600 leading-[1.65]">
+                        {detailResource.description}
+                      </p>
+                    )}
                   </div>
                 );
               })()}
