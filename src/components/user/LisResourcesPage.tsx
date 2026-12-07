@@ -316,8 +316,18 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={`Search in ${activeTypeDef?.label || 'resources'}...`}
-              className="w-full pl-9 pr-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-indigo-500"
+              className="w-full pl-9 pr-8 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-indigo-500"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                title="Clear search"
+                className="p-0.5 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg flex-wrap sm:flex-nowrap">
@@ -387,8 +397,8 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
           </div>
         </div>
 
-        {/* Clean Tab-Scoped Exam Filter Strip (overflow-proof: max 5 pills + dropdown for 6+) */}
-        {dynamicExamFilters.length > 2 && (
+        {/* Clean Tab-Scoped Exam Filter Strip (overflow-proof: max 5 pills + dropdown for 6+; hidden on timeline where timeline pills already group by examTag) */}
+        {activeTypeDef?.layout !== 'timeline' && dynamicExamFilters.length > 2 && (
           <div className="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-slate-100">
             <span className="text-[11px] font-semibold text-slate-400 mr-1 shrink-0">Filter by exam:</span>
             {dynamicExamFilters.slice(0, 6).map((track) => {
@@ -1316,26 +1326,39 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
             </div>
 
             <div className="p-5 sm:p-6 overflow-y-auto space-y-5">
-              <div className="flex flex-col sm:flex-row gap-5 items-start">
-                {detailResource.imageUrl && (
-                  <img
-                    src={detailResource.imageUrl}
-                    alt={detailResource.title}
-                    className="w-28 h-38 rounded-lg object-cover border border-slate-200 shrink-0 bg-slate-50 shadow-xs"
-                  />
-                )}
-                <div className="space-y-1.5 min-w-0">
-                  <h2 className="text-lg sm:text-xl font-bold text-slate-900 leading-snug">
-                    {detailResource.title}
-                  </h2>
-                  {detailResource.subtitle && (
-                    <p className="text-sm font-medium text-slate-500">{detailResource.subtitle}</p>
-                  )}
-                  {detailResource.description && (
-                    <p className="text-sm text-slate-600 leading-[1.7] pt-1">{detailResource.description}</p>
-                  )}
-                </div>
-              </div>
+              {(() => {
+                const detailLayout =
+                  resourceTypes.find((t) => t.slug === detailResource.resourceType)?.layout || activeTypeDef?.layout;
+                const isMediaDetail = detailLayout === 'media_grid';
+                const detailThumb =
+                  detailResource.imageUrl || (isMediaDetail ? getYouTubeThumbnail(detailResource.externalUrl) : null);
+                return (
+                  <div className="flex flex-col sm:flex-row gap-5 items-start">
+                    {detailThumb && (
+                      <img
+                        src={detailThumb}
+                        alt={detailResource.title}
+                        className={
+                          isMediaDetail
+                            ? 'w-full sm:w-56 aspect-video rounded-lg object-cover border border-slate-200 shrink-0 bg-slate-100 shadow-xs'
+                            : 'w-28 h-38 rounded-lg object-cover border border-slate-200 shrink-0 bg-slate-50 shadow-xs'
+                        }
+                      />
+                    )}
+                    <div className="space-y-1.5 min-w-0">
+                      <h2 className="text-lg sm:text-xl font-bold text-slate-900 leading-snug">
+                        {detailResource.title}
+                      </h2>
+                      {detailResource.subtitle && (
+                        <p className="text-sm font-medium text-slate-500">{detailResource.subtitle}</p>
+                      )}
+                      {detailResource.description && (
+                        <p className="text-sm text-slate-600 leading-[1.7] pt-1">{detailResource.description}</p>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {detailResource.topics && detailResource.topics.length > 0 && (
                 <div className="pt-4 border-t border-slate-100 space-y-2">
@@ -1399,7 +1422,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
               </div>
             </div>
 
-            <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between">
+            <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
               {detailResource.externalUrl ? (
                 <a
                   href={detailResource.externalUrl}
@@ -1407,7 +1430,13 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                   rel="noopener noreferrer"
                   className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5"
                 >
-                  <span>Open External Resource</span>
+                  <span>
+                    {activeTypeDef?.layout === 'media_grid'
+                      ? 'Watch Video'
+                      : activeTypeDef?.layout === 'compact_list'
+                      ? 'Download / Open Link'
+                      : 'Open External Resource'}
+                  </span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               ) : (
