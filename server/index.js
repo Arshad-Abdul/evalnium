@@ -2526,9 +2526,23 @@ app.get('/api/users/me', async (req, res) => {
 // CLEAR both candidate & admin sessions on sign out
 app.post('/api/users/logout', (req, res) => {
   try {
+    const cand = getAuthenticatedCandidate(req);
+    const isAdmin = isAdminAuthenticatedRequest(req);
     const clientId = req.body?.clientId;
     if (clientId) {
       activeVisitors.delete(clientId);
+    }
+    if (cand || isAdmin) {
+      recordAuditLog({
+        eventType: 'user_logout',
+        severity: 'info',
+        actorName: cand?.name || (isAdmin ? 'Admin' : 'User'),
+        actorEmail: cand?.email || null,
+        actorRole: isAdmin ? 'admin' : 'student',
+        actionTitle: `🚪 Signed Out: ${cand?.name || (isAdmin ? 'Admin' : 'User')}`,
+        detailsText: `Session ended cleanly. Email: ${cand?.email || 'Admin Console'} | Device: ${describeDevice(req)}`,
+        ipAddress: req.ip || '127.0.0.1'
+      });
     }
     res.clearCookie('evalnium_session', { path: '/' });
     res.clearCookie('evalnium_admin_session', { path: '/' });
@@ -3875,6 +3889,9 @@ app.post('/api/site/heartbeat', async (req, res) => {
     const country = clientCountry || (rawIp.startsWith('10.') || rawIp.startsWith('192.168.') || rawIp.startsWith('127.') ? 'Local Network (India)' : 'India');
     const nowIso = new Date().toISOString();
 
+    const nextPage = String(currentPage || 'Exam Portal').slice(0, 120);
+    const prevVisitor = activeVisitors.get(clientId);
+
     activeVisitors.set(clientId, {
       name: verifiedName,
       email: verifiedEmail,
@@ -3885,9 +3902,33 @@ app.post('/api/site/heartbeat', async (req, res) => {
       browser: browser,
       os: os,
       deviceType: deviceType,
-      currentPage: currentPage || 'Exam Portal',
+      currentPage: nextPage,
       lastSeen: nowMs
     });
+
+    // Log visitor/user page navigation ONLY when page actually changes (zero heartbeat spam)
+    if (!prevVisitor || prevVisitor.currentPage !== nextPage) {
+      recordAuditLog({
+        eventType: 'page_visit',
+        severity: 'info',
+        actorName: verifiedName,
+        actorEmail: verifiedEmail,
+        actorRole: authenticatedCandidate ? 'student' : 'visitor',
+        actionTitle: `👁️ Page Visited: ${nextPage}`,
+        detailsText: `From: ${prevVisitor?.currentPage || 'Direct Entry'} -> ${nextPage} | Device: ${deviceType} (${os} / ${browser}) | Country: ${country}`,
+        ipAddress: rawIp,
+        metadata: {
+          clientId,
+          fromPage: prevVisitor?.currentPage || null,
+          toPage: nextPage,
+          deviceType,
+          os,
+          browser,
+          country,
+          isRegistered: verifiedRegistered
+        }
+      });
+    }
 
     // Save or Update in visitor_logs table in MySQL
     await pool.query(
@@ -4921,16 +4962,18 @@ app.delete('/api/results/quiz/:quizId', authenticateAdmin, async (req, res) => {
     if (!quizId) {
       return res.status(400).json({ error: 'Quiz ID required' });
     }
+    const [[quizMeta]] = await pool.query('SELECT title FROM quizzes WHERE id = ? LIMIT 1', [quizId]);
     const [result] = await pool.query('DELETE FROM results WHERE quiz_id = ?', [quizId]);
 
     recordAuditLog({
-      eventType: 'exam_admin',
+      eventType: 'admin_action',
       severity: 'warning',
       actorName: req.adminUser?.name || 'Administrator',
       actorRole: 'admin',
-      actionTitle: `🗑️ Bulk Delete: Exam Submissions (${quizId})`,
-      detailsText: `Admin permanently deleted all ${result.affectedRows || 0} candidate attempts for exam ID "${quizId}".`,
-      ipAddress: req.ip || '127.0.0.1'
+      actionTitle: `🗑️ Bulk Delete: Exam Submissions ("${quizMeta?.title || quizId}")`,
+      detailsText: `Admin permanently deleted all ${result.affectedRows || 0} candidate attempts for exam "${quizMeta?.title || quizId}" (ID: ${quizId}). Device: ${describeDevice(req)}`,
+      ipAddress: req.ip || '127.0.0.1',
+      metadata: { quizId, quizTitle: quizMeta?.title || null, deletedCount: result.affectedRows || 0 }
     });
 
     res.json({ success: true, count: result.affectedRows || 0 });
@@ -5119,6 +5162,16 @@ app.delete('/api/bookmarks/:questionId', bookmarksLimiter, async (req, res) => {
   const safeQuizId = req.query.quizId ? String(req.query.quizId).slice(0, 100) : null;
 
   try {
+    const [[existingBm]] = safeQuizId
+      ? await pool.query('SELECT quiz_title, question_data_json FROM bookmarks WHERE uid = ? AND quiz_id = ? AND question_id = ? LIMIT 1', [effectiveUid, safeQuizId, safeQuestionId])
+      : await pool.query('SELECT quiz_title, question_data_json FROM bookmarks WHERE uid = ? AND question_id = ? LIMIT 1', [effectiveUid, safeQuestionId]);
+
+    let qSnippet = '';
+    try {
+      const parsed = existingBm?.question_data_json ? JSON.parse(existingBm.question_data_json) : null;
+      qSnippet = parsed?.text ? String(parsed.text).replace(/\s+/g, ' ').trim().slice(0, 100) : '';
+    } catch { }
+
     if (safeQuizId) {
       await pool.query('DELETE FROM bookmarks WHERE uid = ? AND quiz_id = ? AND question_id = ?', [effectiveUid, safeQuizId, safeQuestionId]);
     } else {
@@ -5133,7 +5186,7 @@ app.delete('/api/bookmarks/:questionId', bookmarksLimiter, async (req, res) => {
       actorEmail: authenticatedCandidate?.email || null,
       actorRole: isAdmin ? 'admin' : 'student',
       actionTitle: `🗑️ Question Removed from Revision Bank: Q.${safeQuestionId}`,
-      detailsText: `Candidate removed Question ID "${safeQuestionId}" from their Revision Bank.`,
+      detailsText: `Quiz: "${existingBm?.quiz_title || safeQuizId || 'Unknown'}" | Question: "${qSnippet || safeQuestionId}" | Device: ${describeDevice(req)}`,
       ipAddress: req.ip || '127.0.0.1'
     });
 
@@ -5498,17 +5551,38 @@ app.get('/api/admin/discussions', authenticateAdmin, async (req, res) => {
 app.post('/api/admin/discussions/:id/pin', authenticateAdmin, async (req, res) => {
   const { id } = req.params;
   try {
+    const [[existingRow]] = await pool.query(
+      `SELECT d.*, q.title AS quiz_title
+       FROM question_discussions d
+       LEFT JOIN quizzes q ON q.id = d.quiz_id
+       WHERE d.id = ? LIMIT 1`,
+      [id]
+    );
     await pool.query('UPDATE question_discussions SET is_pinned = NOT is_pinned WHERE id = ?', [id]);
+    const nowPinned = existingRow ? !Boolean(existingRow.is_pinned) : true;
+    const commentPreview = existingRow?.comment
+      ? String(existingRow.comment).replace(/\s+/g, ' ').trim().slice(0, 140)
+      : '(empty)';
 
-    // Audit Log: Solution Pinned / Unpinned
+    // Audit Log: Solution Pinned / Unpinned with full comment context
     recordAuditLog({
       eventType: 'admin_action',
       severity: 'info',
       actorName: req.adminUser?.name || 'Evalnium Admin',
       actorRole: 'admin',
-      actionTitle: `📌 Discussion Solution Toggled (ID: ${id})`,
-      detailsText: `Admin toggled pinned state for discussion comment ID ${id}.`,
-      ipAddress: req.ip || '127.0.0.1'
+      actionTitle: `${nowPinned ? '📌 Discussion Pinned' : '📌 Discussion Unpinned'} (Author: ${existingRow?.user_name || 'Unknown'})`,
+      detailsText: `Comment ID: ${id} | Text: "${commentPreview}" | Author: ${existingRow?.user_name || 'Unknown'} (${existingRow?.user_email || 'N/A'}) | Quiz: "${existingRow?.quiz_title || existingRow?.quiz_id || 'N/A'}" | Q.${existingRow?.question_id || 'N/A'} | Device: ${describeDevice(req)}`,
+      ipAddress: req.ip || '127.0.0.1',
+      metadata: existingRow ? {
+        commentId: Number(id),
+        nowPinned,
+        authorName: existingRow.user_name,
+        authorEmail: existingRow.user_email,
+        quizId: existingRow.quiz_id,
+        quizTitle: existingRow.quiz_title || null,
+        questionId: existingRow.question_id,
+        comment: existingRow.comment
+      } : null
     });
 
     res.json({ success: true });
@@ -5520,17 +5594,40 @@ app.post('/api/admin/discussions/:id/pin', authenticateAdmin, async (req, res) =
 app.delete('/api/discussions/:id', authenticateAdmin, async (req, res) => {
   const { id } = req.params;
   try {
+    const [[existingRow]] = await pool.query(
+      `SELECT d.*, q.title AS quiz_title
+       FROM question_discussions d
+       LEFT JOIN quizzes q ON q.id = d.quiz_id
+       WHERE d.id = ? LIMIT 1`,
+      [id]
+    );
+
     await pool.query('DELETE FROM question_discussions WHERE id = ?', [id]);
 
-    // Audit Log: Comment Deleted by Admin
+    const commentPreview = existingRow?.comment
+      ? String(existingRow.comment).replace(/\s+/g, ' ').trim().slice(0, 160)
+      : '(not found / already deleted)';
+
+    // Audit Log: Comment Deleted by Admin with full forensic snapshot
     recordAuditLog({
       eventType: 'admin_action',
       severity: 'warning',
       actorName: req.adminUser?.name || 'Evalnium Admin',
       actorRole: 'admin',
-      actionTitle: `🗑️ Discussion Comment Deleted (ID: ${id})`,
-      detailsText: `Admin permanently removed inappropriate discussion comment ID ${id}.`,
-      ipAddress: req.ip || '127.0.0.1'
+      actionTitle: `🗑️ Discussion Deleted: "${commentPreview.slice(0, 60)}" (Author: ${existingRow?.user_name || 'Unknown'})`,
+      detailsText: `Comment ID: ${id} | Full Text: "${commentPreview}" | Author: ${existingRow?.user_name || 'Unknown'} (${existingRow?.user_email || 'N/A'}) | Quiz: "${existingRow?.quiz_title || existingRow?.quiz_id || 'N/A'}" | Q.${existingRow?.question_id || 'N/A'} | Likes: ${existingRow?.likes || 0} | Device: ${describeDevice(req)}`,
+      ipAddress: req.ip || '127.0.0.1',
+      metadata: existingRow ? {
+        commentId: Number(id),
+        parentId: existingRow.parent_id || null,
+        authorName: existingRow.user_name,
+        authorEmail: existingRow.user_email,
+        quizId: existingRow.quiz_id,
+        quizTitle: existingRow.quiz_title || null,
+        questionId: existingRow.question_id,
+        likes: existingRow.likes || 0,
+        deletedComment: existingRow.comment
+      } : { commentId: Number(id) }
     });
 
     res.json({ success: true });
@@ -5549,26 +5646,46 @@ const handleUpdateDiscussionComment = async (req, res) => {
   }
 
   try {
-    const [existing] = await pool.query('SELECT * FROM question_discussions WHERE id = ?', [id]);
+    const [existing] = await pool.query(
+      `SELECT d.*, q.title AS quiz_title
+       FROM question_discussions d
+       LEFT JOIN quizzes q ON q.id = d.quiz_id
+       WHERE d.id = ? LIMIT 1`,
+      [id]
+    );
     if (!existing || existing.length === 0) {
       return res.status(404).json({ error: 'Discussion comment not found.' });
     }
 
+    const row = existing[0];
     const trimmed = comment.trim();
     await pool.query(
       'UPDATE question_discussions SET comment = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
       [trimmed, id]
     );
 
-    // Audit Log: Comment Edited by Admin
+    const oldPreview = String(row.comment || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    const newPreview = trimmed.replace(/\s+/g, ' ').slice(0, 120);
+
+    // Audit Log: Comment Edited by Admin with BEFORE -> AFTER diff
     recordAuditLog({
       eventType: 'admin_action',
       severity: 'info',
       actorName: req.adminUser?.name || 'Evalnium Admin',
       actorRole: 'admin',
-      actionTitle: `✏️ Discussion Comment Edited (ID: ${id})`,
-      detailsText: `Admin edited discussion comment ID ${id} for question "${existing[0].question_id}".`,
-      ipAddress: req.ip || '127.0.0.1'
+      actionTitle: `✏️ Discussion Comment Edited (Author: ${row.user_name || 'Unknown'})`,
+      detailsText: `Comment ID: ${id} | Quiz: "${row.quiz_title || row.quiz_id}" | Q.${row.question_id} | Before: "${oldPreview}" -> After: "${newPreview}" | Device: ${describeDevice(req)}`,
+      ipAddress: req.ip || '127.0.0.1',
+      metadata: {
+        commentId: Number(id),
+        authorName: row.user_name,
+        authorEmail: row.user_email,
+        quizId: row.quiz_id,
+        quizTitle: row.quiz_title || null,
+        questionId: row.question_id,
+        beforeComment: row.comment,
+        afterComment: trimmed
+      }
     });
 
     res.json({

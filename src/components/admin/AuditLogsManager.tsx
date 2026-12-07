@@ -453,7 +453,7 @@ export const AuditLogsManager: React.FC = () => {
               <p className="text-[10px] text-slate-500 font-medium">Logins & registrations</p>
             </div>
 
-            <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+            <div className="col-span-2 sm:col-span-1 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
               <span className="text-[10px] font-extrabold uppercase tracking-wider text-cyan-600 font-mono">Exam Starts</span>
               <div className="text-xl font-black text-cyan-600 font-mono mt-1">{summary.examStartCount}</div>
               <p className="text-[10px] text-slate-500 font-medium">Launched CBT sessions</p>
@@ -556,6 +556,8 @@ export const AuditLogsManager: React.FC = () => {
                 <option value="doubt_reply">💬 Doubts Replies</option>
                 <option value="bookmark_add">🔖 Saved Bookmarks</option>
                 <option value="proctoring_alert">🚨 Proctor Alerts</option>
+                <option value="page_visit">👁️ Page Visits</option>
+                <option value="user_logout">🚪 User Sign Outs</option>
                 <option value="admin_action">🛠️ Admin Operations</option>
               </select>
               <button
@@ -583,6 +585,8 @@ export const AuditLogsManager: React.FC = () => {
                 { id: 'doubt_reply', label: '💬 Doubts Replies' },
                 { id: 'bookmark_add', label: '🔖 Saved Bookmarks' },
                 { id: 'proctoring_alert', label: '🚨 Proctor Alerts' },
+                { id: 'page_visit', label: '👁️ Page Visits' },
+                { id: 'user_logout', label: '🚪 Sign Outs' },
                 { id: 'admin_action', label: '🛠️ Admin Operations' },
               ].map((t) => (
                 <button

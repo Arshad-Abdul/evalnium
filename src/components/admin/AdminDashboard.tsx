@@ -2163,7 +2163,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       </div>
 
                       {/* Avg Session Duration */}
-                      <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 flex flex-col justify-between">
+                      <div className="bg-slate-50 p-3.5 sm:p-4 rounded-2xl border border-slate-200 flex flex-col justify-between">
                         <div className="flex items-center justify-between text-slate-500">
                           <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Avg Duration</span>
                           <span className="p-1.5 rounded-lg bg-teal-100 text-teal-700">
@@ -2171,13 +2171,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           </span>
                         </div>
                         <div className="mt-2">
-                          <span className="text-2xl font-black text-slate-900 font-mono">{avgDurationStr}</span>
+                          <span className="text-lg sm:text-2xl font-black text-slate-900 font-mono">{avgDurationStr}</span>
                           <p className="text-[10px] text-slate-500 font-medium mt-0.5">Time spent on portal</p>
                         </div>
                       </div>
 
-                      {/* Device Platform */}
-                      <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 flex flex-col justify-between">
+                      {/* Device Platform — spans 2 cols on mobile 2-col grid so no awkward orphan card */}
+                      <div className="col-span-2 sm:col-span-1 bg-slate-50 p-3.5 sm:p-4 rounded-2xl border border-slate-200 flex flex-col justify-between">
                         <div className="flex items-center justify-between text-slate-500">
                           <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Device Platform</span>
                           <span className="p-1.5 rounded-lg bg-cyan-100 text-cyan-700">
@@ -2185,10 +2185,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           </span>
                         </div>
                         <div className="mt-2">
-                          <div className="flex items-center space-x-2">
-                            <span className="text-sm font-bold text-slate-800 font-mono">{desktopCount} Desktop</span>
+                          <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5">
+                            <span className="text-sm font-bold text-slate-800 font-mono whitespace-nowrap">{desktopCount} Desktop</span>
                             <span className="text-slate-300">/</span>
-                            <span className="text-sm font-bold text-slate-600 font-mono">{mobileCount} Mobile</span>
+                            <span className="text-sm font-bold text-slate-600 font-mono whitespace-nowrap">{mobileCount} Mobile</span>
                           </div>
                           <p className="text-[10px] text-slate-500 font-medium mt-0.5">Form factor footprint</p>
                         </div>
@@ -2910,23 +2910,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           <Mail className="w-3.5 h-3.5 text-indigo-600" />
                           <span>{dispatchingResultId === quiz.id ? 'Sending...' : 'Email Results'}</span>
                         </button>
-                        </div>
 
-                        <div className="flex items-center gap-1">
                         <button
                           onClick={() => handleExportJSON(quiz)}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
+                          className="p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 border border-slate-200 cursor-pointer"
                           title="Export JSON"
                         >
-                          <FileDown className="w-4 h-4" />
+                          <FileDown className="w-3.5 h-3.5" />
                         </button>
 
                         <button
                           onClick={() => handleRequestDeleteQuiz(quiz)}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                          className="p-1.5 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 border border-rose-200/80 cursor-pointer"
                           title="Delete Quiz"
                         >
-                          <Trash2 className="w-4 h-4" />
+                          <Trash2 className="w-3.5 h-3.5" />
                         </button>
                         </div>
                       </div>
@@ -3114,9 +3112,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         {/* Expanded Content: Submissions under this exam */}
                         {isExpanded && (
                           <div className="bg-slate-50/70 border-t border-slate-200 p-4 space-y-3">
-                            <div className="flex items-center justify-between pb-2 border-b border-slate-200">
-                              <p className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">
-                                Candidate Submissions for "{q.title}" ({quizAttempts.length})
+                            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200">
+                              <p className="text-[11px] font-bold text-slate-600 uppercase tracking-wider min-w-0">
+                                Candidate Submissions ({quizAttempts.length})
                               </p>
                               {quizAttempts.length > 0 && (
                                 <button
@@ -3125,7 +3123,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     e.stopPropagation();
                                     handleDeleteAllQuizAttempts(q.id, q.title, quizAttempts.length);
                                   }}
-                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-rose-600 hover:text-rose-700 border border-rose-200 text-xs font-bold transition-all shadow-2xs cursor-pointer"
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-rose-600 hover:text-rose-700 border border-rose-200 text-[11px] font-bold transition-all shadow-2xs cursor-pointer whitespace-nowrap shrink-0"
                                   title="Permanently wipe all submissions for this exam"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />

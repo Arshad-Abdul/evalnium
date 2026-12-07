@@ -420,18 +420,18 @@ export const EmailManager: React.FC = () => {
                                 : 'text-slate-600 hover:text-slate-900'
                             }`}
                     >
-                        <Send className="w-3.5 h-3.5" />
-                        Send Broadcast
+                        <Send className="w-3.5 h-3.5 shrink-0" />
+                        <span className="whitespace-nowrap">Broadcast</span>
                     </button>
                     <button
                         onClick={() => setActiveTab('telemetry')}
-                        className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${activeTab === 'telemetry'
+                        className={`flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${activeTab === 'telemetry'
                                 ? 'bg-white text-slate-900 shadow-xs border border-slate-200'
                                 : 'text-slate-600 hover:text-slate-900'
                             }`}
                     >
-                        <Activity className="w-3.5 h-3.5" />
-                        Audit Logs &amp; Telemetry
+                        <Activity className="w-3.5 h-3.5 shrink-0" />
+                        <span>Logs</span>
                     </button>
                 </div>
             </div>
