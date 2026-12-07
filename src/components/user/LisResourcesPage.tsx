@@ -11,6 +11,7 @@ import {
   GraduationCap,
   BookOpen,
   Layers,
+  ArrowLeft,
   ArrowRight,
   X,
   FolderOpen,
@@ -450,24 +451,35 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
 
   return (
     <div className="w-full space-y-3.5 sm:space-y-5">
-      {/* Clean Page Header — Matches Examination Catalog & Candidate Rankings 1:1 */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5 sm:gap-3 pb-0.5">
-        <div className="min-w-0">
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-            LIS Study Resources
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            UGC NET LIS, KVS/NVS Librarian syllabus, standard textbooks, and linked CBT mock tests.
-          </p>
+      {/* Top Header Card — Matches Doubts, Rankings, About & Revision Bank 1:1 */}
+      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={onBrowseAllExams}
+            className="p-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 transition-colors cursor-pointer shrink-0"
+            title="Return to Examination Catalog"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <div className="min-w-0">
+            <h1 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
+              LIS Syllabus, Books &amp; Study Resources
+            </h1>
+            <p className="text-xs text-slate-500 font-medium mt-0.5">
+              UGC NET LIS, KVS/NVS Librarian syllabus, standard textbooks, and linked CBT mock tests.
+            </p>
+          </div>
         </div>
+
         <button
           type="button"
           onClick={onBrowseAllExams}
-          className="px-3.5 py-2 rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 text-xs font-semibold inline-flex items-center gap-2 transition-colors shadow-2xs cursor-pointer self-start sm:self-auto whitespace-nowrap shrink-0"
+          className="px-3.5 py-2 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-800 border border-slate-200 text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer self-start sm:self-auto whitespace-nowrap shrink-0"
         >
           <Play className="w-3.5 h-3.5 text-slate-500" />
           <span>Exam Catalog</span>
-          <span className="font-mono text-[11px] bg-slate-100 text-slate-700 px-1.5 py-0.2 rounded">
+          <span className="font-mono text-[11px] bg-white border border-slate-200 text-slate-700 px-1.5 py-0.2 rounded">
             {publishedQuizzes.length}
           </span>
         </button>
