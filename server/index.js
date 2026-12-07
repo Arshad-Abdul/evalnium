@@ -86,6 +86,8 @@ app.use((req, res, next) => {
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('X-XSS-Protection', '1; mode=block');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  // Required by Google Identity Services (GSI) popup so window.opener.postMessage succeeds instead of stranding users on a blank white POST page
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
   if (isHttpsRequest(req)) {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload');
   }

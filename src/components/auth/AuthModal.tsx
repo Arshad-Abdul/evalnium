@@ -184,6 +184,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
       if (g?.accounts?.id && googleBtnRef.current) {
         g.accounts.id.initialize({
           client_id: googleClientId,
+          ux_mode: 'popup',
+          auto_select: false,
+          cancel_on_tap_outside: true,
+          itp_support: true,
           callback: async (response: { credential?: string }) => {
             if (!response?.credential) return;
             setOtpError(null);

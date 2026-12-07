@@ -13,6 +13,9 @@ export default defineConfig({
     port: 5175,
     strictPort: true,
     allowedHosts: true,
+    headers: {
+      'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
+    },
     proxy: {
       '/api': {
         target: 'http://localhost:5050',
