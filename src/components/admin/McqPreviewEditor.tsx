@@ -231,7 +231,7 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
         }
       }
 
-      if (qType !== 'match_following') {
+      if (qType !== 'match_following' && !parseResult.existingQuizId) {
         if (qText) qText = formatPremiseStatements(qText);
         if (qEng) qEng = formatPremiseStatements(qEng);
       }

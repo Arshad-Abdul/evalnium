@@ -349,8 +349,11 @@ export function extractStatementsStructure(text: string): MultiStatementStructur
     return null;
   }
 
+  // Strict closing prompt lookahead: only split at genuine instruction prompts (never mid-sentence words like "Code for Classifiers" or "from the results")
+  const closingLookahead = '(?=(?:\\s*(?:(?:^|\\n|\\.\\s+)(?:Choose\\s+(?:the\\s+)?(?:correct|most)|Select\\s+(?:the\\s+)?(?:correct|most)|In\\s+(?:the\\s+)?light\\s+of|From\\s+the\\s+(?:above|following)|Codes?\\s*:|Options?\\s*:|नीचे\\s+दिए|सही\\s+उत्तर|उपरोक्त\\s+कथन))|$))';
+
   // 1. Statements I / II / III / IV (and Statement 1 / 2)
-  const stmtRegex = /(?:^|\s+)(Statement\s*(?:I|1)|कथन\s*(?:I|1))\s*:?\s*([\s\S]+?)(?:\s+(Statement\s*(?:II|2)|कथन\s*(?:II|2))\s*:?\s*)([\s\S]+?)(?:(?:\s+(Statement\s*(?:III|3)|कथन\s*(?:III|3))\s*:?\s*)([\s\S]+?))?(?:(?:\s+(Statement\s*(?:IV|4)|कथन\s*(?:IV|4))\s*:?\s*)([\s\S]+?))?(?=(?:\s*(?:In\s+light|Choose|Select|From\s+the|Codes?|Options?|उपरोक्त|नीचे|सही)|$))/i;
+  const stmtRegex = new RegExp(`(?:^|\\s+)(Statement\\s*(?:I|1)|कथन\\s*(?:I|1))\\s*:?\\s*([\\s\\S]+?)(?:\\s+(Statement\\s*(?:II|2)|कथन\\s*(?:II|2))\\s*:?\\s*)([\\s\\S]+?)(?:(?:\\s+(Statement\\s*(?:III|3)|कथन\\s*(?:III|3))\\s*:?\\s*)([\\s\\S]+?))?(?:(?:\\s+(Statement\\s*(?:IV|4)|कथन\\s*(?:IV|4))\\s*:?\\s*)([\\s\\S]+?))?${closingLookahead}`, 'i');
   let m = text.match(stmtRegex);
   if (m && m.index !== undefined) {
     const items = [
@@ -367,7 +370,7 @@ export function extractStatementsStructure(text: string): MultiStatementStructur
   }
 
   // 2. Assertion (A) / Reason (R)
-  const arRegex = /(?:^|\s+)(Assertion\s*\(?A\)?|अभिकथन\s*\(?A\)?)\s*:?\s*([\s\S]+?)(?:\s+(Reason\s*\(?R\)?|कारण\s*\(?R\)?)\s*:?\s*)([\s\S]+?)(?=(?:\s*(?:In\s+light|Choose|Select|From\s+the|Codes?|Options?|उपरोक्त|नीचे|सही)|$))/i;
+  const arRegex = new RegExp(`(?:^|\\s+)(Assertion\\s*\\(?A\\)?|अभिकथन\\s*\\(?A\\)?)\\s*:?\\s*([\\s\\S]+?)(?:\\s+(Reason\\s*\\(?R\\)?|कारण\\s*\\(?R\\)?)\\s*:?\\s*)([\\s\\S]+?)${closingLookahead}`, 'i');
   m = text.match(arRegex);
   if (m && m.index !== undefined) {
     return {
@@ -382,7 +385,7 @@ export function extractStatementsStructure(text: string): MultiStatementStructur
 
   // 3. Sequential lettered statements: A -> B -> C (and optional D, E, F)
   // Supports A. ... B. ... C. ... OR (A) ... (B) ... (C) ... OR A) ... B) ...
-  const lettersRegex = /(?:^|\s+)(?:A[\.\)]|\(A\))\s+([\s\S]+?)(?:\s+(?:B[\.\)]|\(B\))\s+)([\s\S]+?)(?:\s+(?:C[\.\)]|\(C\))\s+)([\s\S]+?)(?:(?:\s+(?:D[\.\)]|\(D\))\s+)([\s\S]+?))?(?:(?:\s+(?:E[\.\)]|\(E\))\s+)([\s\S]+?))?(?:(?:\s+(?:F[\.\)]|\(F\))\s+)([\s\S]+?))?(?=(?:\s*(?:Choose|Select|From\s+the|In\s+light|Codes?|Options?|नीचे|सही|उपरोक्त)|$))/i;
+  const lettersRegex = new RegExp(`(?:^|\\s+)(?:A[\\.\\)]|\\(A\\))\\s+([\\s\\S]+?)(?:\\s+(?:B[\\.\\)]|\\(B\\))\\s+)([\\s\\S]+?)(?:\\s+(?:C[\\.\\)]|\\(C\\))\\s+)([\\s\\S]+?)(?:(?:\\s+(?:D[\\.\\)]|\\(D\\))\\s+)([\\s\\S]+?))?(?:(?:\\s+(?:E[\\.\\)]|\\(E\\))\\s+)([\\s\\S]+?))?(?:(?:\\s+(?:F[\\.\\)]|\\(F\\))\\s+)([\\s\\S]+?))?${closingLookahead}`, 'i');
   m = text.match(lettersRegex);
   if (m && m.index !== undefined) {
     const items = [
@@ -401,7 +404,7 @@ export function extractStatementsStructure(text: string): MultiStatementStructur
   }
 
   // 4. Roman numerals: I -> II -> III -> IV (and optional V)
-  const romanRegex = /(?:^|\s+)(?:I[\.\)]|\(I\)|\(i\))\s+([\s\S]+?)(?:\s+(?:II[\.\)]|\(II\)|\(ii\))\s+)([\s\S]+?)(?:\s+(?:III[\.\)]|\(III\)|\(iii\))\s+)([\s\S]+?)(?:\s+(?:IV[\.\)]|\(IV\)|\(iv\))\s+)([\s\S]+?)(?:(?:\s+(?:V[\.\)]|\(V\)|\(v\))\s+)([\s\S]+?))?(?=(?:\s*(?:Choose|Select|From\s+the|In\s+light|Codes?|Options?|नीचे|सही|उपरोक्त)|$))/i;
+  const romanRegex = new RegExp(`(?:^|\\s+)(?:I[\\.\\)]|\\(I\\)|\\(i\\))\\s+([\\s\\S]+?)(?:\\s+(?:II[\\.\\)]|\\(II\\)|\\(ii\\))\\s+)([\\s\\S]+?)(?:\\s+(?:III[\\.\\)]|\\(III\\)|\\(iii\\))\\s+)([\\s\\S]+?)(?:\\s+(?:IV[\\.\\)]|\\(IV\\)|\\(iv\\))\\s+)([\\s\\S]+?)(?:(?:\\s+(?:V[\\.\\)]|\\(V\\)|\\(v\\))\\s+)([\\s\\S]+?))?${closingLookahead}`, 'i');
   m = text.match(romanRegex);
   if (m && m.index !== undefined) {
     const items = [
@@ -419,7 +422,7 @@ export function extractStatementsStructure(text: string): MultiStatementStructur
   }
 
   // 5. Hindi Devanagari letters: क -> ख -> ग -> घ (and optional ङ)
-  const hindiLettersRegex = /(?:^|\s+)(?:क[\.\)]|\(क\))\s+([\s\S]+?)(?:\s+(?:ख[\.\)]|\(ख\))\s+)([\s\S]+?)(?:\s+(?:ग[\.\)]|\(ग\))\s+)([\s\S]+?)(?:(?:\s+(?:घ[\.\)]|\(घ\))\s+)([\s\S]+?))?(?:(?:\s+(?:ङ[\.\)]|\(ङ\))\s+)([\s\S]+?))?(?=(?:\s*(?:Choose|Select|From\s+the|In\s+light|Codes?|Options?|नीचे|सही|उपरोक्त)|$))/i;
+  const hindiLettersRegex = new RegExp(`(?:^|\\s+)(?:क[\\.\\)]|\\(क\\))\\s+([\\s\\S]+?)(?:\\s+(?:ख[\\.\\)]|\\(ख\\))\\s+)([\\s\\S]+?)(?:\\s+(?:ग[\\.\\)]|\\(ग\\))\\s+)([\\s\\S]+?)(?:(?:\\s+(?:घ[\\.\\)]|\\(घ\\))\\s+)([\\s\\S]+?))?(?:(?:\\s+(?:ङ[\\.\\)]|\\(ङ\\))\\s+)([\\s\\S]+?))?${closingLookahead}`, 'i');
   m = text.match(hindiLettersRegex);
   if (m && m.index !== undefined) {
     const items = [
