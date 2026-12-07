@@ -23,14 +23,6 @@ interface LisResourcesPageProps {
   onBrowseAllExams: () => void;
 }
 
-const EXAM_TRACKS = [
-  { id: 'all', label: 'All Exams' },
-  { id: 'ugc net', label: 'UGC NET' },
-  { id: 'kvs', label: 'KVS / NVS' },
-  { id: 'blis', label: 'BLIS / MLIS' },
-  { id: 'set', label: 'State SET' },
-];
-
 export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
   quizzes,
   onSelectQuiz,
@@ -44,7 +36,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
   const [selectedSyllabusGroup, setSelectedSyllabusGroup] = useState<string>('');
   const [selectedUnitId, setSelectedUnitId] = useState<string | null>(null);
   const [openFaqId, setOpenFaqId] = useState<string | null>(null);
-  const [quizListModalResource, setQuizListModalResource] = useState<LisResource | null>(null);
+  const [detailResource, setDetailResource] = useState<LisResource | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -72,6 +64,21 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
     [quizzes]
   );
 
+  // Dynamically derive exam filter pills from database examTag values (no hardcoded exam list)
+  const dynamicExamFilters = useMemo(() => {
+    const tagSet = new Set<string>();
+    for (const r of resources) {
+      const raw = (r.examTag || '').trim();
+      if (!raw) continue;
+      // Split composite tags like "UGC NET / KVS / BLIS" and strip "Unit X" suffixes for clean top-level filters
+      const parts = raw.split('/').map((p) => p.replace(/\bUnit\s*\d+(\s*&\s*\d+)?\b/gi, '').trim()).filter(Boolean);
+      for (const p of parts) {
+        if (p.length >= 2) tagSet.add(p);
+      }
+    }
+    return ['all', ...Array.from(tagSet)];
+  }, [resources]);
+
   const resolveLinkedQuizzes = (res: LisResource): Quiz[] => {
     const ids =
       Array.isArray(res.linkedQuizIds) && res.linkedQuizIds.length > 0
@@ -95,13 +102,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
   const matchesFilters = (item: LisResource) => {
     if (examTrack !== 'all') {
       const haystack = `${item.examTag || ''} ${item.title || ''} ${item.subtitle || ''}`.toLowerCase();
-      if (examTrack === 'kvs') {
-        if (!haystack.includes('kvs') && !haystack.includes('nvs')) return false;
-      } else if (examTrack === 'blis') {
-        if (!haystack.includes('blis') && !haystack.includes('mlis')) return false;
-      } else if (!haystack.includes(examTrack)) {
-        return false;
-      }
+      if (!haystack.includes(examTrack.toLowerCase())) return false;
     }
     const q = searchQuery.trim().toLowerCase();
     if (!q) return true;
@@ -140,7 +141,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
     return Array.from(counts.entries()).map(([name, count]) => ({ name, count }));
   }, [syllabusUnits]);
 
-  // Always select a specific Paper/Exam group so Paper I, Paper II, KVS, etc. NEVER mix together
+  // Always select a specific Paper/Exam group so Paper I, Paper II, KVS, etc. never mix together
   const activeSyllabusGroup = useMemo(() => {
     if (syllabusGroups.length === 0) return '';
     if (selectedSyllabusGroup && syllabusGroups.some((g) => g.name === selectedSyllabusGroup)) {
@@ -162,18 +163,18 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
   }, [visibleSyllabusUnits, selectedUnitId]);
 
   const activeUnitQuizzes = activeUnit ? resolveLinkedQuizzes(activeUnit) : [];
-  const modalQuizzes = quizListModalResource ? resolveLinkedQuizzes(quizListModalResource) : [];
+  const detailQuizzes = detailResource ? resolveLinkedQuizzes(detailResource) : [];
 
   return (
     <div className="max-w-6xl mx-auto px-3 sm:px-4 py-5 sm:py-6 space-y-5">
-      {/* Compact Header — exact same weight & rhythm as Examination Catalog */}
+      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
             LIS Syllabus, Books &amp; Study Material
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            UGC NET Paper-II (Code 59), KVS/NVS Librarian syllabus, standard textbooks, and linked CBT mock tests.
+            UGC NET LIS, KVS/NVS Librarian syllabus, standard textbooks, and linked CBT mock tests.
           </p>
         </div>
         <button
@@ -186,10 +187,9 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
         </button>
       </div>
 
-      {/* Unified Toolbar Card — matches TopicCatalog filter bar */}
+      {/* Unified Full-Width Toolbar */}
       <div className="bg-white rounded-xl border border-slate-200 p-3 space-y-3 shadow-2xs">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
-          {/* Search Input */}
           <div className="relative flex-1 max-w-md">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
@@ -201,7 +201,6 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
             />
           </div>
 
-          {/* Primary Section Tabs */}
           <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg overflow-x-auto">
             {[
               { id: 'syllabus', label: 'Syllabus', count: syllabusUnits.length, icon: Layers },
@@ -217,9 +216,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                   type="button"
                   onClick={() => setActiveTab(tab.id as any)}
                   className={`px-2.5 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer flex items-center gap-1.5 ${
-                    active
-                      ? 'bg-white text-slate-900 shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                    active ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   <Icon className={`w-3.5 h-3.5 ${active ? 'text-indigo-600' : 'text-slate-400'}`} />
@@ -231,23 +228,21 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
           </div>
         </div>
 
-        {/* Secondary Exam Filter Strip */}
+        {/* Dynamic Exam Filter Strip (auto-generated from DB exam tags) */}
         <div className="flex items-center gap-1.5 pt-2.5 border-t border-slate-100 overflow-x-auto">
           <span className="text-[11px] font-semibold text-slate-400 mr-1 shrink-0">Filter by exam:</span>
-          {EXAM_TRACKS.map((track) => {
-            const active = examTrack === track.id;
+          {dynamicExamFilters.map((track) => {
+            const active = examTrack === track;
             return (
               <button
-                key={track.id}
+                key={track}
                 type="button"
-                onClick={() => setExamTrack(track.id)}
+                onClick={() => setExamTrack(track)}
                 className={`px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-slate-900 text-white'
-                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                  active ? 'bg-slate-900 text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
                 }`}
               >
-                {track.label}
+                {track === 'all' ? 'All Exams' : track}
               </button>
             );
           })}
@@ -265,12 +260,12 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
 
       {/* Main Content */}
       {loading ? (
-        <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-500">
+        <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-500">
           Loading LIS syllabus and study catalog...
         </div>
       ) : (
         <>
-          {/* ==================== 1. SYLLABUS EXPLORER (Strictly Separated by Paper / Exam Group) ==================== */}
+          {/* ==================== 1. SYLLABUS EXPLORER (Strictly Separated Papers) ==================== */}
           {activeTab === 'syllabus' && (
             syllabusUnits.length === 0 ? (
               <div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-sm text-slate-500">
@@ -278,7 +273,6 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
               </div>
             ) : (
               <div className="space-y-5">
-                {/* Separate Paper / Exam Selector (Paper I, Paper II, KVS, etc. stay strictly separated) */}
                 {syllabusGroups.length > 0 && (
                   <div className="flex flex-wrap items-center gap-2">
                     {syllabusGroups.map((g) => {
@@ -352,13 +346,12 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                     </div>
                   </div>
 
-                {/* Right Study Sheet */}
-                {activeUnit && (
-                  <div className="lg:col-span-8 space-y-4">
-                    <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-                      <div className="px-5 py-4 border-b border-slate-100 bg-slate-50/50">
+                  {/* Right Study Sheet */}
+                  {activeUnit && (
+                    <div className="lg:col-span-8 bg-white rounded-xl border border-slate-200 overflow-hidden">
+                      <div className="px-5 sm:px-6 py-4 sm:py-5 border-b border-slate-100 bg-slate-50/50">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-[11px] font-semibold text-indigo-700 bg-indigo-50 border border-indigo-100 px-2 py-0.5 rounded">
+                          <span className="text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-100 px-2.5 py-0.5 rounded">
                             {activeUnit.examTag}
                           </span>
                           {activeUnit.externalUrl && (
@@ -373,37 +366,33 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                             </a>
                           )}
                         </div>
-                        <h2 className="text-base sm:text-lg font-bold text-slate-900 mt-2">
-                          {activeUnit.title}
-                        </h2>
+                        <h2 className="text-lg font-bold text-slate-900 mt-2">{activeUnit.title}</h2>
                         {activeUnit.description && (
-                          <p className="text-xs sm:text-sm text-slate-600 leading-relaxed mt-1">
-                            {activeUnit.description}
-                          </p>
+                          <p className="text-sm text-slate-600 leading-relaxed mt-1.5">{activeUnit.description}</p>
                         )}
                       </div>
 
-                      <div className="p-5 space-y-5">
+                      <div className="p-5 sm:p-6 space-y-6">
                         {activeUnit.imageUrl && (
                           <img
                             src={activeUnit.imageUrl}
                             alt={activeUnit.title}
-                            className="w-full max-h-56 object-cover rounded-lg border border-slate-200"
+                            className="w-full max-h-60 object-cover rounded-lg border border-slate-200"
                           />
                         )}
 
                         {activeUnit.topics && activeUnit.topics.length > 0 && (
                           <div>
-                            <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wide mb-2.5">
+                            <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wide mb-3">
                               Detailed Syllabus Topics
                             </h3>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                               {activeUnit.topics.map((topic, i) => (
                                 <div
                                   key={i}
-                                  className="px-3 py-2 rounded-lg bg-slate-50 border border-slate-200/70 text-xs text-slate-700 flex items-start gap-2"
+                                  className="px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-200/70 text-[13px] text-slate-700 flex items-start gap-2.5 leading-relaxed"
                                 >
-                                  <span className="font-mono text-[11px] text-slate-400 shrink-0">{i + 1}.</span>
+                                  <span className="font-mono text-xs text-slate-400 shrink-0 mt-0.5">{i + 1}.</span>
                                   <span>{topic}</span>
                                 </div>
                               ))}
@@ -411,31 +400,28 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                           </div>
                         )}
 
-                        {/* Linked Mock Tests Table */}
-                        <div className="pt-3 border-t border-slate-100">
-                          <div className="flex items-center justify-between mb-2.5">
-                            <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wide">
-                              Practice Mock Tests {activeUnitQuizzes.length > 0 ? `(${activeUnitQuizzes.length})` : ''}
-                            </h3>
-                          </div>
+                        <div className="pt-4 border-t border-slate-100">
+                          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wide mb-3">
+                            Practice Mock Tests {activeUnitQuizzes.length > 0 ? `(${activeUnitQuizzes.length})` : ''}
+                          </h3>
 
                           {activeUnitQuizzes.length > 0 ? (
-                            <div className="border border-slate-200 rounded-lg divide-y divide-slate-100 overflow-hidden">
+                            <div className="border border-slate-200 rounded-xl divide-y divide-slate-100 overflow-hidden">
                               {activeUnitQuizzes.map((qz) => (
                                 <div
                                   key={qz.id}
-                                  className="px-3.5 py-2.5 bg-white hover:bg-slate-50 flex items-center justify-between gap-3"
+                                  className="px-4 py-3 bg-white hover:bg-slate-50 flex items-center justify-between gap-3"
                                 >
                                   <div className="min-w-0">
-                                    <p className="text-xs sm:text-sm font-semibold text-slate-900 truncate">{qz.title}</p>
-                                    <p className="text-[11px] text-slate-500">
+                                    <p className="text-sm font-semibold text-slate-900 truncate">{qz.title}</p>
+                                    <p className="text-xs text-slate-500 mt-0.5">
                                       {qz.questionCount ?? qz.questions?.length ?? 0} MCQs · {qz.timeLimitMinutes > 0 ? `${qz.timeLimitMinutes} min` : 'Untimed'}
                                     </p>
                                   </div>
                                   <button
                                     type="button"
                                     onClick={() => onSelectQuiz(qz)}
-                                    className="px-3 py-1.5 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shrink-0 cursor-pointer"
+                                    className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shrink-0 cursor-pointer"
                                   >
                                     Start Test
                                   </button>
@@ -443,14 +429,14 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                               ))}
                             </div>
                           ) : (
-                            <div className="px-3.5 py-3 rounded-lg bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-3">
-                              <span className="text-xs text-slate-600">
+                            <div className="px-4 py-3.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-3">
+                              <span className="text-xs sm:text-sm text-slate-600">
                                 Practice topic-wise &amp; PYQ papers from the Exam Catalog.
                               </span>
                               <button
                                 type="button"
                                 onClick={onBrowseAllExams}
-                                className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                                className="text-xs sm:text-sm font-semibold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1 shrink-0 cursor-pointer"
                               >
                                 <span>Browse Exams</span>
                                 <ArrowRight className="w-3.5 h-3.5" />
@@ -460,130 +446,128 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                         </div>
                       </div>
                     </div>
-                  </div>
-                )}
+                  )}
                 </div>
               </div>
             )
           )}
 
-          {/* ==================== 2. BOOKS — Spacious, Easy-to-Read Editorial Cards (Zero Congestion) ==================== */}
+          {/* ==================== 2. BOOKS CATALOGUE (3-Column Bookstore / Library Catalogue Grid) ==================== */}
           {activeTab === 'books' && (
             books.length === 0 ? (
               <div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-sm text-slate-500">
                 No books matched your filter.
               </div>
             ) : (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
                 {books.map((book) => {
                   const linked = resolveLinkedQuizzes(book);
-
                   return (
                     <article
                       key={book.id}
-                      className="bg-white rounded-2xl border border-slate-200/90 hover:border-slate-300 shadow-2xs transition-colors flex flex-col justify-between"
+                      onClick={() => setDetailResource(book)}
+                      className="group bg-white rounded-xl border border-slate-200 hover:border-indigo-300 hover:shadow-md transition-all flex flex-col overflow-hidden cursor-pointer"
                     >
-                      <div className="p-6 space-y-5 flex-1">
-                        {/* Top Section: Optional Cover + Clean Title/Author Hierarchy */}
-                        <div className="flex items-start gap-5">
-                          {book.imageUrl && (
-                            <img
-                              src={book.imageUrl}
-                              alt={book.title}
-                              loading="lazy"
-                              className="w-24 h-32 rounded-lg object-cover border border-slate-200 shrink-0 bg-slate-50"
-                            />
-                          )}
-
-                          <div className="min-w-0 flex-1 space-y-2">
-                            <div className="flex flex-wrap items-center gap-2 text-xs">
-                              <span className="font-semibold text-indigo-700">{book.examTag}</span>
-                              {book.isFeatured && (
-                                <>
-                                  <span className="text-slate-300">•</span>
-                                  <span className="font-semibold text-amber-700">Recommended</span>
-                                </>
-                              )}
-                            </div>
-
-                            <h3 className="text-lg font-bold text-slate-900 leading-snug">
+                      {/* Catalogue Cover Stage */}
+                      <div className="relative h-48 bg-slate-50 border-b border-slate-100 flex items-center justify-center p-4 overflow-hidden">
+                        {book.imageUrl ? (
+                          <img
+                            src={book.imageUrl}
+                            alt={book.title}
+                            loading="lazy"
+                            className="h-40 w-auto max-w-full object-contain rounded shadow-sm group-hover:scale-[1.03] transition-transform"
+                          />
+                        ) : (
+                          <div className="w-28 h-38 rounded bg-white border border-slate-200 border-l-4 border-l-indigo-600 shadow-xs p-3 flex flex-col justify-between text-left">
+                            <span className="text-[9px] font-mono uppercase tracking-wider text-slate-400 truncate">
+                              LIS Catalogue
+                            </span>
+                            <p className="text-[11px] font-bold text-slate-800 leading-snug line-clamp-4">
                               {book.title}
-                            </h3>
-
-                            {book.subtitle && (
-                              <p className="text-sm text-slate-500 font-medium">
-                                {book.subtitle}
-                              </p>
-                            )}
+                            </p>
+                            <p className="text-[9px] text-slate-500 truncate">
+                              {book.subtitle || 'Textbook'}
+                            </p>
                           </div>
-                        </div>
-
-                        {/* Readable Description */}
-                        {book.description && (
-                          <p className="text-sm text-slate-600 leading-[1.7]">
-                            {book.description}
-                          </p>
                         )}
 
-                        {/* Clean, Uncluttered Key Topics List */}
-                        {book.topics && book.topics.length > 0 && (
-                          <div className="pt-4 border-t border-slate-100 space-y-2">
-                            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                              Key Coverage
-                            </p>
-                            <ul className="space-y-1.5 text-[13px] text-slate-700 leading-relaxed">
-                              {book.topics.map((topic, i) => (
-                                <li key={i} className="flex items-start gap-2.5">
-                                  <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 mt-2 shrink-0" />
-                                  <span>{topic}</span>
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
+                        {book.isFeatured && (
+                          <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold">
+                            Recommended
+                          </span>
                         )}
                       </div>
 
-                      {/* Calm, Spacious Footer */}
-                      <div className="px-6 py-4 bg-slate-50/60 border-t border-slate-100 rounded-b-2xl flex flex-wrap items-center justify-between gap-3">
+                      {/* Catalogue Card Body */}
+                      <div className="p-4 sm:p-5 flex-1 flex flex-col gap-2">
+                        <span className="text-[11px] font-semibold text-indigo-700">
+                          {book.examTag}
+                        </span>
+                        <h3 className="text-base font-bold text-slate-900 group-hover:text-indigo-700 transition-colors leading-snug line-clamp-2">
+                          {book.title}
+                        </h3>
+                        {book.subtitle && (
+                          <p className="text-xs font-medium text-slate-500">by {book.subtitle}</p>
+                        )}
+                        {book.description && (
+                          <p className="text-[13px] text-slate-600 leading-relaxed line-clamp-3 pt-1">
+                            {book.description}
+                          </p>
+                        )}
+                      </div>
+
+                      {/* Catalogue Card Footer */}
+                      <div
+                        className="px-4 sm:px-5 py-3 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between gap-2"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         {linked.length === 1 ? (
                           <button
                             type="button"
                             onClick={() => onSelectQuiz(linked[0])}
-                            className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
+                            className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                           >
-                            <Play className="w-3.5 h-3.5 fill-white" />
-                            <span>Practice Test</span>
+                            <Play className="w-3 h-3 fill-white" />
+                            <span>Practice</span>
                           </button>
                         ) : linked.length > 1 ? (
                           <button
                             type="button"
-                            onClick={() => setQuizListModalResource(book)}
-                            className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
+                            onClick={() => setDetailResource(book)}
+                            className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                           >
-                            <Play className="w-3.5 h-3.5 fill-white" />
-                            <span>{linked.length} Practice Tests</span>
+                            <Play className="w-3 h-3 fill-white" />
+                            <span>{linked.length} Tests</span>
                           </button>
                         ) : (
                           <button
                             type="button"
-                            onClick={onBrowseAllExams}
-                            className="text-xs sm:text-sm font-semibold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1.5 cursor-pointer"
+                            onClick={() => setDetailResource(book)}
+                            className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1 cursor-pointer"
                           >
-                            <span>Browse Related Mock Tests</span>
-                            <ArrowRight className="w-4 h-4" />
+                            <span>View Details</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
                           </button>
                         )}
 
-                        {book.externalUrl && (
+                        {book.externalUrl ? (
                           <a
                             href={book.externalUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="px-3.5 py-2 rounded-lg bg-white border border-slate-200 hover:border-slate-300 text-slate-700 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5"
+                            className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-slate-300 text-slate-700 text-xs font-semibold inline-flex items-center gap-1"
                           >
-                            <span>Open Book</span>
-                            <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
+                            <span>Open</span>
+                            <ExternalLink className="w-3 h-3 text-slate-400" />
                           </a>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setDetailResource(book)}
+                            className="text-xs font-medium text-slate-500 hover:text-slate-900 cursor-pointer"
+                          >
+                            Details →
+                          </button>
                         )}
                       </div>
                     </article>
@@ -593,21 +577,21 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
             )
           )}
 
-          {/* ==================== 3. NOTES & EXAM GUIDES — Spacious Readable Articles ==================== */}
+          {/* ==================== 3. NOTES & EXAM GUIDES (Full Width Matching Toolbar) ==================== */}
           {activeTab === 'guides' && (
             notesAndGuides.length === 0 ? (
               <div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-sm text-slate-500">
                 No study notes or exam guides matched your filter.
               </div>
             ) : (
-              <div className="space-y-5 max-w-4xl">
+              <div className="space-y-5 w-full">
                 {notesAndGuides.map((item) => {
                   const linked = resolveLinkedQuizzes(item);
                   const isGuide = item.resourceType === 'guide';
                   return (
                     <article
                       key={item.id}
-                      className="bg-white rounded-2xl border border-slate-200/90 p-6 sm:p-7 space-y-5 shadow-2xs"
+                      className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-7 space-y-5 shadow-2xs w-full"
                     >
                       <div className="flex flex-col sm:flex-row sm:items-start gap-5">
                         {item.imageUrl ? (
@@ -639,9 +623,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                       </div>
 
                       {item.description && (
-                        <p className="text-sm text-slate-600 leading-[1.75]">
-                          {item.description}
-                        </p>
+                        <p className="text-sm text-slate-600 leading-[1.75]">{item.description}</p>
                       )}
 
                       {item.topics && item.topics.length > 0 && (
@@ -649,7 +631,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                           <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                             Topics Included
                           </p>
-                          <ul className="space-y-2 text-sm text-slate-700 leading-relaxed">
+                          <ul className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-2 text-sm text-slate-700 leading-relaxed">
                             {item.topics.map((t, i) => (
                               <li key={i} className="flex items-start gap-2.5">
                                 <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 mt-2 shrink-0" />
@@ -675,7 +657,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                         {linked.length > 0 ? (
                           <button
                             type="button"
-                            onClick={() => (linked.length === 1 ? onSelectQuiz(linked[0]) : setQuizListModalResource(item))}
+                            onClick={() => (linked.length === 1 ? onSelectQuiz(linked[0]) : setDetailResource(item))}
                             className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
                           >
                             <Play className="w-3.5 h-3.5 fill-white" />
@@ -702,7 +684,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
           {/* ==================== 4. FAQs ==================== */}
           {activeTab === 'faq' && (
             faqs.length === 0 ? (
-              <div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-xs text-slate-500">
+              <div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-sm text-slate-500">
                 No FAQs matched your filter.
               </div>
             ) : (
@@ -714,9 +696,16 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                       <button
                         type="button"
                         onClick={() => setOpenFaqId(isOpen ? null : faq.id)}
-                        className="w-full px-4 sm:px-5 py-3.5 text-left flex items-center justify-between gap-3 hover:bg-slate-50 transition-colors cursor-pointer"
+                        className="w-full px-5 py-4 text-left flex items-center justify-between gap-3 hover:bg-slate-50 transition-colors cursor-pointer"
                       >
-                        <span className="text-xs sm:text-sm font-semibold text-slate-900">{faq.title}</span>
+                        <div className="min-w-0">
+                          {faq.examTag && (
+                            <span className="text-[10px] font-semibold text-indigo-600 uppercase tracking-wide block mb-0.5">
+                              {faq.examTag}
+                            </span>
+                          )}
+                          <span className="text-sm font-semibold text-slate-900 leading-snug">{faq.title}</span>
+                        </div>
                         {isOpen ? (
                           <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
                         ) : (
@@ -724,9 +713,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                         )}
                       </button>
                       {isOpen && (
-                        <div className="px-4 sm:px-5 pb-4 text-xs sm:text-sm text-slate-600 leading-relaxed">
-                          {faq.description}
-                        </div>
+                        <div className="px-5 pb-4 text-sm text-slate-600 leading-[1.7]">{faq.description}</div>
                       )}
                     </div>
                   );
@@ -737,55 +724,132 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
         </>
       )}
 
-      {/* Multi-Quiz Picker Modal (when a Book/Guide has 2+ linked quizzes) */}
-      {quizListModalResource && (
+      {/* Book / Resource Catalogue Detail Modal */}
+      {detailResource && (
         <div
           className="fixed inset-0 z-[70] bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4"
-          onClick={() => setQuizListModalResource(null)}
+          onClick={() => setDetailResource(null)}
         >
           <div
-            className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-lg overflow-hidden"
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-[11px] font-semibold text-slate-400 uppercase">Linked Practice Tests</p>
-                <h3 className="text-sm font-bold text-slate-900 truncate">{quizListModalResource.title}</h3>
-              </div>
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-indigo-700">{detailResource.examTag}</span>
               <button
                 type="button"
-                onClick={() => setQuizListModalResource(null)}
+                onClick={() => setDetailResource(null)}
                 className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto">
-              {modalQuizzes.map((qz) => (
-                <div key={qz.id} className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-slate-50">
-                  <div className="min-w-0">
-                    <p className="text-xs sm:text-sm font-semibold text-slate-900 truncate">{qz.title}</p>
-                    <p className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5">
-                      <span>{qz.questionCount ?? qz.questions?.length ?? 0} MCQs</span>
-                      <span>·</span>
-                      <span className="inline-flex items-center gap-1">
-                        <Clock className="w-3 h-3" />
-                        {qz.timeLimitMinutes > 0 ? `${qz.timeLimitMinutes}m` : 'Untimed'}
-                      </span>
-                    </p>
+
+            <div className="p-5 sm:p-6 overflow-y-auto space-y-5">
+              <div className="flex flex-col sm:flex-row gap-5 items-start">
+                {detailResource.imageUrl && (
+                  <img
+                    src={detailResource.imageUrl}
+                    alt={detailResource.title}
+                    className="w-28 h-38 rounded-lg object-cover border border-slate-200 shrink-0 bg-slate-50 shadow-xs"
+                  />
+                )}
+                <div className="space-y-1.5 min-w-0">
+                  <h2 className="text-lg sm:text-xl font-bold text-slate-900 leading-snug">
+                    {detailResource.title}
+                  </h2>
+                  {detailResource.subtitle && (
+                    <p className="text-sm font-medium text-slate-500">{detailResource.subtitle}</p>
+                  )}
+                  {detailResource.description && (
+                    <p className="text-sm text-slate-600 leading-[1.7] pt-1">{detailResource.description}</p>
+                  )}
+                </div>
+              </div>
+
+              {detailResource.topics && detailResource.topics.length > 0 && (
+                <div className="pt-4 border-t border-slate-100 space-y-2">
+                  <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider">Key Coverage</h3>
+                  <ul className="space-y-1.5 text-sm text-slate-700">
+                    {detailResource.topics.map((t, i) => (
+                      <li key={i} className="flex items-start gap-2.5">
+                        <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 mt-2 shrink-0" />
+                        <span>{t}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              <div className="pt-4 border-t border-slate-100 space-y-2.5">
+                <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                  {detailQuizzes.length > 0 ? `Linked Practice Tests (${detailQuizzes.length})` : 'Practice on Evalnium'}
+                </h3>
+                {detailQuizzes.length > 0 ? (
+                  <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+                    {detailQuizzes.map((qz) => (
+                      <div key={qz.id} className="px-4 py-3 flex items-center justify-between gap-3 bg-white hover:bg-slate-50">
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-slate-900 truncate">{qz.title}</p>
+                          <p className="text-xs text-slate-500 flex items-center gap-2 mt-0.5">
+                            <span>{qz.questionCount ?? qz.questions?.length ?? 0} MCQs</span>
+                            <span>·</span>
+                            <span className="inline-flex items-center gap-1">
+                              <Clock className="w-3 h-3" />
+                              {qz.timeLimitMinutes > 0 ? `${qz.timeLimitMinutes}m` : 'Untimed'}
+                            </span>
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDetailResource(null);
+                            onSelectQuiz(qz);
+                          }}
+                          className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shrink-0 cursor-pointer"
+                        >
+                          Start Test
+                        </button>
+                      </div>
+                    ))}
                   </div>
+                ) : (
                   <button
                     type="button"
                     onClick={() => {
-                      setQuizListModalResource(null);
-                      onSelectQuiz(qz);
+                      setDetailResource(null);
+                      onBrowseAllExams();
                     }}
-                    className="px-3 py-1.5 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shrink-0 cursor-pointer"
+                    className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                   >
-                    Start
+                    <span>Browse Exam Catalog</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
                   </button>
-                </div>
-              ))}
+                )}
+              </div>
+            </div>
+
+            <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between">
+              {detailResource.externalUrl ? (
+                <a
+                  href={detailResource.externalUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5"
+                >
+                  <span>Open External Resource</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              ) : (
+                <span />
+              )}
+              <button
+                type="button"
+                onClick={() => setDetailResource(null)}
+                className="px-4 py-2 rounded-lg bg-white border border-slate-200 text-slate-700 text-xs sm:text-sm font-semibold hover:bg-slate-100 cursor-pointer"
+              >
+                Close
+              </button>
             </div>
           </div>
         </div>

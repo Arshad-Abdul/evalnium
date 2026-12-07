@@ -1169,6 +1169,57 @@ async function initDatabase() {
         }
         console.log(`✅ Seeded ${starterResources.length} starter LIS Books, Syllabus Units & FAQs into lis_resources.`);
       }
+
+      // One-time seed for UGC NET Paper I (Units 1–10) if not yet present in lis_resources (100% Admin-editable)
+      const [[{ cnt: paper1Count }]] = await pool.query(
+        `SELECT COUNT(*) AS cnt FROM lis_resources WHERE resource_type = 'syllabus' AND LOWER(COALESCE(subtitle, '')) LIKE '%paper i%' AND LOWER(COALESCE(subtitle, '')) NOT LIKE '%paper ii%'`
+      );
+      if (Number(paper1Count) === 0) {
+        const nowP1 = new Date().toISOString();
+        const paper1Units = [
+          { id: 'res_ugc_p1_u1', title: 'Unit I: Teaching Aptitude', description: 'Concept, objectives, and levels of teaching (Memory, Understanding, Reflective), learner characteristics, factors affecting teaching, methods of teaching (SWAYAM, SWAYAMPRABHA, MOOCs), and evaluation systems (CBCS, CBT).', topics: ['Teaching: Concept, Objectives & Levels (Memory, Understanding, Reflective)', 'Learner Characteristics (Adolescent & Adult Learners)', 'Methods of Teaching: Teacher-centred vs Learner-centred, SWAYAM & MOOCs', 'Teaching Support Systems (Traditional, Modern & ICT-based)', 'Evaluation Systems: Elements, Types & Choice Based Credit System (CBCS)'], sort_order: 11 },
+          { id: 'res_ugc_p1_u2', title: 'Unit II: Research Aptitude', description: 'Meaning, types, and characteristics of research, positivism & post-positivism, methods of research, steps of research, thesis/article writing format, ICT in research, and research ethics.', topics: ['Research: Meaning, Types & Positivist / Post-positivist Approaches', 'Methods: Experimental, Descriptive, Historical, Qualitative & Quantitative', 'Steps of Research & Hypothesis Formulation', 'Thesis & Article Writing: Format & Referencing Styles (APA, MLA)', 'Application of ICT in Research & Research Ethics'], sort_order: 12 },
+          { id: 'res_ugc_p1_u3', title: 'Unit III: Comprehension', description: 'Reading comprehension passages followed by factual, inferential, and analytical questions testing speed and accuracy.', topics: ['Reading Unseen Academic Passages', 'Identifying Main Idea, Tone & Author Intent', 'Inference & Fact-based MCQ Practice'], sort_order: 13 },
+          { id: 'res_ugc_p1_u4', title: 'Unit IV: Communication', description: 'Meaning, types, and characteristics of communication, verbal & non-verbal, inter-cultural & classroom communication, barriers to effective communication, and mass-media & society.', topics: ['Communication: Meaning, Types & Characteristics', 'Effective Communication: Verbal, Non-verbal & Classroom Communication', 'Barriers to Effective Communication', 'Mass-Media & Society'], sort_order: 14 },
+          { id: 'res_ugc_p1_u5', title: 'Unit V: Mathematical Reasoning & Aptitude', description: 'Types of reasoning, number series, letter series, codes & relationships, and mathematical aptitude (fractions, time & distance, ratio & proportion, percentage, profit & loss, interest, averages).', topics: ['Number Series, Letter Series, Coding-Decoding & Blood Relations', 'Percentage, Ratio, Proportion & Averages', 'Profit & Loss, Simple & Compound Interest, Discounting', 'Time, Speed, Distance & Fractions'], sort_order: 15 },
+          { id: 'res_ugc_p1_u6', title: 'Unit VI: Logical Reasoning', description: 'Structure of arguments, mood and figure, formal & informal fallacies, square of opposition, deductive & inductive reasoning, Venn diagrams, and Indian Logic (Pramanas & Hetvabhasas).', topics: ['Structure of Arguments, Mood, Figure & Fallacies', 'Classical Square of Opposition & Venn Diagrams', 'Deductive & Inductive Reasoning, Analogies', 'Indian Logic: Pramanas (Pratyaksha, Anumana, Upamana, Shabda, Arthapatti, Anupalabdhi)', 'Structure & Kinds of Anumana, Vyapti & Hetvabhasas'], sort_order: 16 },
+          { id: 'res_ugc_p1_u7', title: 'Unit VII: Data Interpretation', description: 'Sources, acquisition, and classification of data; quantitative and qualitative data; graphical representation (bar charts, histograms, pie charts, tables, line charts) and data governance.', topics: ['Tables, Bar Charts, Pie Charts & Line Graphs', 'Percentage Change, Ratio & Average Calculations from Tables', 'Qualitative vs Quantitative Data & Data Governance'], sort_order: 17 },
+          { id: 'res_ugc_p1_u8', title: 'Unit VIII: Information & Communication Technology (ICT)', description: 'General abbreviations and terminology, basics of Internet, Intranet, Email, Audio & Video-conferencing, digital initiatives in higher education, and ICT & Governance.', topics: ['ICT General Abbreviations, Memory Units & Terminology', 'Basics of Internet, Intranet, Email & Video-conferencing', 'Digital Initiatives in Higher Education (SWAYAM, NDLI, e-PG Pathshala, NAD)', 'ICT & E-Governance'], sort_order: 18 },
+          { id: 'res_ugc_p1_u9', title: 'Unit IX: People, Development & Environment', description: 'MDGs & SDGs, human-environment interaction, environmental issues (air/water/soil/noise pollution, climate change), natural hazards, and Environmental Protection Act, Rio Summit, Kyoto, Paris Agreement, ISA.', topics: ['Millennium Development Goals (MDGs) & Sustainable Development Goals (SDGs)', 'Pollution Types, Climate Change & Renewable Energy Resources', 'Natural Hazards, Disasters & Mitigation Strategies', 'Environmental Protection Act (1986), NAPCC, Montreal & Kyoto Protocols, Paris Agreement, ISA'], sort_order: 19 },
+          { id: 'res_ugc_p1_u10', title: 'Unit X: Higher Education System', description: 'Institutions of higher learning in ancient India, evolution post-independence, Oriental/Conventional/Non-conventional learning, UGC/NAAC/AICTE, NEP 2020, value & environmental education, and governance/polity.', topics: ['Ancient Indian Universities (Takshashila, Nalanda, Vikramashila)', 'Post-Independence Committees (Radhakrishnan, Kothari) & Regulatory Bodies (UGC, NAAC, AICTE)', 'National Education Policy (NEP 2020) & Skill-Based Education', 'Policies, Governance & Administration in Higher Education'], sort_order: 20 }
+        ];
+        for (const u of paper1Units) {
+          await pool.query(
+            `INSERT IGNORE INTO lis_resources (
+              id, resource_type, title, subtitle, exam_tag, description, topics_json, external_url, image_url, linked_quiz_id, is_featured, is_published, sort_order, created_at, updated_at
+            ) VALUES (?, 'syllabus', ?, 'UGC NET Paper I (General)', 'UGC NET Paper I', ?, ?, NULL, NULL, NULL, 0, 1, ?, ?, ?)`,
+            [u.id, u.title, u.description, JSON.stringify(u.topics), u.sort_order, nowP1, nowP1]
+          );
+        }
+        console.log(`✅ Seeded ${paper1Units.length} UGC NET Paper I syllabus units into lis_resources.`);
+      }
+
+      // One-time seed for additional high-search LIS FAQs if fewer than 4 FAQs exist
+      const [[{ cnt: faqCount }]] = await pool.query(`SELECT COUNT(*) AS cnt FROM lis_resources WHERE resource_type = 'faq'`);
+      if (Number(faqCount) <= 3) {
+        const nowFaq = new Date().toISOString();
+        const extraFaqs = [
+          { id: 'res_faq_4', exam_tag: 'UGC NET Paper I', title: 'What is the exam pattern and marking scheme for UGC NET Paper I and Paper II (LIS)?', description: 'UGC NET is a 3-hour single-session CBT exam with zero negative marking. Paper I has 50 MCQs (100 marks) testing Teaching & Research Aptitude, and Paper II (Library & Information Science, Code 59) has 100 MCQs (200 marks) — total 150 questions for 300 marks.', sort_order: 340 },
+          { id: 'res_faq_5', exam_tag: 'UGC NET LIS', title: 'Which units carry the highest weightage in UGC NET Library & Information Science?', description: 'Unit V (Classification, Cataloguing, RDA, MARC 21, Indexing), Unit VIII (Library Automation, Koha, DSpace, Digital Libraries), Unit IX (Research Methodology & Bibliometrics), and Unit II (Five Laws & Library Legislation) consistently contribute the highest share of Paper II questions.', sort_order: 350 },
+          { id: 'res_faq_6', exam_tag: 'KVS / NVS Librarian', title: 'What is the eligibility criteria for KVS and NVS Librarian recruitment?', description: 'Candidates generally need a Bachelor’s Degree in Library Science (BLIS) OR a Graduation degree with a 1-year Diploma in Library Science from a recognized institution, along with working knowledge of Hindi, English, and Computer Applications.', sort_order: 360 },
+          { id: 'res_faq_7', exam_tag: 'BLIS / MLIS', title: 'How should a BLIS or MLIS student start preparing for UGC NET JRF?', description: 'Begin by mapping your MLIS coursework to the 10 UGC NET Paper II units, read IGNOU eGyanKosh blocks alongside standard texts (Ranganathan & Krishan Kumar), solve the last 10 years of PYQs topic-wise on Evalnium, and take weekly full-length timed CBT mocks.', sort_order: 370 },
+          { id: 'res_faq_8', exam_tag: 'UGC NET LIS', title: 'Are Evalnium mock tests and practice certificates completely free?', description: 'Yes. All core Daily Quizzes, UGC NET PYQ papers, KVS/NVS Librarian mock tests, All-India leaderboards, doubt discussions, and practice merit certificates on Evalnium are free for LIS aspirants.', sort_order: 380 }
+        ];
+        for (const f of extraFaqs) {
+          await pool.query(
+            `INSERT IGNORE INTO lis_resources (
+              id, resource_type, title, subtitle, exam_tag, description, topics_json, external_url, image_url, linked_quiz_id, is_featured, is_published, sort_order, created_at, updated_at
+            ) VALUES (?, 'faq', ?, '', ?, ?, '[]', NULL, NULL, NULL, 0, 1, ?, ?, ?)`,
+            [f.id, f.title, f.exam_tag, f.description, f.sort_order, nowFaq, nowFaq]
+          );
+        }
+        console.log(`✅ Seeded ${extraFaqs.length} additional LIS FAQs into lis_resources.`);
+      }
     } catch (seedErr) {
       console.warn('LIS resources starter seed skipped:', seedErr.message);
     }
