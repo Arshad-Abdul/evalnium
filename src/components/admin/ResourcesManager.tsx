@@ -113,10 +113,12 @@ export const ResourcesManager: React.FC<ResourcesManagerProps> = ({ quizzes }) =
   const [quizPickerSearch, setQuizPickerSearch] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [showTypesModal, setShowTypesModal] = useState(false);
+  const [editingTypeSlug, setEditingTypeSlug] = useState<string | null>(null);
   const [newTypeLabel, setNewTypeLabel] = useState('');
   const [newTypeLayout, setNewTypeLayout] = useState<LisResourceLayout>('full_cards');
   const [newTypeOrder, setNewTypeOrder] = useState<number>(60);
   const [savingType, setSavingType] = useState(false);
+  const [typeModalBanner, setTypeModalBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [form, setForm] = useState<ResourceFormState>(EMPTY_FORM);
   const [statusBanner, setStatusBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -143,30 +145,59 @@ export const ResourcesManager: React.FC<ResourcesManagerProps> = ({ quizzes }) =
     }
   };
 
-  const handleAddResourceType = async (e: React.FormEvent) => {
+  const startEditResourceType = (t: LisResourceTypeDef) => {
+    setEditingTypeSlug(t.slug);
+    setNewTypeLabel(t.label);
+    setNewTypeLayout(t.layout);
+    setNewTypeOrder(t.sortOrder);
+    setTypeModalBanner(null);
+  };
+
+  const cancelEditResourceType = () => {
+    setEditingTypeSlug(null);
+    setNewTypeLabel('');
+    setNewTypeLayout('full_cards');
+    setNewTypeOrder(60);
+    setTypeModalBanner(null);
+  };
+
+  const handleSaveResourceType = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTypeLabel.trim()) return;
     setSavingType(true);
+    setTypeModalBanner(null);
     setStatusBanner(null);
+    const isEditing = Boolean(editingTypeSlug);
     try {
+      const payload: Record<string, any> = {
+        label: newTypeLabel.trim(),
+        layout: newTypeLayout,
+        sortOrder: Number(newTypeOrder) || 60,
+      };
+      if (editingTypeSlug) payload.slug = editingTypeSlug;
+
       const res = await fetch('/api/admin/resource-types', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({
-          label: newTypeLabel.trim(),
-          layout: newTypeLayout,
-          sortOrder: Number(newTypeOrder) || 60,
-        }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'Failed to add resource type.');
+      if (!res.ok) throw new Error(data.error || `Failed to ${isEditing ? 'update' : 'add'} resource type.`);
+      const savedLabel = data.type?.label || newTypeLabel.trim();
+      setEditingTypeSlug(null);
       setNewTypeLabel('');
-      setNewTypeOrder((prev) => prev + 10);
-      setStatusBanner({ type: 'success', text: `Resource type "${data.type?.label || newTypeLabel}" added permanently.` });
+      setNewTypeLayout('full_cards');
+      setNewTypeOrder((prev) => (isEditing ? 60 : prev + 10));
+      const msg = isEditing
+        ? `Resource type "${savedLabel}" updated.`
+        : `Resource type "${savedLabel}" added permanently.`;
+      setTypeModalBanner({ type: 'success', text: msg });
+      setStatusBanner({ type: 'success', text: msg });
       await loadResources();
     } catch (err: any) {
-      setStatusBanner({ type: 'error', text: err?.message || 'Error adding resource type.' });
+      const msg = err?.message || `Error ${isEditing ? 'updating' : 'adding'} resource type.`;
+      setTypeModalBanner({ type: 'error', text: msg });
     } finally {
       setSavingType(false);
     }
@@ -174,6 +205,7 @@ export const ResourcesManager: React.FC<ResourcesManagerProps> = ({ quizzes }) =
 
   const handleDeleteResourceType = async (t: LisResourceTypeDef) => {
     if (!window.confirm(`Delete custom resource type "${t.label}"?`)) return;
+    setTypeModalBanner(null);
     try {
       const res = await fetch(`/api/admin/resource-types/${encodeURIComponent(t.slug)}`, {
         method: 'DELETE',
@@ -181,10 +213,14 @@ export const ResourcesManager: React.FC<ResourcesManagerProps> = ({ quizzes }) =
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setStatusBanner({ type: 'error', text: data.error || 'Could not delete resource type.' });
+        const msg = data.error || 'Could not delete resource type.';
+        setTypeModalBanner({ type: 'error', text: msg });
         return;
       }
-      setStatusBanner({ type: 'success', text: `Deleted resource type "${t.label}".` });
+      if (editingTypeSlug === t.slug) cancelEditResourceType();
+      const msg = `Deleted resource type "${t.label}".`;
+      setTypeModalBanner({ type: 'success', text: msg });
+      setStatusBanner({ type: 'success', text: msg });
       await loadResources();
     } catch { }
   };
@@ -1006,7 +1042,10 @@ export const ResourcesManager: React.FC<ResourcesManagerProps> = ({ quizzes }) =
       {showTypesModal && (
         <div
           className="fixed inset-0 z-[80] bg-slate-900/60 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4"
-          onClick={() => setShowTypesModal(false)}
+          onClick={() => {
+            setShowTypesModal(false);
+            cancelEditResourceType();
+          }}
         >
           <div
             className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-xl max-h-[88vh] flex flex-col overflow-hidden"
@@ -1016,12 +1055,15 @@ export const ResourcesManager: React.FC<ResourcesManagerProps> = ({ quizzes }) =
               <div>
                 <h3 className="text-base font-extrabold text-slate-900">Manage Resource Types</h3>
                 <p className="text-[11px] text-slate-500 mt-0.5">
-                  Add custom sections (e.g. PYQ PDFs, Job Alerts, Journals) and choose their UI layout template.
+                  Add or edit sections (e.g. PYQ PDFs, Job Alerts, Journals) and choose their UI layout template.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setShowTypesModal(false)}
+                onClick={() => {
+                  setShowTypesModal(false);
+                  cancelEditResourceType();
+                }}
                 className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -1029,8 +1071,50 @@ export const ResourcesManager: React.FC<ResourcesManagerProps> = ({ quizzes }) =
             </div>
 
             <div className="p-5 overflow-y-auto space-y-5 text-xs">
-              <form onSubmit={handleAddResourceType} className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
-                <p className="font-bold text-slate-800">Add New Resource Type</p>
+              {typeModalBanner && (
+                <div
+                  className={`flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border text-xs font-medium ${
+                    typeModalBanner.type === 'success'
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                      : 'bg-rose-50 border-rose-200 text-rose-800'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    {typeModalBanner.type === 'success' ? (
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    ) : (
+                      <AlertCircle className="w-4 h-4 shrink-0" />
+                    )}
+                    <span>{typeModalBanner.text}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setTypeModalBanner(null)}
+                    className="p-0.5 rounded hover:bg-black/5 cursor-pointer shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
+              <form
+                onSubmit={handleSaveResourceType}
+                className={`p-4 rounded-xl border space-y-3 ${
+                  editingTypeSlug
+                    ? 'bg-indigo-50/40 border-indigo-200'
+                    : 'bg-slate-50 border-slate-200'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-bold text-slate-800">
+                    {editingTypeSlug ? 'Edit Resource Type' : 'Add New Resource Type'}
+                  </p>
+                  {editingTypeSlug && (
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-white border border-indigo-200 text-indigo-700">
+                      slug: {editingTypeSlug}
+                    </span>
+                  )}
+                </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <div className="sm:col-span-2">
                     <label className="block font-semibold text-slate-600 mb-1">Tab / Section Name *</label>
@@ -1067,14 +1151,29 @@ export const ResourcesManager: React.FC<ResourcesManagerProps> = ({ quizzes }) =
                     ))}
                   </select>
                 </div>
-                <div className="flex justify-end">
+                <div className="flex items-center justify-end gap-2">
+                  {editingTypeSlug && (
+                    <button
+                      type="button"
+                      onClick={cancelEditResourceType}
+                      className="px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 font-semibold cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  )}
                   <button
                     type="submit"
                     disabled={savingType}
                     className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold inline-flex items-center gap-1.5 cursor-pointer"
                   >
-                    {savingType ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
-                    <span>Add Type</span>
+                    {savingType ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : editingTypeSlug ? (
+                      <Pencil className="w-3.5 h-3.5" />
+                    ) : (
+                      <Plus className="w-3.5 h-3.5" />
+                    )}
+                    <span>{editingTypeSlug ? 'Save Changes' : 'Add Type'}</span>
                   </button>
                 </div>
               </form>
@@ -1084,8 +1183,14 @@ export const ResourcesManager: React.FC<ResourcesManagerProps> = ({ quizzes }) =
                 <div className="border border-slate-200 rounded-xl divide-y divide-slate-100 overflow-hidden">
                   {resourceTypes.map((t) => {
                     const count = resources.filter((r) => r.resourceType === t.slug).length;
+                    const isEditingRow = editingTypeSlug === t.slug;
                     return (
-                      <div key={t.slug} className="px-3.5 py-2.5 bg-white flex items-center justify-between gap-3">
+                      <div
+                        key={t.slug}
+                        className={`px-3.5 py-2.5 flex items-center justify-between gap-3 transition-colors ${
+                          isEditingRow ? 'bg-indigo-50/70' : 'bg-white'
+                        }`}
+                      >
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
                             <span className="font-bold text-slate-900">{t.label}</span>
@@ -1100,16 +1205,27 @@ export const ResourcesManager: React.FC<ResourcesManagerProps> = ({ quizzes }) =
                             Layout: <strong className="text-slate-700">{t.layout.replace('_', ' ')}</strong> · {count} items
                           </p>
                         </div>
-                        {!t.isSystem && (
+                        <div className="flex items-center gap-1 shrink-0">
                           <button
                             type="button"
-                            onClick={() => handleDeleteResourceType(t)}
-                            className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer"
-                            title="Delete custom type"
+                            onClick={() => startEditResourceType(t)}
+                            className="px-2 py-1.5 rounded-lg text-slate-600 hover:text-indigo-700 hover:bg-indigo-50 font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                            title="Edit resource type"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Pencil className="w-3.5 h-3.5" />
+                            <span>Edit</span>
                           </button>
-                        )}
+                          {!t.isSystem && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteResourceType(t)}
+                              className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer"
+                              title="Delete custom type"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </div>
                     );
                   })}
