@@ -64,20 +64,52 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
     [quizzes]
   );
 
-  // Dynamically derive exam filter pills from database examTag values (no hardcoded exam list)
+  const matchesSearchAndTab = (item: LisResource) => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      item.title.toLowerCase().includes(q) ||
+      (item.subtitle || '').toLowerCase().includes(q) ||
+      (item.examTag || '').toLowerCase().includes(q) ||
+      (item.description || '').toLowerCase().includes(q) ||
+      (item.topics || []).some((t) => t.toLowerCase().includes(q))
+    );
+  };
+
+  const normalizeExamPill = (rawPart: string): string => {
+    const cleaned = rawPart.replace(/\bUnit\s*\d+(\s*&\s*\d+)?\b/gi, '').replace(/[!]+$/g, '').trim();
+    if (!cleaned) return '';
+    const lower = cleaned.toLowerCase();
+    if (lower === 'kvs' || lower === 'nvs' || lower.includes('kvs') || lower.includes('nvs')) return 'KVS / NVS';
+    if (lower === 'blis' || lower === 'mlis') return 'BLIS / MLIS';
+    if (lower === 'ugc net' || lower === 'ugc net lis') return 'UGC NET LIS';
+    if (lower === 'set' || lower === 'state set') return 'State SET';
+    return cleaned;
+  };
+
+  // Derive clean, deduplicated exam filter pills relevant to the currently active tab
   const dynamicExamFilters = useMemo(() => {
-    const tagSet = new Set<string>();
-    for (const r of resources) {
+    const tabItems = resources.filter((r) => {
+      if (activeTab === 'syllabus') return r.resourceType === 'syllabus';
+      if (activeTab === 'books') return r.resourceType === 'book';
+      if (activeTab === 'guides') return r.resourceType === 'notes' || r.resourceType === 'guide';
+      if (activeTab === 'faq') return r.resourceType === 'faq';
+      return true;
+    });
+    const map = new Map<string, string>();
+    for (const r of tabItems) {
       const raw = (r.examTag || '').trim();
       if (!raw) continue;
-      // Split composite tags like "UGC NET / KVS / BLIS" and strip "Unit X" suffixes for clean top-level filters
-      const parts = raw.split('/').map((p) => p.replace(/\bUnit\s*\d+(\s*&\s*\d+)?\b/gi, '').trim()).filter(Boolean);
-      for (const p of parts) {
-        if (p.length >= 2) tagSet.add(p);
+      for (const part of raw.split('/')) {
+        const pill = normalizeExamPill(part);
+        if (pill.length >= 2) {
+          const key = pill.toLowerCase();
+          if (!map.has(key)) map.set(key, pill);
+        }
       }
     }
-    return ['all', ...Array.from(tagSet)];
-  }, [resources]);
+    return ['all', ...Array.from(map.values())];
+  }, [resources, activeTab]);
 
   const resolveLinkedQuizzes = (res: LisResource): Quiz[] => {
     const ids =
@@ -101,22 +133,24 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
 
   const matchesFilters = (item: LisResource) => {
     if (examTrack !== 'all') {
+      const itemPills = (item.examTag || '')
+        .split('/')
+        .map(normalizeExamPill)
+        .filter(Boolean)
+        .map((p) => p.toLowerCase());
       const haystack = `${item.examTag || ''} ${item.title || ''} ${item.subtitle || ''}`.toLowerCase();
-      if (!haystack.includes(examTrack.toLowerCase())) return false;
+      const target = examTrack.toLowerCase();
+      if (!itemPills.includes(target) && !haystack.includes(target)) return false;
     }
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      item.title.toLowerCase().includes(q) ||
-      (item.subtitle || '').toLowerCase().includes(q) ||
-      (item.examTag || '').toLowerCase().includes(q) ||
-      (item.description || '').toLowerCase().includes(q) ||
-      (item.topics || []).some((t) => t.toLowerCase().includes(q))
-    );
+    return matchesSearchAndTab(item);
   };
 
+  // Strictly sort syllabus units by sortOrder ASC so Unit V never jumps ahead of Unit III
   const syllabusUnits = useMemo(
-    () => resources.filter((r) => r.resourceType === 'syllabus' && matchesFilters(r)),
+    () =>
+      resources
+        .filter((r) => r.resourceType === 'syllabus' && matchesFilters(r))
+        .sort((a, b) => (a.sortOrder ?? 100) - (b.sortOrder ?? 100)),
     [resources, searchQuery, examTrack]
   );
   const books = useMemo(
@@ -214,7 +248,10 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setActiveTab(tab.id as any)}
+                  onClick={() => {
+                    setActiveTab(tab.id as any);
+                    setExamTrack('all');
+                  }}
                   className={`px-2.5 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer flex items-center gap-1.5 ${
                     active ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
                   }`}
@@ -550,7 +587,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                           </button>
                         )}
 
-                        {book.externalUrl ? (
+                        {book.externalUrl && (
                           <a
                             href={book.externalUrl}
                             target="_blank"
@@ -560,14 +597,6 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                             <span>Open</span>
                             <ExternalLink className="w-3 h-3 text-slate-400" />
                           </a>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setDetailResource(book)}
-                            className="text-xs font-medium text-slate-500 hover:text-slate-900 cursor-pointer"
-                          >
-                            Details →
-                          </button>
                         )}
                       </div>
                     </article>
