@@ -51,6 +51,12 @@ function getIconForLayout(layout: LisResourceLayout, slug: string) {
   return FolderOpen;
 }
 
+function getYouTubeThumbnail(url?: string): string | null {
+  if (!url) return null;
+  const match = url.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+  return match ? `https://i.ytimg.com/vi/${match[1]}/hqdefault.jpg` : null;
+}
+
 export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
   quizzes,
   onSelectQuiz,
@@ -64,6 +70,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
   const [examTrack, setExamTrack] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSyllabusGroup, setSelectedSyllabusGroup] = useState<string>('');
+  const [selectedTimelineGroup, setSelectedTimelineGroup] = useState<string>('');
   const [selectedUnitId, setSelectedUnitId] = useState<string | null>(null);
   const [openFaqId, setOpenFaqId] = useState<string | null>(null);
   const [detailResource, setDetailResource] = useState<LisResource | null>(null);
@@ -241,6 +248,30 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
     return visibleSplitUnits.find((u) => u.id === selectedUnitId) || visibleSplitUnits[0];
   }, [visibleSplitUnits, selectedUnitId]);
 
+  // Timeline Grouping (multiple roadmaps / study plans stay cleanly separated)
+  const timelineGroups = useMemo(() => {
+    if (activeTypeDef?.layout !== 'timeline') return [];
+    const counts = new Map<string, number>();
+    for (const item of activeItems) {
+      const grp = (item.examTag || 'General Roadmap').trim();
+      counts.set(grp, (counts.get(grp) || 0) + 1);
+    }
+    return Array.from(counts.entries()).map(([name, count]) => ({ name, count }));
+  }, [activeItems, activeTypeDef]);
+
+  const activeTimelineGroup = useMemo(() => {
+    if (timelineGroups.length === 0) return '';
+    if (selectedTimelineGroup && timelineGroups.some((g) => g.name === selectedTimelineGroup)) {
+      return selectedTimelineGroup;
+    }
+    return timelineGroups[0].name;
+  }, [timelineGroups, selectedTimelineGroup]);
+
+  const visibleTimelineSteps = useMemo(() => {
+    if (!activeTimelineGroup) return activeItems;
+    return activeItems.filter((item) => (item.examTag || 'General Roadmap').trim() === activeTimelineGroup);
+  }, [activeItems, activeTimelineGroup]);
+
   const activeUnitQuizzes = activeUnit ? resolveLinkedQuizzes(activeUnit) : [];
   const detailQuizzes = detailResource ? resolveLinkedQuizzes(detailResource) : [];
 
@@ -248,6 +279,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
     setActiveTabSlug(slug);
     setExamTrack('all');
     setSelectedSyllabusGroup('');
+    setSelectedTimelineGroup('');
     setSelectedUnitId(null);
     setShowMoreMenu(false);
   };
@@ -951,6 +983,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               {activeItems.map((item) => {
                 const linked = resolveLinkedQuizzes(item);
+                const thumbUrl = item.imageUrl || getYouTubeThumbnail(item.externalUrl);
                 return (
                   <article
                     key={item.id}
@@ -958,13 +991,22 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                     className="group bg-white rounded-xl border border-slate-200 hover:border-indigo-300 hover:shadow-md transition-all overflow-hidden flex flex-col cursor-pointer"
                   >
                     <div className="relative aspect-video bg-slate-100 border-b border-slate-100 overflow-hidden flex items-center justify-center">
-                      {item.imageUrl ? (
-                        <img
-                          src={item.imageUrl}
-                          alt={item.title}
-                          loading="lazy"
-                          className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform"
-                        />
+                      {thumbUrl ? (
+                        <>
+                          <img
+                            src={thumbUrl}
+                            alt={item.title}
+                            loading="lazy"
+                            className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform"
+                          />
+                          {item.externalUrl && (
+                            <div className="absolute inset-0 bg-slate-900/15 group-hover:bg-slate-900/25 transition-colors flex items-center justify-center">
+                              <div className="w-12 h-12 rounded-full bg-white/95 shadow-md flex items-center justify-center text-indigo-600 group-hover:scale-105 transition-transform">
+                                <Play className="w-5 h-5 fill-indigo-600 ml-0.5" />
+                              </div>
+                            </div>
+                          )}
+                        </>
                       ) : (
                         <div className="flex flex-col items-center justify-center gap-2 text-slate-400 p-4 text-center">
                           <div className="w-12 h-12 rounded-full bg-white border border-slate-200 shadow-xs flex items-center justify-center text-indigo-600 group-hover:scale-105 transition-transform">
@@ -1043,9 +1085,58 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
 
           {/* ==================== LAYOUT 7: TIMELINE / ROADMAP (Study Plans, Prep Phases, Exam Dates) ==================== */}
           {activeTypeDef?.layout === 'timeline' && (
-            <div className="relative pl-8 sm:pl-10 space-y-5">
-              <div className="absolute left-3.5 sm:left-4 top-3 bottom-3 w-px bg-slate-200" />
-              {activeItems.map((step, idx) => {
+            <div className="space-y-5">
+              {timelineGroups.length > 1 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {timelineGroups.slice(0, 3).map((g) => {
+                    const isActiveGroup = activeTimelineGroup === g.name;
+                    return (
+                      <button
+                        key={g.name}
+                        type="button"
+                        onClick={() => setSelectedTimelineGroup(g.name)}
+                        className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer flex items-center gap-2 ${
+                          isActiveGroup
+                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                            : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300 hover:bg-slate-50'
+                        }`}
+                      >
+                        <span>{g.name}</span>
+                        <span className={`text-[11px] font-mono px-1.5 py-0.5 rounded ${isActiveGroup ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'}`}>
+                          {g.count}
+                        </span>
+                      </button>
+                    );
+                  })}
+
+                  {timelineGroups.length > 3 && (
+                    <select
+                      value={timelineGroups.slice(3).some((g) => g.name === activeTimelineGroup) ? activeTimelineGroup : ''}
+                      onChange={(e) => {
+                        if (e.target.value) setSelectedTimelineGroup(e.target.value);
+                      }}
+                      className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border cursor-pointer transition-colors ${
+                        timelineGroups.slice(3).some((g) => g.name === activeTimelineGroup)
+                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                          : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
+                      }`}
+                    >
+                      <option value="" className="bg-white text-slate-700">
+                        More Timelines (+{timelineGroups.length - 3})…
+                      </option>
+                      {timelineGroups.slice(3).map((g) => (
+                        <option key={g.name} value={g.name} className="bg-white text-slate-800">
+                          {g.name} ({g.count} steps)
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              )}
+
+              <div className="relative pl-8 sm:pl-10 space-y-5">
+                <div className="absolute left-3.5 sm:left-4 top-3 bottom-3 w-px bg-slate-200" />
+                {visibleTimelineSteps.map((step, idx) => {
                 const linked = resolveLinkedQuizzes(step);
                 return (
                   <div key={step.id} className="relative">
@@ -1122,6 +1213,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                   </div>
                 );
               })}
+              </div>
             </div>
           )}
 
