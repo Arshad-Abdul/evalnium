@@ -316,15 +316,20 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
       {/* Dynamic Hero Showcase Carousel */}
       <HeroBannerCarousel quizzes={publishedQuizzes} onSelectQuiz={handleStartExamAttempt} />
 
-      {/* Clean Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pb-1">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-            Examination Catalog
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            {publishedQuizzes.length} {publishedQuizzes.length === 1 ? 'paper' : 'papers'} available for practice and timed assessment
-          </p>
+      {/* Top Header Card — Unified across Exams, Rankings, Doubts, Resources & About */}
+      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="p-2 rounded-lg border border-slate-200 bg-slate-50 text-indigo-600 shrink-0">
+            <BookOpen className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-900">
+              Examination Catalog
+            </h1>
+            <p className="text-xs text-slate-500 font-medium mt-0.5">
+              {publishedQuizzes.length} {publishedQuizzes.length === 1 ? 'paper' : 'papers'} available for practice and timed assessment
+            </p>
+          </div>
         </div>
 
         <button
@@ -336,11 +341,11 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
             }
             setShowHistoryModal(true);
           }}
-          className="px-3.5 py-2 rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 text-xs font-semibold flex items-center justify-center gap-2 transition-colors shadow-2xs cursor-pointer self-start sm:self-auto"
+          className="px-3.5 py-2 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-800 border border-slate-200 text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer self-start sm:self-auto shrink-0"
         >
           <History className="w-3.5 h-3.5 text-slate-500" />
           <span>My Scorecards</span>
-          <span className="font-mono text-[11px] bg-slate-100 text-slate-700 px-1.5 py-0.2 rounded">
+          <span className="font-mono text-[11px] bg-white border border-slate-200 text-slate-700 px-1.5 py-0.2 rounded">
             {myAttempts.length}
           </span>
         </button>
