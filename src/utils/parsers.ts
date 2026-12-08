@@ -267,13 +267,13 @@ export function detectAndExtractMatchFollowing(rawText: string): MatchFollowingE
     let listIITitle = 'List II';
 
     // Auto-detect custom column headings e.g. "List I (Name of Canon) List II (No. of Canons)"
-    const headerMatch = cleanStem.match(/(?:List\s*I|सूची\s*I|Column\s*A|खण्ड\s*A)\s*(\([^\)]+\)|:[^\n\r\(\)]+)?\s*(?:List\s*II|सूची\s*II|Column\s*B|खण्ड\s*B)\s*(\([^\)]+\)|:[^\n\r\(\)]+)?\s*$/i);
+    const headerMatch = cleanStem.match(/(?:List[\s\-–—]*I|सूची[\s\-–—]*I|Column[\s\-–—]*A|खण्ड[\s\-–—]*A)\s*(\([^\)]+\)|:[^\n\r\(\)]+)?\s*(?:List[\s\-–—]*II|सूची[\s\-–—]*II|Column[\s\-–—]*B|खण्ड[\s\-–—]*B)\s*(\([^\)]+\)|:[^\n\r\(\)]+)?\s*$/i);
     if (headerMatch) {
       if (headerMatch[1]) listITitle = `List I ${headerMatch[1].trim()}`;
       if (headerMatch[2]) listIITitle = `List II ${headerMatch[2].trim()}`;
       cleanStem = cleanStem.substring(0, headerMatch.index).trim();
     } else {
-      cleanStem = cleanStem.replace(/List\s*I\s*(?:\([^\)]*\))?\s*List\s*II\s*(?:\([^\)]*\))?\s*$/i, '').trim();
+      cleanStem = cleanStem.replace(/List[\s\-–—]*I\s*(?:\([^\)]*\))?\s*List[\s\-–—]*II\s*(?:\([^\)]*\))?\s*$/i, '').trim();
     }
     if (!cleanStem) cleanStem = 'Match the items of List I with List II:';
 
@@ -289,13 +289,16 @@ export function detectAndExtractMatchFollowing(rawText: string): MatchFollowingE
     };
   }
 
-  // Pattern 2: Sequential List I: A. ... B. ... C. ... D. ... List II: I. ... II. ... III. ... IV. ...
-  const seqRegex = /(?:List\s*I|सूची\s*I|खण्ड\s*A)[\s\S]*?(?:(?:^|\s)(?:A\.|\(A\)|1\.|\(1\))\s*)([\s\S]+?)\s*(?:(?:B\.|\(B\)|2\.|\(2\))\s*)([\s\S]+?)\s*(?:(?:C\.|\(C\)|3\.|\(3\))\s*)([\s\S]+?)\s*(?:(?:D\.|\(D\)|4\.|\(4\))\s*)([\s\S]+?)\s*(?:List\s*II|सूची\s*II|खण्ड\s*B)[\s\S]*?(?:(?:^|\s)(?:I\.|\(I\)|1\.|\(1\))\s*)([\s\S]+?)\s*(?:(?:II\.|\(II\)|2\.|\(2\))\s*)([\s\S]+?)\s*(?:(?:III\.|\(III\)|3\.|\(3\))\s*)([\s\S]+?)\s*(?:(?:IV\.|\(IV\)|4\.|\(4\))\s*)([\s\S]+?)(?=(?:\s*(?:Choose the correct|Select the correct|Options?|Codes?:?|$)))/i;
+  // Pattern 2: Sequential List I / LIST-I: A. ... B. ... C. ... D. ... List II / LIST-II: I. ... II. ... III. ... IV. ...
+  // Line-anchored header check avoids matching "LIST-I" inside an introductory prompt like "Match LIST-I with LIST-II:"
+  const seqRegex = /(?:^|\n)\s*(?:List[\s\-–—]*I|सूची[\s\-–—]*I|Column[\s\-–—]*A|खण्ड[\s\-–—]*A)(?:\s*(\([^\)]+\)|:[^\n\r]*))?\s*:?\s*(?:\n|\s)+(?:(?:A\.|\(A\)|1\.|\(1\))\s*)([\s\S]+?)\s+(?:(?:B\.|\(B\)|2\.|\(2\))\s*)([\s\S]+?)\s+(?:(?:C\.|\(C\)|3\.|\(3\))\s*)([\s\S]+?)\s+(?:(?:D\.|\(D\)|4\.|\(4\))\s*)([\s\S]+?)\s+(?:List[\s\-–—]*II|सूची[\s\-–—]*II|Column[\s\-–—]*B|खण्ड[\s\-–—]*B)(?:\s*(\([^\)]+\)|:[^\n\r]*))?\s*:?\s*(?:\n|\s)+(?:(?:I\.|\(I\)|1\.|\(1\))\s*)([\s\S]+?)\s+(?:(?:II\.|\(II\)|2\.|\(2\))\s*)([\s\S]+?)\s+(?:(?:III\.|\(III\)|3\.|\(3\))\s*)([\s\S]+?)\s+(?:(?:IV\.|\(IV\)|4\.|\(4\))\s*)([\s\S]+?)(?=(?:\s*(?:Choose the correct|Select the correct|Options?|Codes?:?|$)))/i;
 
   const m2 = text.match(seqRegex);
   if (m2) {
-    const listI = [m2[1].trim(), m2[2].trim(), m2[3].trim(), m2[4].trim()];
-    const listII = [m2[5].trim(), m2[6].trim(), m2[7].trim(), m2[8].trim()];
+    const headerIExtra = (m2[1] || '').replace(/:$/, '').trim();
+    const listI = [m2[2].trim(), m2[3].trim(), m2[4].trim(), m2[5].trim()];
+    const headerIIExtra = (m2[6] || '').replace(/:$/, '').trim();
+    const listII = [m2[7].trim(), m2[8].trim(), m2[9].trim(), m2[10].trim()];
 
     const matchIndex = m2.index || 0;
     let cleanStem = text.substring(0, matchIndex).trim();
@@ -303,12 +306,9 @@ export function detectAndExtractMatchFollowing(rawText: string): MatchFollowingE
     let listITitle = 'List I';
     let listIITitle = 'List II';
 
-    const seqHeaderI = text.match(/(?:List\s*I|सूची\s*I|Column\s*A|खण्ड\s*A)\s*(\([^\)]+\)|:[^\n\r\(\)]+)/i);
-    const seqHeaderII = text.match(/(?:List\s*II|सूची\s*II|Column\s*B|खण्ड\s*B)\s*(\([^\)]+\)|:[^\n\r\(\)]+)/i);
-    if (seqHeaderI && seqHeaderI[1]) listITitle = `List I ${seqHeaderI[1].trim()}`;
-    if (seqHeaderII && seqHeaderII[1]) listIITitle = `List II ${seqHeaderII[1].trim()}`;
+    if (headerIExtra) listITitle = `List I ${headerIExtra}`;
+    if (headerIIExtra) listIITitle = `List II ${headerIIExtra}`;
 
-    cleanStem = cleanStem.replace(/List\s*I\s*(?:\([^\)]*\))?.*$/i, '').trim();
     if (!cleanStem) cleanStem = 'Match the items of List I with List II:';
 
     return {
@@ -489,15 +489,30 @@ export function extractComprehensionPassage(rawText: string): ComprehensionPassa
   if (!rawText) return null;
   const text = rawText.trim();
 
+  // Pattern 1: Explicit "Passage: ... \n Question: ..." format (handles both '?' and ':' ending prompts)
+  const explicitPassagePrefix = /^(?:Reading\s+Passage|Comprehension\s+Passage|Passage|Comprehension|गद्यांश)\s*:\s*/i;
+  if (explicitPassagePrefix.test(text)) {
+    const bodyWithoutPrefix = text.replace(explicitPassagePrefix, '').trim();
+    const explicitQMatch = bodyWithoutPrefix.match(/\n+\s*(?:Question|Q(?:\.\s*\d+)?|प्रश्न)\s*:\s*([\s\S]+)$/i);
+    if (explicitQMatch && explicitQMatch.index !== undefined) {
+      const passage = deduplicatePassage(bodyWithoutPrefix.substring(0, explicitQMatch.index).trim());
+      const question = explicitQMatch[1].trim();
+      if (passage && question) {
+        return { passage, question };
+      }
+    }
+  }
+
   const compPrefixRegex = /^(?:Comprehension\s*:?\s*)?Read the (?:following )?passage (?:carefully )?and answer the question(?:s)?(?:\s*given below)?\s*:?\s*/i;
-  const isComp = compPrefixRegex.test(text) ||
+  const isComp = explicitPassagePrefix.test(text) ||
+    compPrefixRegex.test(text) ||
     /^(?:Directions?\s*:?\s*)?Read the (?:following )?passage/i.test(text) ||
     /^(?:गद्यांश|निर्देश)\s*:?\s*(?:निम्नलिखित\s*)?गद्यांश को पढ़कर/i.test(text) ||
     /\b(?:Comprehension\s*:?\s*)?Read the (?:following )?passage/i.test(text);
 
   if (!isComp) return null;
 
-  let body = text.replace(compPrefixRegex, '').trim();
+  let body = text.replace(explicitPassagePrefix, '').replace(compPrefixRegex, '').trim();
   // Strip PDF header/footer artifacts e.g. "28 | P age", "30 | Page", "Page 28 of 50"
   body = body.replace(/\b\d+\s*\|\s*P\s*age\b/gi, '')
     .replace(/\b\d+\s*\|\s*Page\b/gi, '')
@@ -885,13 +900,21 @@ export function parseCSV(csvContent: string): ParseResult {
       let optE = colMap.optE !== -1 ? row[colMap.optE] : (colMap.answer !== 5 ? (row[5] || '') : '');
 
       let rawAns = colMap.answer !== -1 ? row[colMap.answer] : (row[5] || '');
-      let answer = rawAns.toUpperCase().replace('OPTION ', '').trim();
-      if (['1', '2', '3', '4', '5'].includes(answer)) {
-        answer = String.fromCharCode(64 + parseInt(answer, 10));
-      }
-      if (!['A', 'B', 'C', 'D', 'E'].includes(answer)) {
-        answer = 'A';
-      }
+      let cleanedAns = rawAns.toUpperCase().replace(/OPTION\s*/g, '').trim();
+      // Detect Multiple-Select answers (e.g. "A, C" or "A, B, D" or "1, 3")
+      const multiTokens = cleanedAns
+        .split(/[\s,&+/]+/)
+        .map((t) => {
+          const clean = t.replace(/[^A-E1-5]/g, '');
+          if (['1', '2', '3', '4', '5'].includes(clean)) {
+            return String.fromCharCode(64 + parseInt(clean, 10));
+          }
+          return clean;
+        })
+        .filter((t) => ['A', 'B', 'C', 'D', 'E'].includes(t));
+      const uniqueMultiAnswers = Array.from(new Set(multiTokens));
+      const isMultiSelectAnswer = uniqueMultiAnswers.length >= 2;
+      let answer = uniqueMultiAnswers[0] || 'A';
 
       let expEng = colMap.expEng !== -1 ? row[colMap.expEng] : '';
       let expHin = colMap.expHin !== -1 ? row[colMap.expHin] : '';
@@ -929,7 +952,7 @@ export function parseCSV(csvContent: string): ParseResult {
       const matchData = detectAndExtractMatchFollowing(qText || qEng || '');
       let effectiveQuestionText = qText;
       let effectiveQuestionEnglish = qEng;
-      let questionType: 'mcq' | 'multiple_select' | 'match_following' = 'mcq';
+      let questionType: 'mcq' | 'multiple_select' | 'match_following' = isMultiSelectAnswer ? 'multiple_select' : 'mcq';
       let listI: string[] | undefined = undefined;
       let listII: string[] | undefined = undefined;
       let listITitle: string | undefined = undefined;
@@ -982,6 +1005,7 @@ export function parseCSV(csvContent: string): ParseResult {
             { id: 'B', text: 'Option B' }
           ],
           correctOptionId: answer,
+          correctOptionIds: isMultiSelectAnswer ? uniqueMultiAnswers : undefined,
           explanation: finalExplanation,
           isValid: true,
         });
@@ -1006,13 +1030,20 @@ export function parseCSV(csvContent: string): ParseResult {
       const optD = row[startOptIdx + 3] || '';
 
       let rawAns = row[startOptIdx + 4] || '';
-      let answer = rawAns.toUpperCase().replace('OPTION ', '').trim();
-      if (['1', '2', '3', '4'].includes(answer)) {
-        answer = String.fromCharCode(64 + parseInt(answer, 10));
-      }
-      if (!['A', 'B', 'C', 'D'].includes(answer)) {
-        answer = 'A';
-      }
+      const cleanedAns2 = rawAns.toUpperCase().replace(/OPTION\s*/g, '').trim();
+      const multiTokens2 = cleanedAns2
+        .split(/[\s,&+/]+/)
+        .map((t) => {
+          const clean = t.replace(/[^A-E1-5]/g, '');
+          if (['1', '2', '3', '4', '5'].includes(clean)) {
+            return String.fromCharCode(64 + parseInt(clean, 10));
+          }
+          return clean;
+        })
+        .filter((t) => ['A', 'B', 'C', 'D', 'E'].includes(t));
+      const uniqueMultiAnswers2 = Array.from(new Set(multiTokens2));
+      const isMultiSelectAnswer = uniqueMultiAnswers2.length >= 2;
+      let answer = uniqueMultiAnswers2[0] || 'A';
 
       const exp = row[startOptIdx + 5] || '';
 
@@ -1037,7 +1068,7 @@ export function parseCSV(csvContent: string): ParseResult {
       // Auto-detect match-the-following lists if present
       const matchData = detectAndExtractMatchFollowing(qText);
       let effectiveQText = qText;
-      let questionType: 'mcq' | 'multiple_select' | 'match_following' = 'mcq';
+      let questionType: 'mcq' | 'multiple_select' | 'match_following' = isMultiSelectAnswer ? 'multiple_select' : 'mcq';
       let listI: string[] | undefined = undefined;
       let listII: string[] | undefined = undefined;
       let listITitle: string | undefined = undefined;

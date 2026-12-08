@@ -111,62 +111,136 @@ export const QuizImporter: React.FC<QuizImporterProps> = ({ onParsedResult }) =>
     }, 200);
   };
 
-  const handleDownloadSingleCSVTemplate = () => {
-    const csvContent = `"Question","Option A","Option B","Option C","Option D","Correct Answer","Explanation"
-"Who coined the term 'Bibliometrics' in 1969?","Paul Otlet","Alan Pritchard","S.R. Ranganathan","Vassily Nalimov","B","Alan Pritchard coined Bibliometrics in 1969."
-"What does PMEST stand for in Colon Classification?","Personality Matter Energy Space Time","Print Media Electronic System Text","Process Method Entity Source Topic","Primary Main Element Secondary Tertiary","A","PMEST stands for Personality, Matter, Energy, Space, Time."`;
-
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const triggerDownload = (content: string, filename: string, mimeType: string) => {
+    const blob = new Blob([content], { type: mimeType });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'sample_single_language_quiz.csv';
+    a.download = filename;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadSingleCSVTemplate = () => {
+    const csvContent = `"Question","Option A","Option B","Option C","Option D","Correct Answer","Explanation"
+"Who coined the term 'Bibliometrics' in 1969?","Paul Otlet","Alan Pritchard","S.R. Ranganathan","Vassily Nalimov","B","Alan Pritchard coined Bibliometrics in 1969."
+"Which of the following are examples of post-coordinate indexing systems? (Select all that apply)","Zatocoding System","Cyclic Index","Batten Cards","NEPHIS","A, C","Zatocoding and Batten Cards are post-coordinate indexing systems; Cyclic Index and NEPHIS are pre-coordinate."
+"Match LIST-I with LIST-II:
+LIST-I (Periodical):
+A. INIS Atomindex
+B. Indian Science Abstracts
+C. Indian Library Science Abstracts
+D. Referativnyi Zhurnal
+LIST-II (Year):
+I. 1965
+II. 1967
+III. 1953
+IV. 1970","A-I, B-III, C-IV, D-II","A-II, B-I, C-IV, D-III","A-IV, B-I, C-II, D-III","A-III, B-II, C-I, D-IV","C","INIS Atomindex (1970), Indian Science Abstracts (1965), ILSA (1967), and Referativnyi Zhurnal (1953)."
+"Arrange the following stages of classifying books in proper order:
+A. Determining specific subject of the book
+B. Allotting class numbers
+C. Assigning subject headings
+D. Assigning book numbers","A, B, D, C","B, A, C, D","D, C, B, A","A, C, B, D","A","First determine specific subject (A), allot class number (B), assign book number (D), then assign subject headings (C)."
+"Passage:
+The Library Freedom Project is a partnership among librarians, technologists, and advocates aimed at teaching librarians about privacy rights and digital tools such as HTTPS and TOR to protect library patrons from surveillance.
+
+Question: Who are the primary partners in the Library Freedom Project?","Publishers and Vendors","Librarians and Technologists","Telecom Providers","Search Engines","B","According to the passage, the Library Freedom Project is a partnership among librarians, technologists, and advocates."`;
+
+    triggerDownload(csvContent, 'evalnium_all_question_types_sample.csv', 'text/csv;charset=utf-8;');
   };
 
   const handleDownloadBilingualCSVTemplate = () => {
     const csvContent = `"Question_Number","Question_English","Question_Hindi","Option_A","Option_B","Option_C","Option_D","Correct_Answer","Explanation_English","Explanation_Hindi"
 "1","Who coined the term 'Bibliometrics' in 1969?","1969 में बिब्लियोमेट्रिक्स शब्द का प्रतिपादन किसने किया था?","Paul Otlet (पॉल ओटलेट)","Alan Pritchard (एलन प्रिचर्ड)","S.R. Ranganathan (एस.आर. रंगनाथन)","Vassily Nalimov (वसीली नलीमोव)","B","Alan Pritchard coined Bibliometrics in 1969.","एलन प्रिचर्ड ने 1969 में यह शब्द दिया।"
-"2","Paul Otlet first utilized 'bibliométrie' in which publication?","पॉल ओटलेट ने 1934 में किस पुस्तक में 'bibliométrie' लिखा?","Traité de Documentation","Classification Décimale Universelle","Manuel de la Documentation","Sciences de l'information","A","Paul Otlet used it in Traité de Documentation (1934).","पॉल ओटलेट ने ट्रेट डी डॉक्यूमेंटेशन (1934) में इसका प्रयोग किया।"`;
+"2","Match LIST-I with LIST-II:
+LIST-I (Law):
+A. Bradford's Law
+B. Lotka's Law
+C. Zipf's Law
+D. Ranganathan's Laws
+LIST-II (Focus):
+I. Author Productivity
+II. Word Frequency
+III. Journal Scattering
+IV. Library Science Principles","सूची-I को सूची-II से सुमेलित कीजिए:
+LIST-I (नियम):
+A. ब्रैडफोर्ड का नियम
+B. लोटका का नियम
+C. ज़िफ़ का नियम
+D. रंगनाथन के नियम
+LIST-II (विषय):
+I. लेखक उत्पादकता
+II. शब्द आवृत्ति
+III. पत्रिका बिखराव
+IV. पुस्तकालय विज्ञान के सूत्र","A-III, B-I, C-II, D-IV","A-I, B-II, C-III, D-IV","A-II, B-III, C-I, D-IV","A-IV, B-I, C-II, D-III","A","Bradford (Scattering), Lotka (Author Productivity), Zipf (Word Frequency), Ranganathan (Library Science).","ब्रैडफोर्ड (बिखराव), लोटका (लेखक उत्पादकता), ज़िफ़ (शब्द आवृत्ति), रंगनाथन (पुस्तकालय विज्ञान)।"`;
 
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'sample_bilingual_quiz.csv';
-    a.click();
-    URL.revokeObjectURL(url);
+    triggerDownload(csvContent, 'evalnium_bilingual_sample.csv', 'text/csv;charset=utf-8;');
+  };
+
+  const getAllTypesPlainSample = () => `Question 1
+Who coined the term 'Bibliometrics' in 1969?
+A) Paul Otlet
+B) Alan Pritchard
+C) S.R. Ranganathan
+D) Vassily Nalimov
+Answer: B
+Explanation: Alan Pritchard coined Bibliometrics in 1969.
+
+Question 2
+Match LIST-I with LIST-II:
+LIST-I (Periodical):
+A. INIS Atomindex
+B. Indian Science Abstracts
+C. Indian Library Science Abstracts
+D. Referativnyi Zhurnal
+LIST-II (Year):
+I. 1965
+II. 1967
+III. 1953
+IV. 1970
+A) A-I, B-III, C-IV, D-II
+B) A-II, B-I, C-IV, D-III
+C) A-IV, B-I, C-II, D-III
+D) A-III, B-II, C-I, D-IV
+Answer: C
+Explanation: INIS Atomindex (1970), Indian Science Abstracts (1965), ILSA (1967), Referativnyi Zhurnal (1953).
+
+Question 3
+Arrange the following models of communication in chronological order:
+A. Lasswell's Model
+B. Gerbner's Model
+C. Berlo's SMCR Model
+D. Dance's Helical Model
+A) A, B, C, D
+B) B, A, C, D
+C) A, C, B, D
+D) D, C, B, A
+Answer: A
+Explanation: Lasswell (1948), Gerbner (1956), Berlo (1960), Dance (1967).
+
+Question 4
+Passage:
+The Library Freedom Project is a partnership among librarians, technologists, and advocates aimed at protecting library patrons from digital surveillance using tools like HTTPS and TOR.
+
+Question: Which browser is mentioned in the passage for user anonymity?
+A) Chrome
+B) TOR
+C) Safari
+D) Edge
+Answer: B
+Explanation: The passage mentions TOR as a tool for user anonymity and privacy.`;
+
+  const handleDownloadMarkdownSample = () => {
+    const mdContent = `# LIS Sample Quiz (All Question Types)\n\n${getAllTypesPlainSample()}`;
+    triggerDownload(mdContent, 'evalnium_all_question_types_sample.md', 'text/markdown;charset=utf-8;');
+  };
+
+  const handleDownloadTextSample = () => {
+    triggerDownload(getAllTypesPlainSample(), 'evalnium_all_question_types_sample.txt', 'text/plain;charset=utf-8;');
   };
 
   const handleLoadSampleText = () => {
-    const sample = `Question 1 [Unit 1: Epistemological Development]
-English: Who coined the term 'Bibliometrics' in his seminal 1969 paper, officially replacing E. Wyndham Hulme's older term 'Statistical Bibliography'?
-
-हिन्दी: 1969 में अपने प्रसिद्ध शोध पत्र में 'बिब्लियोमेट्रिक्स' शब्द का प्रतिपादन किसने किया था?
-
-Options / विकल्प:
-A) Paul Otlet (पॉल ओटलेट)
-B) Alan Pritchard (एलन प्रिचर्ड)
-C) S.R. Ranganathan (एस.आर. रंगनाथन)
-D) Vassily Nalimov (वसीली नलीमोव)
-Answer: B
-Explanation: Alan Pritchard coined Bibliometrics in 1969 in his paper "Statistical Bibliography or Bibliometrics?".
-
-Question 2 [Unit 1: Epistemological Development]
-English: Paul Otlet first utilized the French equivalent term 'bibliométrie' in which of his landmark publications in 1934?
-
-हिन्दी: पॉल ओटलेट ने 1934 में अपने किस प्रकाशन में पहली बार 'bibliométrie' का उपयोग किया था?
-
-Options / विकल्प:
-A) Traité de Documentation (ट्रेट डी डॉक्यूमेंटेशन)
-B) Classification Décimale Universelle
-C) Manuel de la Documentation
-D) Sciences de l'information
-Answer: A
-Explanation: Paul Otlet used 'bibliométrie' in Traité de Documentation (1934).`;
-
-    setPastedText(sample);
+    setPastedText(getAllTypesPlainSample());
     setActiveInputType('paste');
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
@@ -267,14 +341,20 @@ Explanation: Paul Otlet used 'bibliométrie' in Traité de Documentation (1934).
           </div>
         </div>
 
-        <div className="bg-white p-3.5 rounded-xl flex items-center space-x-3 border border-indigo-200 shadow-xs">
-          <div className="p-2 rounded-lg bg-indigo-50 text-indigo-600">
-            <FileCode className="w-5 h-5" />
-          </div>
-          <div>
+        <div className="bg-white p-3.5 rounded-xl flex flex-col justify-between border border-indigo-200 shadow-xs space-y-2">
+          <div className="flex items-center space-x-2">
+            <div className="p-1.5 rounded-lg bg-indigo-50 text-indigo-600">
+              <FileCode className="w-4 h-4" />
+            </div>
             <h4 className="text-xs font-bold text-slate-900">Markdown (.md)</h4>
-            <p className="text-[11px] text-slate-500 font-medium">Q1., A) B) C) D), Ans: B</p>
           </div>
+          <button
+            onClick={handleDownloadMarkdownSample}
+            className="text-[11px] text-indigo-700 font-bold hover:underline flex items-center space-x-1"
+          >
+            <Download className="w-3 h-3" />
+            <span>Download .md Sample</span>
+          </button>
         </div>
 
         <div className="bg-white p-3.5 rounded-xl flex items-center space-x-3 border border-blue-200 shadow-xs">
@@ -283,22 +363,31 @@ Explanation: Paul Otlet used 'bibliométrie' in Traité de Documentation (1934).
           </div>
           <div>
             <h4 className="text-xs font-bold text-slate-900">Word (.docx)</h4>
-            <p className="text-[11px] text-slate-500 font-medium">Structured DOCX Q&A docs</p>
+            <p className="text-[11px] text-slate-500 font-medium">Same Q1 / LIST-I / Passage format</p>
           </div>
         </div>
 
-        <div className="bg-white p-3.5 rounded-xl flex items-center space-x-3 border border-amber-200 shadow-xs">
-          <div className="p-2 rounded-lg bg-amber-50 text-amber-600">
-            <File className="w-5 h-5" />
+        <div className="bg-white p-3.5 rounded-xl flex flex-col justify-between border border-amber-200 shadow-xs space-y-2">
+          <div className="flex items-center space-x-2">
+            <div className="p-1.5 rounded-lg bg-amber-50 text-amber-600">
+              <File className="w-4 h-4" />
+            </div>
+            <h4 className="text-xs font-bold text-slate-900">Text (.txt) &amp; Paste</h4>
           </div>
-          <div>
-            <h4 className="text-xs font-bold text-slate-900">Text & Sample</h4>
+          <div className="flex flex-col space-y-1">
+            <button
+              onClick={handleDownloadTextSample}
+              className="text-[11px] text-amber-700 font-bold hover:underline flex items-center space-x-1"
+            >
+              <Download className="w-3 h-3" />
+              <span>Download .txt Sample</span>
+            </button>
             <button
               onClick={handleLoadSampleText}
-              className="text-[11px] text-amber-700 font-bold hover:underline flex items-center space-x-1 mt-0.5"
+              className="text-[11px] text-slate-700 font-bold hover:underline flex items-center space-x-1"
             >
               <Copy className="w-3 h-3" />
-              <span>{copied ? 'Sample Loaded!' : 'Load Sample Format'}</span>
+              <span>{copied ? 'Sample Loaded!' : 'Load into Paste Box'}</span>
             </button>
           </div>
         </div>
@@ -458,34 +547,69 @@ Answer: C`}
             <div className="overflow-y-auto flex-1 space-y-6 pr-2 text-xs sm:text-sm text-slate-700">
 
               {/* Single Language CSV Format */}
-              <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-2">
-                <div className="flex items-center justify-between">
+              <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <h4 className="font-bold text-slate-900 text-sm flex items-center space-x-2">
                     <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
-                    <span>1. Single-Language CSV Format</span>
+                    <span>1. CSV Format (All Question Types Auto-Detected)</span>
                   </h4>
                   <button
                     onClick={handleDownloadSingleCSVTemplate}
                     className="text-xs text-emerald-700 font-bold hover:underline flex items-center space-x-1"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    <span>Download Single-Lang CSV</span>
+                    <span>Download All-Types CSV</span>
                   </button>
                 </div>
-                <p className="text-slate-500 text-xs">Headers: <code className="font-mono bg-white border px-1 rounded">Question, Option A, Option B, Option C, Option D, Correct Answer, Explanation</code></p>
-                <pre className="p-3 bg-white rounded-xl border border-slate-200 font-mono text-[11px] overflow-x-auto text-slate-800">
-                  {`Question,Option A,Option B,Option C,Option D,Correct Answer,Explanation
-Who coined Bibliometrics?,Paul Otlet,Alan Pritchard,S.R. Ranganathan,Vassily Nalimov,B,Alan Pritchard coined Bibliometrics in 1969.
-What is PMEST?,Personality Matter Energy Space Time,Print Media,Process Method,Primary Main,A,PMEST is Ranganathan's 5 categories.`}
+                <p className="text-slate-600 text-xs">
+                  Headers: <code className="font-mono bg-white border px-1 rounded">Question, Option A, Option B, Option C, Option D, Correct Answer, Explanation</code>
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-slate-600">
+                  <div className="bg-white p-2.5 rounded-xl border border-slate-200">
+                    <strong className="text-slate-900 block mb-0.5">Single-Choice MCQ</strong>
+                    Put <code className="font-mono bg-slate-100 px-1 rounded">A</code>, <code className="font-mono bg-slate-100 px-1 rounded">B</code>, <code className="font-mono bg-slate-100 px-1 rounded">C</code>, or <code className="font-mono bg-slate-100 px-1 rounded">D</code> in Correct Answer.
+                  </div>
+                  <div className="bg-white p-2.5 rounded-xl border border-slate-200">
+                    <strong className="text-slate-900 block mb-0.5">Multiple-Select (MSQ)</strong>
+                    Put comma-separated answers like <code className="font-mono bg-slate-100 px-1 rounded">A, C</code> in Correct Answer.
+                  </div>
+                  <div className="bg-white p-2.5 rounded-xl border border-slate-200">
+                    <strong className="text-slate-900 block mb-0.5">Match the Following</strong>
+                    Use <code className="font-mono bg-slate-100 px-1 rounded">LIST-I (Title):</code> with <code className="font-mono bg-slate-100 px-1 rounded">A.–D.</code> and <code className="font-mono bg-slate-100 px-1 rounded">LIST-II (Title):</code> with <code className="font-mono bg-slate-100 px-1 rounded">I.–IV.</code>
+                  </div>
+                  <div className="bg-white p-2.5 rounded-xl border border-slate-200">
+                    <strong className="text-slate-900 block mb-0.5">Reading Passage</strong>
+                    Start cell with <code className="font-mono bg-slate-100 px-1 rounded">Passage:</code> and separate prompt with <code className="font-mono bg-slate-100 px-1 rounded">Question:</code> on a new line.
+                  </div>
+                </div>
+                <pre className="p-3 bg-white rounded-xl border border-slate-200 font-mono text-[11px] overflow-x-auto text-slate-800 whitespace-pre">
+                  {`"Question","Option A","Option B","Option C","Option D","Correct Answer","Explanation"
+"Who coined Bibliometrics?","Paul Otlet","Alan Pritchard","S.R. Ranganathan","Vassily Nalimov","B","Coined in 1969."
+"Which are post-coordinate indexing systems?","Zatocoding","Cyclic Index","Batten Cards","NEPHIS","A, C","Both A and C are correct (auto Multiple-Select)."
+"Match LIST-I with LIST-II:
+LIST-I (Periodical):
+A. INIS Atomindex
+B. Indian Science Abstracts
+C. ILSA
+D. Referativnyi Zhurnal
+LIST-II (Year):
+I. 1965
+II. 1967
+III. 1953
+IV. 1970","A-I, B-III, C-IV, D-II","A-II, B-I, C-IV, D-III","A-IV, B-I, C-II, D-III","A-III, B-II, C-I, D-IV","C","Auto-detected as Match Table."
+"Passage:
+Library Freedom Project trains librarians on privacy tools like HTTPS and TOR.
+
+Question: Which browser is mentioned for anonymity?","Chrome","TOR","Safari","Edge","B","Auto-extracted Passage + Question."`}
                 </pre>
               </div>
 
               {/* Bilingual CSV Format */}
               <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-2">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <h4 className="font-bold text-slate-900 text-sm flex items-center space-x-2">
                     <FileSpreadsheet className="w-4 h-4 text-indigo-600" />
-                    <span>2. Bilingual CSV Format (English + Hindi Separate Columns)</span>
+                    <span>2. Bilingual CSV Format (English + Hindi)</span>
                   </h4>
                   <button
                     onClick={handleDownloadBilingualCSVTemplate}
@@ -496,31 +620,39 @@ What is PMEST?,Personality Matter Energy Space Time,Print Media,Process Method,P
                   </button>
                 </div>
                 <p className="text-slate-500 text-xs">Headers: <code className="font-mono bg-white border px-1 rounded">Question_Number, Question_English, Question_Hindi, Option_A, Option_B, Option_C, Option_D, Correct_Answer, Explanation_English, Explanation_Hindi</code></p>
-                <pre className="p-3 bg-white rounded-xl border border-slate-200 font-mono text-[11px] overflow-x-auto text-slate-800">
-                  {`Question_Number,Question_English,Question_Hindi,Option_A,Option_B,Option_C,Option_D,Correct_Answer,Explanation_English,Explanation_Hindi
-1,Who coined Bibliometrics?,1969 में बिब्लियोमेट्रिक्स शब्द किसने दिया?,Paul Otlet,Alan Pritchard,S.R. Ranganathan,Vassily Nalimov,B,Coined in 1969.,1969 में प्रतिपादन किया।`}
+                <pre className="p-3 bg-white rounded-xl border border-slate-200 font-mono text-[11px] overflow-x-auto text-slate-800 whitespace-pre">
+                  {`"Question_Number","Question_English","Question_Hindi","Option_A","Option_B","Option_C","Option_D","Correct_Answer","Explanation_English","Explanation_Hindi"
+"1","Who coined Bibliometrics?","1969 में बिब्लियोमेट्रिक्स शब्द किसने दिया?","Paul Otlet","Alan Pritchard","S.R. Ranganathan","Vassily Nalimov","B","Coined in 1969.","1969 में प्रतिपादन किया।"`}
                 </pre>
               </div>
 
               {/* Plain Text / DOCX / Markdown Format */}
-              <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-2">
-                <h4 className="font-bold text-slate-900 text-sm flex items-center space-x-2">
-                  <FileText className="w-4 h-4 text-indigo-600" />
-                  <span>3. Plain Text / Word (.docx) / Markdown (.md)</span>
-                </h4>
-                <p className="text-slate-500 text-xs">Use <code className="font-mono bg-white border px-1 rounded">Question 1</code>, options <code className="font-mono bg-white border px-1 rounded">A) B) C) D)</code>, and <code className="font-mono bg-white border px-1 rounded">Answer: B</code> inline.</p>
-                <pre className="p-3 bg-white rounded-xl border border-slate-200 font-mono text-[11px] overflow-x-auto text-slate-800">
-                  {`Question 1
-Who coined the term 'Bibliometrics' in 1969?
-
-Options:
-A) Paul Otlet
-B) Alan Pritchard
-C) S.R. Ranganathan
-D) Vassily Nalimov
-
-Answer: B
-Explanation: Alan Pritchard coined Bibliometrics in 1969.`}
+              <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="font-bold text-slate-900 text-sm flex items-center space-x-2">
+                    <FileText className="w-4 h-4 text-indigo-600" />
+                    <span>3. Markdown (.md), Plain Text (.txt) &amp; Word (.docx)</span>
+                  </h4>
+                  <div className="flex items-center gap-3">
+                    <button
+                      onClick={handleDownloadMarkdownSample}
+                      className="text-xs text-indigo-700 font-bold hover:underline flex items-center space-x-1"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>.md Sample</span>
+                    </button>
+                    <button
+                      onClick={handleDownloadTextSample}
+                      className="text-xs text-amber-700 font-bold hover:underline flex items-center space-x-1"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>.txt Sample</span>
+                    </button>
+                  </div>
+                </div>
+                <p className="text-slate-500 text-xs">Supports Single MCQ, Match the Following (<code className="font-mono bg-white border px-1 rounded">LIST-I / LIST-II</code>), Chronological/Statements (<code className="font-mono bg-white border px-1 rounded">A.–E.</code>), and Passages (<code className="font-mono bg-white border px-1 rounded">Passage: ... Question: ...</code>).</p>
+                <pre className="p-3 bg-white rounded-xl border border-slate-200 font-mono text-[11px] overflow-x-auto text-slate-800 whitespace-pre">
+                  {getAllTypesPlainSample()}
                 </pre>
               </div>
 
