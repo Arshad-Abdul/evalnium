@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { Upload, FileText, FileSpreadsheet, FileCode, AlertTriangle, Sparkles, File, ArrowRight, Download, Copy, HelpCircle, X } from 'lucide-react';
+import { Upload, FileText, FileSpreadsheet, FileCode, AlertTriangle, File, ArrowRight, Download, Copy, HelpCircle, X, Loader2 } from 'lucide-react';
 import { parseCSV, parseMarkdown, parseDOCX, parsePlainText } from '../../utils/parsers';
 import type { ParseResult } from '../../types/quiz';
 
@@ -302,152 +302,119 @@ Explanation: The passage mentions TOR as a tool for user anonymity and privacy.`
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header Banner */}
-      <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center space-x-2">
-              <Sparkles className="w-5 h-5 text-indigo-600" />
-              <h2 className="text-xl font-bold text-slate-900">Smart MCQ Converter Studio</h2>
-            </div>
-            <p className="text-sm text-slate-500 mt-1 font-medium">
-              Upload any document format containing questions and answer keys. Our engine automatically parses and converts them into interactive MCQs.
-            </p>
-          </div>
+    <div className="space-y-4">
+      {/* Unified Header Card */}
+      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
+        <div className="min-w-0">
+          <h2 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
+            Import Questions
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Upload a CSV, Markdown, Word, or Text file — or paste questions with answer keys directly.
+          </p>
+        </div>
 
-          <div className="flex items-center space-x-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowGuideModal(true)}
+            className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <HelpCircle className="w-3.5 h-3.5 text-indigo-600" />
+            <span>Format Guide</span>
+          </button>
+
+          <div className="inline-flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200/80">
             <button
-              onClick={() => setShowGuideModal(true)}
-              className="px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold flex items-center space-x-1.5 transition-all"
+              type="button"
+              onClick={() => setActiveInputType('file')}
+              className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${activeInputType === 'file'
+                  ? 'bg-white text-slate-900 shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+                }`}
             >
-              <HelpCircle className="w-4 h-4" />
-              <span>Format Guide & Rules</span>
+              Upload File
             </button>
-
-            <div className="flex items-center space-x-1 bg-slate-100 p-1.5 rounded-xl border border-slate-200">
-              <button
-                onClick={() => setActiveInputType('file')}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${activeInputType === 'file'
-                    ? 'bg-white text-indigo-700 shadow-xs border border-slate-200'
-                    : 'text-slate-600 hover:text-slate-900'
-                  }`}
-              >
-                Upload Document File
-              </button>
-              <button
-                onClick={() => setActiveInputType('paste')}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${activeInputType === 'paste'
-                    ? 'bg-white text-indigo-700 shadow-xs border border-slate-200'
-                    : 'text-slate-600 hover:text-slate-900'
-                  }`}
-              >
-                Paste Raw Text
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => setActiveInputType('paste')}
+              className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${activeInputType === 'paste'
+                  ? 'bg-white text-slate-900 shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+                }`}
+            >
+              Paste Text
+            </button>
           </div>
         </div>
       </div>
 
-      {/* Supported Formats Pill Bar & Template Actions */}
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-        <div className="bg-white p-3.5 rounded-xl flex flex-col justify-between border border-emerald-200 shadow-xs space-y-2">
-          <div className="flex items-center space-x-2">
-            <div className="p-1.5 rounded-lg bg-emerald-50 text-emerald-600">
-              <FileSpreadsheet className="w-4 h-4" />
-            </div>
-            <h4 className="text-xs font-bold text-slate-900">CSV Templates</h4>
-          </div>
-
-          <div className="flex flex-col space-y-1">
-            <button
-              onClick={handleDownloadSingleCSVTemplate}
-              className="text-[11px] text-emerald-700 font-bold hover:underline flex items-center space-x-1"
-            >
-              <Download className="w-3 h-3" />
-              <span>Single-Lang CSV</span>
-            </button>
-            <button
-              onClick={handleDownloadBilingualCSVTemplate}
-              className="text-[11px] text-indigo-700 font-bold hover:underline flex items-center space-x-1"
-            >
-              <Download className="w-3 h-3 text-indigo-600" />
-              <span>Bilingual CSV (En+Hi)</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="bg-white p-3.5 rounded-xl flex flex-col justify-between border border-indigo-200 shadow-xs space-y-2">
-          <div className="flex items-center space-x-2">
-            <div className="p-1.5 rounded-lg bg-indigo-50 text-indigo-600">
-              <FileCode className="w-4 h-4" />
-            </div>
-            <h4 className="text-xs font-bold text-slate-900">Markdown (.md)</h4>
-          </div>
+      {/* Single Clean Unified Templates Bar */}
+      <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2.5">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 shrink-0">
+          Sample Templates
+        </span>
+        <div className="flex flex-wrap items-center gap-2">
           <button
-            onClick={handleDownloadMarkdownSample}
-            className="text-[11px] text-indigo-700 font-bold hover:underline flex items-center space-x-1"
+            type="button"
+            onClick={handleDownloadSingleCSVTemplate}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
           >
-            <Download className="w-3 h-3" />
-            <span>Download .md Sample</span>
+            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+            <span>CSV (All Types)</span>
+            <Download className="w-3 h-3 text-slate-400" />
           </button>
-        </div>
-
-        <div className="bg-white p-3.5 rounded-xl flex items-center space-x-3 border border-blue-200 shadow-xs">
-          <div className="p-2 rounded-lg bg-blue-50 text-blue-600">
-            <FileText className="w-5 h-5" />
-          </div>
-          <div>
-            <h4 className="text-xs font-bold text-slate-900">Word (.docx)</h4>
-            <p className="text-[11px] text-slate-500 font-medium">Same Q1 / LIST-I / Passage format</p>
-          </div>
-        </div>
-
-        <div className="bg-white p-3.5 rounded-xl flex flex-col justify-between border border-amber-200 shadow-xs space-y-2">
-          <div className="flex items-center space-x-2">
-            <div className="p-1.5 rounded-lg bg-amber-50 text-amber-600">
-              <File className="w-4 h-4" />
-            </div>
-            <h4 className="text-xs font-bold text-slate-900">Text (.txt) &amp; Paste</h4>
-          </div>
-          <div className="flex flex-col space-y-1">
-            <button
-              onClick={handleDownloadTextSample}
-              className="text-[11px] text-amber-700 font-bold hover:underline flex items-center space-x-1"
-            >
-              <Download className="w-3 h-3" />
-              <span>Download .txt Sample</span>
-            </button>
-            <button
-              onClick={handleLoadSampleText}
-              className="text-[11px] text-slate-700 font-bold hover:underline flex items-center space-x-1"
-            >
-              <Copy className="w-3 h-3" />
-              <span>{copied ? 'Sample Loaded!' : 'Load into Paste Box'}</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={handleDownloadBilingualCSVTemplate}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5 text-indigo-600" />
+            <span>Bilingual CSV</span>
+            <Download className="w-3 h-3 text-slate-400" />
+          </button>
+          <button
+            type="button"
+            onClick={handleDownloadMarkdownSample}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
+          >
+            <FileCode className="w-3.5 h-3.5 text-slate-600" />
+            <span>Markdown (.md)</span>
+            <Download className="w-3 h-3 text-slate-400" />
+          </button>
+          <button
+            type="button"
+            onClick={handleDownloadTextSample}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
+          >
+            <File className="w-3.5 h-3.5 text-slate-600" />
+            <span>Text (.txt)</span>
+            <Download className="w-3 h-3 text-slate-400" />
+          </button>
         </div>
       </div>
 
       {errorMsg && (
-        <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-rose-700 text-sm font-semibold">
-          <div className="flex items-start space-x-3">
-            <AlertTriangle className="w-5 h-5 flex-shrink-0 mt-0.5" />
+        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-rose-700 text-xs font-semibold">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
             <div className="flex-1">{errorMsg}</div>
           </div>
 
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
+              type="button"
               onClick={() => setShowGuideModal(true)}
-              className="px-3 py-1.5 rounded-lg bg-white border border-rose-200 text-rose-800 text-xs font-bold whitespace-nowrap hover:bg-rose-100"
+              className="px-3 py-1.5 rounded-lg bg-white border border-rose-200 text-rose-800 text-xs font-semibold whitespace-nowrap hover:bg-rose-100 cursor-pointer"
             >
               View Format Guide
             </button>
             <button
+              type="button"
               onClick={handleLoadSampleText}
-              className="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-bold whitespace-nowrap shadow-xs hover:bg-rose-700"
+              className="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold whitespace-nowrap hover:bg-rose-700 cursor-pointer"
             >
-              Load Sample Text
+              Load Sample
             </button>
           </div>
         </div>
@@ -461,8 +428,8 @@ Explanation: The passage mentions TOR as a tool for user anonymity and privacy.`
           onDragLeave={handleDrag}
           onDrop={handleDrop}
           onClick={() => fileInputRef.current?.click()}
-          className={`bg-white border-2 border-dashed p-10 rounded-2xl text-center cursor-pointer transition-all duration-150 ${dragActive
-              ? 'border-indigo-500 bg-indigo-50/50 scale-[1.01]'
+          className={`bg-white border-2 border-dashed p-8 sm:p-10 rounded-xl text-center cursor-pointer transition-colors ${dragActive
+              ? 'border-indigo-500 bg-indigo-50/40'
               : 'border-slate-200 hover:border-indigo-400 hover:bg-slate-50/60'
             }`}
         >
@@ -480,42 +447,43 @@ Explanation: The passage mentions TOR as a tool for user anonymity and privacy.`
             className="hidden"
           />
 
-          <div className="w-16 h-16 mx-auto rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 mb-4 shadow-xs">
+          <div className="w-12 h-12 mx-auto rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center text-indigo-600 mb-3.5">
             {isProcessing ? (
-              <Sparkles className="w-8 h-8 animate-spin text-indigo-600" />
+              <Loader2 className="w-6 h-6 animate-spin text-indigo-600" />
             ) : (
-              <Upload className="w-8 h-8" />
+              <Upload className="w-6 h-6" />
             )}
           </div>
 
-          <h3 className="text-lg font-bold text-slate-900">
-            {isProcessing ? 'Parsing File & Extracting Questions...' : 'Drag & Drop Quiz Document Here'}
+          <h3 className="text-sm sm:text-base font-bold text-slate-900">
+            {isProcessing ? 'Parsing file and extracting questions...' : 'Drop a quiz file here, or click to browse'}
           </h3>
-          <p className="text-sm text-slate-500 max-w-md mx-auto mt-1 font-medium">
-            Supported formats: <span className="font-bold text-indigo-700">.csv</span>, <span className="font-bold text-indigo-700">.md</span>, <span className="font-bold text-indigo-700">.docx</span>, <span className="font-bold text-indigo-700">.txt</span>, or <span className="font-bold text-indigo-700">.json</span>
+          <p className="text-xs text-slate-500 max-w-md mx-auto mt-1">
+            Supports <span className="font-mono font-semibold text-slate-700">.csv</span>, <span className="font-mono font-semibold text-slate-700">.md</span>, <span className="font-mono font-semibold text-slate-700">.docx</span>, <span className="font-mono font-semibold text-slate-700">.txt</span>, and <span className="font-mono font-semibold text-slate-700">.json</span>
           </p>
 
           <button
             type="button"
-            className="mt-6 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-md shadow-indigo-600/20 inline-flex items-center space-x-2 transition-all"
+            className="mt-5 px-4 py-2 rounded-lg bg-slate-900 hover:bg-indigo-600 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
           >
-            <span>Browse File from Computer</span>
-            <ArrowRight className="w-4 h-4" />
+            <span>Browse Computer</span>
+            <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
       ) : (
         /* Direct Text Paste Area */
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
-          <div className="flex justify-between items-center">
-            <label className="block text-sm font-bold text-slate-900">
-              Paste Quiz Content with Answer Keys
+        <div className="bg-white p-4 sm:p-5 rounded-xl border border-slate-200 space-y-3.5">
+          <div className="flex flex-wrap justify-between items-center gap-2">
+            <label className="block text-xs sm:text-sm font-bold text-slate-900">
+              Paste Questions &amp; Answer Keys
             </label>
             <button
+              type="button"
               onClick={handleLoadSampleText}
-              className="text-xs text-indigo-600 font-bold hover:underline flex items-center space-x-1"
+              className="text-xs text-indigo-600 hover:text-indigo-700 font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Copy className="w-3.5 h-3.5" />
-              <span>Load Sample Format</span>
+              <span>{copied ? 'Sample Loaded' : 'Load All-Types Sample'}</span>
             </button>
           </div>
 
@@ -523,41 +491,34 @@ Explanation: The passage mentions TOR as a tool for user anonymity and privacy.`
             rows={12}
             value={pastedText}
             onChange={(e) => setPastedText(e.target.value)}
-            placeholder={`Example Format:
-
-Question 1
+            placeholder={`Question 1
 Who coined the term 'Bibliometrics' in 1969?
 A) Paul Otlet
 B) Alan Pritchard
 C) S.R. Ranganathan
 D) Vassily Nalimov
 Answer: B
-Explanation: Alan Pritchard coined Bibliometrics in 1969.
-
-Question 2
-What is the 5th Law of Library Science?
-A) Books are for use
-B) Every reader his/her book
-C) The library is a growing organism
-D) Save the time of the reader
-Answer: C`}
-            className="w-full p-4 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-sm font-mono focus:outline-none focus:border-indigo-500 focus:bg-white focus:ring-1 focus:ring-indigo-500"
+Explanation: Alan Pritchard coined Bibliometrics in 1969.`}
+            className="w-full p-3.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-xs sm:text-[13px] font-mono leading-relaxed focus:outline-none focus:border-indigo-500 focus:bg-white focus:ring-1 focus:ring-indigo-500"
           />
 
-          <div className="flex justify-end space-x-3">
+          <div className="flex items-center justify-end gap-2.5">
             <button
+              type="button"
               onClick={() => setPastedText('')}
-              className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 text-xs font-bold"
+              className="px-3.5 py-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold cursor-pointer"
             >
-              Clear Text
+              Clear
             </button>
             <button
+              type="button"
               onClick={handlePasteSubmit}
               disabled={isProcessing || !pastedText.trim()}
-              className="px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white text-xs font-bold shadow-md shadow-indigo-600/20 flex items-center space-x-2"
+              className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
             >
-              <Sparkles className="w-4 h-4" />
-              <span>{isProcessing ? 'Converting to MCQs...' : 'Parse & Convert to MCQs'}</span>
+              {isProcessing && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              <span>{isProcessing ? 'Parsing...' : 'Parse Questions'}</span>
+              {!isProcessing && <ArrowRight className="w-3.5 h-3.5" />}
             </button>
           </div>
         </div>
@@ -565,12 +526,12 @@ Answer: C`}
 
       {/* Formatting Guide Modal */}
       {showGuideModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white max-w-3xl w-full p-6 sm:p-8 rounded-3xl border border-slate-200 space-y-6 shadow-2xl max-h-[90vh] flex flex-col">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-              <div className="flex items-center space-x-2">
-                <HelpCircle className="w-5 h-5 text-indigo-600" />
-                <h3 className="text-lg font-bold text-slate-900">Supported Quiz File Formats</h3>
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-white max-w-3xl w-full p-5 sm:p-6 rounded-xl border border-slate-200 space-y-5 shadow-2xl max-h-[90vh] flex flex-col">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3.5">
+              <div className="flex items-center gap-2">
+                <HelpCircle className="w-4 h-4 text-indigo-600" />
+                <h3 className="text-base font-bold text-slate-900">Supported Quiz File Formats</h3>
               </div>
               <button
                 onClick={() => setShowGuideModal(false)}
