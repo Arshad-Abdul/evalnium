@@ -850,7 +850,7 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
             <div>
               <h2 id="lis-guide-heading" className="text-sm sm:text-base font-bold text-slate-900">
-                What is Evalnium Library &amp; Information Science (LIS) CBT Portal?
+                What is Evalnium Library &amp; Information Science (LIS) Mock Test &amp; Study Portal?
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
                 Dedicated NTA-style practice platform for UGC NET Paper-II (Code 59), KVS/NVS Librarian, and State SET aspirants.
@@ -867,7 +867,7 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
                 Which Library Science exams are covered?
               </h3>
               <p>
-                Evalnium is India&apos;s free Computer-Based Testing (CBT) portal for Library &amp; Information Science competitive exams including UGC NET/JRF (Code 59), KVS &amp; NVS Librarian, State SET, DSSSB, RPSC, and Central University Library Assistant recruitments.
+                Evalnium is India&apos;s free Mock Test &amp; Study Portal for Library &amp; Information Science competitive exams including UGC NET/JRF (Code 59), KVS &amp; NVS Librarian, State SET, DSSSB, RPSC, and Central University Library Assistant recruitments.
               </p>
               <div className="flex flex-wrap gap-3 pt-1 font-semibold text-indigo-600">
                 <a href="/resources?tab=syllabus" className="hover:underline">UGC NET LIS Syllabus (Units 1–10)</a>

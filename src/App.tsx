@@ -22,6 +22,7 @@ import {
 } from './utils/storage';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { Navbar } from './components/Navbar';
+import { EvalniumLogo } from './components/brand/EvalniumLogo';
 import { AdminLockModal } from './components/admin/AdminLockModal';
 import { TopicCatalog } from './components/user/TopicCatalog';
 import { AuthModal } from './components/auth/AuthModal';
@@ -647,11 +648,11 @@ function MainAppContent() {
     } else if (activeTab === 'about') {
       document.title = 'About Evalnium Assessment Portal | Evalnium';
     } else if (activeTab === 'terms') {
-      document.title = 'Terms & Conditions | Evalnium LIS CBT Portal';
+      document.title = 'Terms & Conditions | Evalnium Assessment Portal';
     } else if (activeTab === 'privacy') {
-      document.title = 'Privacy Policy | Evalnium LIS CBT Portal';
+      document.title = 'Privacy Policy | Evalnium Assessment Portal';
     } else {
-      document.title = 'Evalnium | Global CBT Examination & Assessment Platform';
+      document.title = 'Evalnium | Library & Information Science Mock Test & Study Portal';
     }
 
     // Dynamic Canonical Link & Meta Description
@@ -664,7 +665,7 @@ function MainAppContent() {
       }
       const origin = typeof window !== 'undefined' ? window.location.origin : 'https://evalnium.com';
       let path = '/';
-      let metaDescText = 'Evalnium is India\'s dedicated Computer-Based Testing (CBT) mock exam portal for Library & Information Science competitive examinations.';
+      let metaDescText = 'Evalnium is India\'s dedicated Mock Test & Study Portal for Library & Information Science competitive examinations.';
 
       if (selectedQuiz && (examPhase === 'instructions' || examPhase === 'running' || examPhase === 'results')) {
         path = `/exam/${encodeURIComponent(selectedQuiz.slug || selectedQuiz.id)}`;
@@ -689,10 +690,10 @@ function MainAppContent() {
         metaDescText = 'Track your exam attempts, accuracy strike-rates, subject performance breakdown, and learning streaks.';
       } else if (activeTab === 'terms') {
         path = '/terms';
-        metaDescText = 'Terms and Conditions for using Evalnium, an independent Library & Information Science (LIS) CBT mock test and practice portal.';
+        metaDescText = 'Terms and Conditions for using Evalnium, an independent Library & Information Science (LIS) mock test and study portal.';
       } else if (activeTab === 'privacy') {
         path = '/privacy';
-        metaDescText = 'Privacy Policy for Evalnium LIS CBT Portal explaining account data collection, session cookies, leaderboard visibility, and learner security.';
+        metaDescText = 'Privacy Policy for Evalnium Assessment Portal explaining account data collection, session cookies, leaderboard visibility, and learner security.';
       }
 
       canonical.href = `${origin}${path}`;
@@ -1268,10 +1269,15 @@ function MainAppContent() {
               {/* Column 1: Brand, Live Status & Community Actions */}
               <div className="col-span-2 md:col-span-5 space-y-3 pb-5 border-b border-slate-100 md:pb-0 md:border-b-0">
                 <div className="flex items-center justify-between gap-2 md:justify-start md:gap-3">
-                  <span className="text-sm sm:text-[15px] font-bold text-slate-900 tracking-tight">
-                    Evalnium
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-slate-600 bg-slate-50 border border-slate-200 px-2.5 py-0.5 rounded-full tabular-nums">
+                  <a
+                    href="/"
+                    onClick={(e) => { e.preventDefault(); handleTabChange('user'); }}
+                    className="inline-flex items-center focus:outline-none cursor-pointer shrink-0"
+                    aria-label="Go to Evalnium home"
+                  >
+                    <EvalniumLogo size="sm" showSubtext={true} />
+                  </a>
+                  <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-slate-600 bg-slate-50 border border-slate-200 px-2.5 py-0.5 rounded-full tabular-nums shrink-0">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                     <span>{activeVisitorsCount || 1} active</span>
                     <span className="text-slate-300">·</span>
@@ -1279,7 +1285,7 @@ function MainAppContent() {
                   </span>
                 </div>
                 <p className="text-xs text-slate-500 leading-relaxed max-w-sm">
-                  Dedicated mock test &amp; study portal for UGC NET LIS, KVS/NVS Librarian, and State SET aspirants.
+                  Dedicated Mock Test &amp; Study Portal for UGC NET LIS, KVS/NVS Librarian, and State SET aspirants.
                 </p>
                 <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 pt-0.5">
                   <a

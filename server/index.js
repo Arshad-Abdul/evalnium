@@ -6948,8 +6948,8 @@ app.get(['/', '/exams', '/rankings', '/doubts', '/about', '/resources', '/books'
         description: 'Ask and discuss Library & Information Science MCQs, UGC NET previous year questions, and library classification/cataloguing concepts with peers.'
       },
       '/about': {
-        title: 'About Evalnium | LIS CBT Assessment Platform by Arshad Abdul',
-        description: 'Learn about Evalnium, an NTA-style Computer-Based Testing platform built for Library & Information Science students and librarian exam aspirants in India.'
+        title: 'About Evalnium | Library & Information Science Mock Test & Study Portal',
+        description: 'Learn about Evalnium, an NTA-style Mock Test & Study Portal built for Library & Information Science students and librarian exam aspirants in India.'
       },
       '/resources': {
         title: 'Library Science Books, UGC NET LIS Syllabus (Units 1–10) & KVS/NVS Guide | Evalnium',
@@ -6960,12 +6960,12 @@ app.get(['/', '/exams', '/rankings', '/doubts', '/about', '/resources', '/books'
         description: 'Curated Library & Information Science books, UGC NET LIS Units 1–10 syllabus, KVS/NVS Librarian preparation guides, and free mock tests on Evalnium.'
       },
       '/terms': {
-        title: 'Terms & Conditions | Evalnium LIS CBT Portal',
-        description: 'Terms and Conditions for Evalnium, an independent Library & Information Science (LIS) CBT mock test and self-assessment portal.'
+        title: 'Terms & Conditions | Evalnium Assessment Portal',
+        description: 'Terms and Conditions for Evalnium, an independent Library & Information Science (LIS) Mock Test & Study Portal.'
       },
       '/privacy': {
-        title: 'Privacy Policy | Evalnium LIS CBT Portal',
-        description: 'Privacy Policy for Evalnium LIS CBT Portal covering learner account data, session cookies, leaderboard visibility, and data security.'
+        title: 'Privacy Policy | Evalnium Assessment Portal',
+        description: 'Privacy Policy for Evalnium Assessment Portal covering learner account data, session cookies, leaderboard visibility, and data security.'
       }
     };
 

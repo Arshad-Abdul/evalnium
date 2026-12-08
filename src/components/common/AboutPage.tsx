@@ -51,7 +51,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigateToCatalog }) => 
               <span>Candidate Information Bulletin &amp; Portal Guidelines</span>
             </h1>
             <p className="text-xs text-slate-500 font-medium">
-              Evalnium Online Computer-Based Testing (CBT) Assessment Platform
+              Evalnium Online Mock Test &amp; Study Portal
             </p>
           </div>
         </div>
@@ -115,7 +115,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigateToCatalog }) => 
         </div>
 
         <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
-          <strong>Evalnium</strong> is an independent educational Computer-Based Testing (CBT) portal designed to provide high-fidelity mock exam practice for students, scholars, and professionals in <strong>Library &amp; Information Science (LIS)</strong> across India.
+          <strong>Evalnium</strong> is an independent educational Mock Test &amp; Study Portal designed to provide high-fidelity exam practice for students, scholars, and professionals in <strong>Library &amp; Information Science (LIS)</strong> across India.
         </p>
 
         <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
