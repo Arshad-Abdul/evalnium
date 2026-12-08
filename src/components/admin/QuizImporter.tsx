@@ -141,6 +141,14 @@ A. Determining specific subject of the book
 B. Allotting class numbers
 C. Assigning subject headings
 D. Assigning book numbers","A, B, D, C","B, A, C, D","D, C, B, A","A, C, B, D","A","First determine specific subject (A), allot class number (B), assign book number (D), then assign subject headings (C)."
+"Given below are two statements:
+Statement I: Dewey Decimal Classification (DDC) is an enumerative classification scheme.
+Statement II: Colon Classification (CC) is a freely faceted classification scheme.
+In the light of the above statements, choose the most appropriate answer:","Both Statement I and Statement II are true","Both Statement I and Statement II are false","Statement I is true but Statement II is false","Statement I is false but Statement II is true","A","DDC is largely enumerative while Ranganathan's Colon Classification is freely faceted; hence both statements are true."
+"Given below are two statements, one is labelled as Assertion (A) and the other is labelled as Reason (R):
+Assertion (A): Open Access journals increase the visibility and citation impact of scholarly research.
+Reason (R): Open Access removes subscription paywalls, allowing readers worldwide to read and cite articles freely.
+In the light of the above statements, choose the correct answer:","Both (A) and (R) are true and (R) is the correct explanation of (A)","Both (A) and (R) are true but (R) is NOT the correct explanation of (A)","(A) is true but (R) is false","(A) is false but (R) is true","A","Removing paywalls directly expands global readership and citations, so (R) correctly explains (A)."
 "Passage:
 The Library Freedom Project is a partnership among librarians, technologists, and advocates aimed at teaching librarians about privacy rights and digital tools such as HTTPS and TOR to protect library patrons from surveillance.
 
@@ -172,7 +180,12 @@ LIST-II (विषय):
 I. लेखक उत्पादकता
 II. शब्द आवृत्ति
 III. पत्रिका बिखराव
-IV. पुस्तकालय विज्ञान के सूत्र","A-III, B-I, C-II, D-IV","A-I, B-II, C-III, D-IV","A-II, B-III, C-I, D-IV","A-IV, B-I, C-II, D-III","A","Bradford (Scattering), Lotka (Author Productivity), Zipf (Word Frequency), Ranganathan (Library Science).","ब्रैडफोर्ड (बिखराव), लोटका (लेखक उत्पादकता), ज़िफ़ (शब्द आवृत्ति), रंगनाथन (पुस्तकालय विज्ञान)।"`;
+IV. पुस्तकालय विज्ञान के सूत्र","A-III, B-I, C-II, D-IV","A-I, B-II, C-III, D-IV","A-II, B-III, C-I, D-IV","A-IV, B-I, C-II, D-III","A","Bradford (Scattering), Lotka (Author Productivity), Zipf (Word Frequency), Ranganathan (Library Science).","ब्रैडफोर्ड (बिखराव), लोटका (लेखक उत्पादकता), ज़िफ़ (शब्द आवृत्ति), रंगनाथन (पुस्तकालय विज्ञान)।"
+"3","Given below are two statements:
+Statement I: DDC was first published in 1876.
+Statement II: Colon Classification was first published in 1933.","नीचे दो कथन दिए गए हैं:
+कथन I: डीडीसी पहली बार 1876 में प्रकाशित हुआ था।
+कथन II: कोलन क्लासिफिकेशन पहली बार 1933 में प्रकाशित हुआ था।","Both Statement I and II are true (दोनों कथन सत्य हैं)","Both Statement I and II are false (दोनों कथन असत्य हैं)","Statement I is true, II is false (कथन I सत्य, II असत्य)","Statement I is false, II is true (कथन I असत्य, II सत्य)","A","Both 1876 (DDC) and 1933 (CC) are historically correct.","1876 (डीडीसी) और 1933 (सीसी) दोनों सही हैं।"`;
 
     triggerDownload(csvContent, 'evalnium_bilingual_sample.csv', 'text/csv;charset=utf-8;');
   };
@@ -219,6 +232,29 @@ Answer: A
 Explanation: Lasswell (1948), Gerbner (1956), Berlo (1960), Dance (1967).
 
 Question 4
+Given below are two statements:
+Statement I: Dewey Decimal Classification (DDC) is an enumerative classification scheme.
+Statement II: Colon Classification (CC) is a freely faceted classification scheme.
+In the light of the above statements, choose the correct answer:
+A) Both Statement I and Statement II are true
+B) Both Statement I and Statement II are false
+C) Statement I is true but Statement II is false
+D) Statement I is false but Statement II is true
+Answer: A
+Explanation: Both DDC (enumerative) and CC (freely faceted) statements are true.
+
+Question 5
+Assertion (A): Open Access journals increase the visibility and citation impact of scholarly research.
+Reason (R): Open Access removes subscription paywalls, allowing readers worldwide to read and cite articles freely.
+Choose the correct answer:
+A) Both (A) and (R) are true and (R) is the correct explanation of (A)
+B) Both (A) and (R) are true but (R) is NOT the correct explanation of (A)
+C) (A) is true but (R) is false
+D) (A) is false but (R) is true
+Answer: A
+Explanation: Removing paywalls directly increases readership and citations, so (R) explains (A).
+
+Question 6
 Passage:
 The Library Freedom Project is a partnership among librarians, technologists, and advocates aimed at protecting library patrons from digital surveillance using tools like HTTPS and TOR.
 
@@ -581,6 +617,14 @@ Answer: C`}
                     <strong className="text-slate-900 block mb-0.5">Reading Passage</strong>
                     Start cell with <code className="font-mono bg-slate-100 px-1 rounded">Passage:</code> and separate prompt with <code className="font-mono bg-slate-100 px-1 rounded">Question:</code> on a new line.
                   </div>
+                  <div className="bg-white p-2.5 rounded-xl border border-slate-200">
+                    <strong className="text-slate-900 block mb-0.5">Statement I &amp; II</strong>
+                    Use <code className="font-mono bg-slate-100 px-1 rounded">Statement I:</code> and <code className="font-mono bg-slate-100 px-1 rounded">Statement II:</code> (or <code className="font-mono bg-slate-100 px-1 rounded">कथन I / II</code>).
+                  </div>
+                  <div className="bg-white p-2.5 rounded-xl border border-slate-200">
+                    <strong className="text-slate-900 block mb-0.5">Assertion (A) &amp; Reason (R)</strong>
+                    Use <code className="font-mono bg-slate-100 px-1 rounded">Assertion (A):</code> and <code className="font-mono bg-slate-100 px-1 rounded">Reason (R):</code> (or <code className="font-mono bg-slate-100 px-1 rounded">अभिकथन / कारण</code>).
+                  </div>
                 </div>
                 <pre className="p-3 bg-white rounded-xl border border-slate-200 font-mono text-[11px] overflow-x-auto text-slate-800 whitespace-pre">
                   {`"Question","Option A","Option B","Option C","Option D","Correct Answer","Explanation"
@@ -600,7 +644,12 @@ IV. 1970","A-I, B-III, C-IV, D-II","A-II, B-I, C-IV, D-III","A-IV, B-I, C-II, D-
 "Passage:
 Library Freedom Project trains librarians on privacy tools like HTTPS and TOR.
 
-Question: Which browser is mentioned for anonymity?","Chrome","TOR","Safari","Edge","B","Auto-extracted Passage + Question."`}
+Question: Which browser is mentioned for anonymity?","Chrome","TOR","Safari","Edge","B","Auto-extracted Passage + Question."
+"Given below are two statements:
+Statement I: DDC is an enumerative scheme.
+Statement II: Colon Classification is freely faceted.","Both I and II are true","Both I and II are false","I is true, II is false","I is false, II is true","A","Auto-styled Statement I & II card."
+"Assertion (A): Open Access increases research visibility.
+Reason (R): Open Access removes subscription paywalls.","Both (A) & (R) true and (R) explains (A)","Both true, (R) does not explain (A)","(A) true, (R) false","(A) false, (R) true","A","Auto-styled Assertion & Reason card."`}
                 </pre>
               </div>
 

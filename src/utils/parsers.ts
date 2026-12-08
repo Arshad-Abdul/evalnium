@@ -352,8 +352,8 @@ export function extractStatementsStructure(text: string): MultiStatementStructur
   // Strict closing prompt lookahead: only split at genuine instruction prompts (never mid-sentence words like "Code for Classifiers" or "from the results")
   const closingLookahead = '(?=(?:\\s*(?:(?:^|\\n|\\.\\s+)(?:Choose\\s+(?:the\\s+)?(?:correct|most)|Select\\s+(?:the\\s+)?(?:correct|most)|In\\s+(?:the\\s+)?light\\s+of|From\\s+the\\s+(?:above|following)|Codes?\\s*:|Options?\\s*:|नीचे\\s+दिए|सही\\s+उत्तर|उपरोक्त\\s+कथन))|$))';
 
-  // 1. Statements I / II / III / IV (and Statement 1 / 2)
-  const stmtRegex = new RegExp(`(?:^|\\s+)(Statement\\s*(?:I|1)|कथन\\s*(?:I|1))\\s*:?\\s*([\\s\\S]+?)(?:\\s+(Statement\\s*(?:II|2)|कथन\\s*(?:II|2))\\s*:?\\s*)([\\s\\S]+?)(?:(?:\\s+(Statement\\s*(?:III|3)|कथन\\s*(?:III|3))\\s*:?\\s*)([\\s\\S]+?))?(?:(?:\\s+(Statement\\s*(?:IV|4)|कथन\\s*(?:IV|4))\\s*:?\\s*)([\\s\\S]+?))?${closingLookahead}`, 'i');
+  // 1. Statements I / II / III / IV (supports "Statement I:", "Statement-I:", "Statement 1:", "कथन I:")
+  const stmtRegex = new RegExp(`(?:^|\\s+)(Statement[\\s\\-]*(?:I|1)|कथन[\\s\\-]*(?:I|1))\\s*:?\\s*([\\s\\S]+?)(?:\\s+(Statement[\\s\\-]*(?:II|2)|कथन[\\s\\-]*(?:II|2))\\s*:?\\s*)([\\s\\S]+?)(?:(?:\\s+(Statement[\\s\\-]*(?:III|3)|कथन[\\s\\-]*(?:III|3))\\s*:?\\s*)([\\s\\S]+?))?(?:(?:\\s+(Statement[\\s\\-]*(?:IV|4)|कथन[\\s\\-]*(?:IV|4))\\s*:?\\s*)([\\s\\S]+?))?${closingLookahead}`, 'i');
   let m = text.match(stmtRegex);
   if (m && m.index !== undefined) {
     const items = [
