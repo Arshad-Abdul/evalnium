@@ -255,9 +255,9 @@ export const ExamCountdownAction: React.FC<ExamCountdownActionProps> = ({
         onStartExam(quiz);
       }}
       disabled={attemptsExhausted}
-      className={`${widthClass} rounded-lg font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${currentUser
+      className={`${widthClass} rounded-lg font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-2xs ${currentUser
         ? 'bg-indigo-600 hover:bg-indigo-700 text-white'
-        : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200'
+        : 'bg-slate-900 hover:bg-indigo-600 text-white'
         }`}
     >
       {currentUser ? (

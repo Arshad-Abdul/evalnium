@@ -721,20 +721,20 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
                     onSelectQuiz={onSelectQuiz}
                   />
                 )}
-                <div className="portal-card-interactive relative overflow-hidden p-5 flex flex-col justify-between gap-4">
-                  {/* Option A: Solid 4px Top Accent Strip */}
-                  <div className={`absolute top-0 left-0 right-0 h-1 ${accent.topStripClass}`} />
+                <div className="portal-card relative overflow-hidden flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:border-slate-300/90">
+                  {/* Sleek 3px Category Color Accent Strip */}
+                  <div className={`absolute top-0 left-0 right-0 h-[3px] ${accent.topStripClass}`} />
 
-                  <div className="space-y-2.5">
+                  <div className="p-4 sm:p-5 pb-3.5 space-y-2.5 flex-1">
                     {/* Clean Metadata Line */}
                     <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-medium text-slate-500 truncate">
+                      <span className="text-[11px] font-semibold text-slate-500 truncate">
                         {quiz.topic}
                       </span>
 
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         {bestAttempt && (
-                          <span className={`font-mono font-semibold text-[11px] px-1.5 py-0.5 rounded border ${bestAttempt.passed
+                          <span className={`font-mono font-semibold text-[10.5px] px-1.5 py-0.5 rounded border ${bestAttempt.passed
                               ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                               : 'bg-slate-100 text-slate-700 border-slate-200'
                             }`}>
@@ -742,7 +742,7 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
                           </span>
                         )}
                         <SmartQuizBadge quiz={quiz} />
-                        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600">
+                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600">
                           <span className={`w-1.5 h-1.5 rounded-full ${difficultyDot}`} />
                           {difficulty}
                         </span>
@@ -767,7 +767,7 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
                     )}
 
                     {/* Paper Title & Summary */}
-                    <div>
+                    <div className="pt-0.5">
                       <h2 className="font-bold text-[15px] text-slate-900 leading-snug line-clamp-2">
                         {quiz.title}
                       </h2>
@@ -783,10 +783,10 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
                     </div>
                   </div>
 
-                  {/* Specs & Action Button */}
-                  <div className="pt-3 border-t border-slate-100 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 font-mono tabular-nums">
-                      <div className="flex items-center gap-3">
+                  {/* Tinted Specs & Action Footer Zone */}
+                  <div className="px-4 sm:px-5 py-3.5 bg-slate-50/75 border-t border-slate-100 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono tabular-nums">
+                      <div className="flex items-center gap-3 text-slate-700 font-semibold">
                         <span className="inline-flex items-center gap-1">
                           <BookOpen className="w-3.5 h-3.5 text-slate-400" />
                           <span>{quiz.questionCount ?? quiz.questions.length} Qs</span>
@@ -797,7 +797,7 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-2 text-[11px] text-slate-500">
+                      <div className="flex items-center gap-2 text-[11px] text-slate-500 font-medium">
                         {Number(quiz.passingPercentage) > 0 ? (
                           <span>Pass {quiz.passingPercentage}%</span>
                         ) : (
@@ -819,9 +819,9 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
                         type="button"
                         onClick={(e) => handleCopyQuizLink(e, quiz)}
                         title="Copy Direct Exam Link (Share on WhatsApp/Telegram)"
-                        className={`p-2.5 rounded-lg border transition-all cursor-pointer shrink-0 flex items-center justify-center ${copiedQuizId === quiz.id
+                        className={`p-2 rounded-lg border transition-all cursor-pointer shrink-0 flex items-center justify-center ${copiedQuizId === quiz.id
                             ? 'bg-emerald-50 text-emerald-700 border-emerald-300 ring-2 ring-emerald-200'
-                            : 'bg-white hover:bg-slate-100 text-slate-500 hover:text-slate-800 border-slate-200'
+                            : 'bg-white hover:bg-slate-100 text-slate-500 hover:text-slate-800 border-slate-200 shadow-2xs'
                           }`}
                         aria-label="Copy Direct Exam Link"
                       >
