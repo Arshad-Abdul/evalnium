@@ -1391,9 +1391,10 @@ function MainAppContent() {
                     <a
                       href="mailto:evalniumlis@gmail.com"
                       aria-label="Contact Evalnium via email"
-                      className="hover:text-indigo-600 transition-colors cursor-pointer"
+                      className="inline-flex flex-col hover:text-indigo-600 transition-colors cursor-pointer"
                     >
-                      Contact: <span className="font-mono text-[11px] break-all">evalniumlis@gmail.com</span>
+                      <span>Contact</span>
+                      <span className="font-mono text-[10.5px] sm:text-[11px] text-slate-500">evalniumlis@gmail.com</span>
                     </a>
                   </li>
                   {isAdminAuthenticated && (!currentUser || currentUser.role === 'admin') && (
@@ -1416,7 +1417,7 @@ function MainAppContent() {
               <div className="text-[11px] text-slate-400 text-left">
                 © 2026 <strong className="font-semibold text-slate-600">Evalnium Portal</strong>. All Rights Reserved.
               </div>
-              <p className="text-[11px] text-slate-400 leading-relaxed text-left bg-slate-50/70 border border-slate-100 rounded-lg px-3.5 py-2.5">
+              <p className="text-[11px] text-slate-400 leading-relaxed text-left bg-slate-50/70 border border-slate-100 rounded-lg px-3.5 pr-14 sm:pr-3.5 py-2.5">
                 Evalnium is an independent educational quiz and practice platform and is not affiliated with or endorsed by NTA, UGC, or any government examination authority. Examination names and trademarks belong to their respective owners and are used strictly for educational identification.
               </p>
             </div>
