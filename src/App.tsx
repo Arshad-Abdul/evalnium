@@ -1262,33 +1262,53 @@ function MainAppContent() {
       )}
 
       {!isExamRunning && (
-        <footer className="bg-white border-t border-slate-200 pt-8 pb-6 text-slate-500">
+        <footer className="bg-white border-t border-slate-200 pt-7 pb-16 sm:pt-8 sm:pb-6 text-slate-500">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 sm:gap-8">
-              {/* Column 1: Brand & Live Status */}
-              <div className="space-y-2.5">
-                <div className="text-sm font-bold text-slate-900 tracking-tight">
-                  Evalnium <span className="font-mono text-[11px] font-semibold text-indigo-600 ml-1">LIS CBT</span>
-                </div>
-                <p className="text-xs text-slate-500 leading-relaxed max-w-xs">
-                  Dedicated NTA-style Computer-Based Testing &amp; study portal for UGC NET LIS, KVS/NVS Librarian, and State SET aspirants.
-                </p>
-                <div className="pt-0.5">
-                  <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-slate-600 bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-full tabular-nums">
+            <div className="grid grid-cols-2 md:grid-cols-12 gap-x-5 gap-y-6 md:gap-8">
+              {/* Column 1: Brand, Live Status & Community Actions */}
+              <div className="col-span-2 md:col-span-5 space-y-3 pb-5 border-b border-slate-100 md:pb-0 md:border-b-0">
+                <div className="flex items-center justify-between gap-2 md:justify-start md:gap-3">
+                  <span className="text-sm sm:text-[15px] font-bold text-slate-900 tracking-tight">
+                    Evalnium
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-slate-600 bg-slate-50 border border-slate-200 px-2.5 py-0.5 rounded-full tabular-nums">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                     <span>{activeVisitorsCount || 1} active</span>
                     <span className="text-slate-300">·</span>
                     <span>{totalVisitors ? totalVisitors.toLocaleString() : '1'} visits</span>
                   </span>
                 </div>
+                <p className="text-xs text-slate-500 leading-relaxed max-w-sm">
+                  Dedicated mock test &amp; study portal for UGC NET LIS, KVS/NVS Librarian, and State SET aspirants.
+                </p>
+                <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 pt-0.5">
+                  <a
+                    href="https://forms.gle/VCGQKcT5yAuYNkrg6"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200/80 hover:bg-indigo-100 text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <span>Submit Papers</span>
+                    <span aria-hidden="true" className="text-indigo-400">↗</span>
+                  </a>
+                  <a
+                    href="https://forms.gle/r1K6pgTie8TaiyYG8"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200/80 hover:bg-emerald-100 text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <span>Platform Feedback</span>
+                    <span aria-hidden="true" className="text-emerald-500">↗</span>
+                  </a>
+                </div>
               </div>
 
               {/* Column 2: Study & Assessments */}
-              <div className="space-y-2.5">
+              <div className="col-span-1 md:col-span-3 space-y-2.5">
                 <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                   Exams &amp; Study
                 </h3>
-                <ul className="space-y-1.5 text-xs font-medium text-slate-600">
+                <ul className="space-y-2 text-xs font-medium text-slate-600">
                   <li>
                     <a
                       href="/exams"
@@ -1304,7 +1324,7 @@ function MainAppContent() {
                       onClick={(e) => { e.preventDefault(); handleTabChange('resources'); }}
                       className="hover:text-indigo-600 transition-colors cursor-pointer"
                     >
-                      LIS Syllabus, Books &amp; Guides
+                      Syllabus &amp; Books
                     </a>
                   </li>
                   <li>
@@ -1328,32 +1348,12 @@ function MainAppContent() {
                 </ul>
               </div>
 
-              {/* Column 3: Community, Support & Legal */}
-              <div className="space-y-3">
+              {/* Column 3: Portal & Legal */}
+              <div className="col-span-1 md:col-span-4 space-y-2.5">
                 <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Community &amp; Legal
+                  Portal &amp; Legal
                 </h3>
-                <div className="flex flex-wrap gap-2">
-                  <a
-                    href="https://forms.gle/VCGQKcT5yAuYNkrg6"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200/80 hover:bg-indigo-100 text-xs font-semibold transition-colors cursor-pointer"
-                  >
-                    <span>Submit Previous Papers</span>
-                    <span aria-hidden="true" className="text-indigo-400">↗</span>
-                  </a>
-                  <a
-                    href="https://forms.gle/r1K6pgTie8TaiyYG8"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200/80 hover:bg-emerald-100 text-xs font-semibold transition-colors cursor-pointer"
-                  >
-                    <span>Platform Feedback</span>
-                    <span aria-hidden="true" className="text-emerald-500">↗</span>
-                  </a>
-                </div>
-                <ul className="space-y-1.5 text-xs font-medium text-slate-600">
+                <ul className="space-y-2 text-xs font-medium text-slate-600">
                   <li>
                     <a
                       href="/about"
@@ -1365,21 +1365,14 @@ function MainAppContent() {
                   </li>
                   <li>
                     <a
-                      href="mailto:evalniumlis@gmail.com"
-                      className="hover:text-indigo-600 transition-colors cursor-pointer font-mono text-[11px]"
-                    >
-                      evalniumlis@gmail.com
-                    </a>
-                  </li>
-                  <li className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px] text-slate-500">
-                    <a
                       href="/terms"
                       onClick={(e) => { e.preventDefault(); handleTabChange('terms'); }}
                       className="hover:text-indigo-600 transition-colors cursor-pointer"
                     >
                       Terms &amp; Conditions
                     </a>
-                    <span className="text-slate-300">·</span>
+                  </li>
+                  <li>
                     <a
                       href="/privacy"
                       onClick={(e) => { e.preventDefault(); handleTabChange('privacy'); }}
@@ -1387,34 +1380,36 @@ function MainAppContent() {
                     >
                       Privacy Policy
                     </a>
-                    {isAdminAuthenticated && (!currentUser || currentUser.role === 'admin') && (
-                      <>
-                        <span className="text-slate-300">·</span>
-                        <button
-                          type="button"
-                          onClick={() => handleTabChange('admin')}
-                          className="text-emerald-700 hover:text-emerald-800 font-semibold transition-colors cursor-pointer"
-                        >
-                          Admin Studio
-                        </button>
-                      </>
-                    )}
                   </li>
+                  <li>
+                    <a
+                      href="mailto:evalniumlis@gmail.com"
+                      className="hover:text-indigo-600 transition-colors cursor-pointer font-mono text-[11px] break-all"
+                    >
+                      evalniumlis@gmail.com
+                    </a>
+                  </li>
+                  {isAdminAuthenticated && (!currentUser || currentUser.role === 'admin') && (
+                    <li>
+                      <button
+                        type="button"
+                        onClick={() => handleTabChange('admin')}
+                        className="text-emerald-700 hover:text-emerald-800 font-semibold transition-colors cursor-pointer"
+                      >
+                        Admin Studio
+                      </button>
+                    </li>
+                  )}
                 </ul>
               </div>
             </div>
 
             {/* Bottom Copyright & Non-Affiliation Disclaimer */}
             <div className="border-t border-slate-100 pt-4 space-y-2.5">
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-400">
-                <span>
-                  © 2026 <strong className="font-semibold text-slate-600">Evalnium Portal</strong>. All Rights Reserved.
-                </span>
-                <span className="font-mono text-[10.5px] text-slate-400">
-                  Independent Library &amp; Information Science Practice Platform
-                </span>
+              <div className="text-[11px] text-slate-400 text-left">
+                © 2026 <strong className="font-semibold text-slate-600">Evalnium Portal</strong>. All Rights Reserved.
               </div>
-              <p className="text-[11px] text-slate-400 leading-relaxed text-center sm:text-left bg-slate-50/70 border border-slate-100 rounded-lg px-3.5 py-2.5">
+              <p className="text-[11px] text-slate-400 leading-relaxed text-left bg-slate-50/70 border border-slate-100 rounded-lg px-3.5 py-2.5">
                 Evalnium is an independent educational quiz and practice platform and is not affiliated with or endorsed by NTA, UGC, or any government examination authority. Examination names and trademarks belong to their respective owners and are used strictly for educational identification.
               </p>
             </div>
