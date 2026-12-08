@@ -669,8 +669,15 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
 
       {/* Main Content — Rendered Automatically by the Active Type's Layout Template */}
       {loading ? (
-        <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-500">
-          Loading LIS syllabus and study catalog...
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 animate-pulse">
+          {[1, 2, 3].map((idx) => (
+            <div key={idx} className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+              <div className="h-3 w-24 bg-slate-200 rounded" />
+              <div className="h-4 w-3/4 bg-slate-200 rounded" />
+              <div className="h-3 w-1/2 bg-slate-100 rounded" />
+              <div className="h-14 w-full bg-slate-100 rounded-lg" />
+            </div>
+          ))}
         </div>
       ) : activeItems.length === 0 ? (
         <div className="bg-white rounded-xl border border-slate-200 p-10 text-center space-y-3">

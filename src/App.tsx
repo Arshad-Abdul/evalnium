@@ -1230,82 +1230,102 @@ function MainAppContent() {
       )}
 
       {!isExamRunning && (
-        <footer className="bg-white border-t border-slate-200 py-6 text-slate-500">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-4">
-            <div className="flex flex-col md:flex-row items-center justify-between gap-3">
-              {/* Copyright */}
-              <div className="text-xs text-center md:text-left text-slate-500">
-                <span>© 2026 <strong className="font-semibold text-slate-700">Evalnium Portal</strong>. All Rights Reserved.</span>
-              </div>
-
-              {/* Live Activity Summary */}
-              <div className="flex items-center justify-center gap-3 text-xs text-slate-600 font-mono tabular-nums">
-                <span className="flex items-center gap-1.5">
+        <footer className="bg-white border-t border-slate-200 py-5 text-slate-500">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-3.5">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              {/* Brand, Copyright & Live Activity */}
+              <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2.5 text-xs text-slate-500">
+                <span>© 2026 <strong className="font-semibold text-slate-700">Evalnium Portal</strong></span>
+                <span className="text-slate-300">·</span>
+                <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-slate-600 bg-slate-50 border border-slate-200 px-2 py-0.5 rounded-full tabular-nums">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                   <span>{activeVisitorsCount || 1} active</span>
+                  <span className="text-slate-300">·</span>
+                  <span>{totalVisitors ? totalVisitors.toLocaleString() : '1'} visits</span>
                 </span>
-                <span className="text-slate-300">·</span>
-                <span>{totalVisitors ? totalVisitors.toLocaleString() : '1'} visits</span>
               </div>
 
-              {/* Platform Version, Legal Links & Authenticated Admin Studio Shortcut */}
-              <div className="flex flex-wrap items-center gap-2.5 text-slate-400 font-mono text-[11px] justify-center md:justify-end">
+              {/* Clean Internal & Support Links */}
+              <div className="flex flex-wrap items-center justify-center lg:justify-end gap-x-3 gap-y-1.5 text-[11px] font-medium text-slate-500">
                 <a
                   href="/exams"
                   onClick={(e) => { e.preventDefault(); handleTabChange('user'); }}
-                  className="text-slate-500 hover:text-slate-900 font-medium transition-colors cursor-pointer"
+                  className="hover:text-indigo-600 transition-colors cursor-pointer"
                 >
                   Mock Tests
                 </a>
-                <span>·</span>
+                <span className="text-slate-300">·</span>
                 <a
                   href="/resources"
                   onClick={(e) => { e.preventDefault(); handleTabChange('resources'); }}
-                  className="text-slate-500 hover:text-slate-900 font-medium transition-colors cursor-pointer"
+                  className="hover:text-indigo-600 transition-colors cursor-pointer"
                 >
                   LIS Syllabus &amp; Books
                 </a>
-                <span>·</span>
+                <span className="text-slate-300">·</span>
                 <a
                   href="/doubts"
                   onClick={(e) => { e.preventDefault(); handleTabChange('doubts'); }}
-                  className="text-slate-500 hover:text-slate-900 font-medium transition-colors cursor-pointer"
+                  className="hover:text-indigo-600 transition-colors cursor-pointer"
                 >
                   Doubts Hub
                 </a>
-                <span>·</span>
+                <span className="text-slate-300">·</span>
                 <a
                   href="/about"
                   onClick={(e) => { e.preventDefault(); handleTabChange('about'); }}
-                  className="text-slate-500 hover:text-slate-900 font-medium transition-colors cursor-pointer"
+                  className="hover:text-indigo-600 transition-colors cursor-pointer"
                 >
-                  About Portal
+                  About
                 </a>
-                <span>·</span>
+                <span className="text-slate-300">·</span>
                 <button
                   type="button"
                   onClick={() => setLegalDoc('terms')}
-                  className="text-slate-500 hover:text-slate-900 font-medium transition-colors cursor-pointer"
+                  className="hover:text-indigo-600 transition-colors cursor-pointer"
                 >
                   Terms
                 </button>
-                <span>·</span>
+                <span className="text-slate-300">·</span>
                 <button
                   type="button"
                   onClick={() => setLegalDoc('privacy')}
-                  className="text-slate-500 hover:text-slate-900 font-medium transition-colors cursor-pointer"
+                  className="hover:text-indigo-600 transition-colors cursor-pointer"
                 >
                   Privacy
                 </button>
-                <span>·</span>
-                <span>Evalnium v2.0</span>
+                <span className="text-slate-300">·</span>
+                <a
+                  href="https://forms.gle/VCGQKcT5yAuYNkrg6"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-indigo-600 transition-colors cursor-pointer"
+                >
+                  Submit Papers
+                </a>
+                <span className="text-slate-300">·</span>
+                <a
+                  href="https://forms.gle/r1K6pgTie8TaiyYG8"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-indigo-600 transition-colors cursor-pointer"
+                >
+                  Feedback
+                </a>
+                <span className="text-slate-300">·</span>
+                <a
+                  href="mailto:evalniumlis@gmail.com"
+                  className="hover:text-indigo-600 transition-colors cursor-pointer font-mono"
+                >
+                  evalniumlis@gmail.com
+                </a>
                 {isAdminAuthenticated && (!currentUser || currentUser.role === 'admin') && (
                   <>
-                    <span>·</span>
+                    <span className="text-slate-300">·</span>
                     <button
                       type="button"
                       onClick={() => handleTabChange('admin')}
-                      className="text-slate-500 hover:text-slate-900 font-semibold transition-colors cursor-pointer"
+                      className="text-emerald-700 hover:text-emerald-800 font-semibold transition-colors cursor-pointer"
                     >
                       Admin Studio
                     </button>
@@ -1314,36 +1334,8 @@ function MainAppContent() {
               </div>
             </div>
 
-            {/* Candidate Community & Support Links */}
-            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs font-medium text-slate-600 border-t border-slate-100 pt-3">
-              <a
-                href="https://forms.gle/VCGQKcT5yAuYNkrg6"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-indigo-600 flex items-center gap-1.5 transition-colors cursor-pointer"
-              >
-                <span>📄 Submit Previous Papers</span>
-              </a>
-              <span className="text-slate-300">·</span>
-              <a
-                href="https://forms.gle/r1K6pgTie8TaiyYG8"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-indigo-600 flex items-center gap-1.5 transition-colors cursor-pointer"
-              >
-                <span>💬 Platform Feedback</span>
-              </a>
-              <span className="text-slate-300">·</span>
-              <a
-                href="mailto:evalniumlis@gmail.com"
-                className="hover:text-indigo-600 flex items-center gap-1.5 transition-colors cursor-pointer font-mono text-[11px]"
-              >
-                <span>✉️ evalniumlis@gmail.com</span>
-              </a>
-            </div>
-
             {/* Legal Non-Affiliation Disclaimer */}
-            <div className="border-t border-slate-100 pt-3 text-center">
+            <div className="border-t border-slate-100 pt-2.5 text-center">
               <p className="text-[11px] text-slate-400 leading-relaxed max-w-4xl mx-auto">
                 Evalnium is an independent educational quiz and practice platform and is not affiliated with or endorsed by NTA, UGC, or any government examination authority. Examination names and trademarks belong to their respective owners and are used strictly for educational identification.
               </p>

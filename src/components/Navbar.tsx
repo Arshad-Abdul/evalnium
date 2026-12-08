@@ -166,7 +166,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
                   }`}
               >
-                <BookOpen className={`w-4 h-4 ${activeTab === 'user' ? 'text-blue-600' : 'text-slate-400'}`} />
+                <BookOpen className={`w-4 h-4 ${activeTab === 'user' ? 'text-indigo-600' : 'text-slate-400'}`} />
                 <span>Exams</span>
                 <span className="ml-0.5 text-[10px] xl:text-[11px] font-mono font-semibold text-slate-500 bg-slate-200/70 px-1.5 py-0.2 rounded-md">
                   {totalQuizzesCount}
@@ -182,7 +182,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
                     }`}
                 >
-                  <LayoutDashboard className={`w-4 h-4 ${activeTab === 'dashboard' ? 'text-blue-600' : 'text-slate-400'}`} />
+                  <LayoutDashboard className={`w-4 h-4 ${activeTab === 'dashboard' ? 'text-indigo-600' : 'text-slate-400'}`} />
                   <span>Dashboard</span>
                 </button>
               )}
@@ -479,7 +479,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     }`}
                 >
                   <span className="flex items-center gap-2.5">
-                    <BookOpen className={`w-4 h-4 ${activeTab === 'user' ? 'text-blue-600' : 'text-slate-400'}`} />
+                    <BookOpen className={`w-4 h-4 ${activeTab === 'user' ? 'text-indigo-600' : 'text-slate-400'}`} />
                     <span>Exams</span>
                   </span>
                   <span className="text-xs font-mono font-semibold text-slate-500 bg-white border border-slate-200 px-2 py-0.5 rounded-md">
@@ -497,7 +497,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       }`}
                   >
                     <span className="flex items-center gap-2.5">
-                      <LayoutDashboard className={`w-4 h-4 ${activeTab === 'dashboard' ? 'text-blue-600' : 'text-slate-400'}`} />
+                      <LayoutDashboard className={`w-4 h-4 ${activeTab === 'dashboard' ? 'text-indigo-600' : 'text-slate-400'}`} />
                       <span>Dashboard</span>
                     </span>
                   </button>

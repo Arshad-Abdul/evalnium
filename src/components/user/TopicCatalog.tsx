@@ -535,11 +535,11 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
                     setSelectedTopic('All');
                     setSelectedDifficulty('All');
                   }}
-                  className={`portal-card-interactive p-5 text-left border-l-4 ${meta.accentClass} flex items-center justify-between gap-4 cursor-pointer group`}
+                  className={`portal-card-interactive p-5 sm:p-6 text-left border-l-4 ${meta.accentClass} flex items-center justify-between gap-4 cursor-pointer group`}
                 >
-                  <div className="space-y-1.5 min-w-0 flex-1">
+                  <div className="space-y-2 min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <FolderOpen className="w-4 h-4 text-slate-500 shrink-0" />
+                      <FolderOpen className="w-4 h-4 text-indigo-600 shrink-0" />
                       <h2 className="text-base font-bold text-slate-900 truncate">
                         {folder.name}
                       </h2>
@@ -559,17 +559,17 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
                     <p className="text-xs text-slate-500 line-clamp-1">
                       {meta.description}
                       {folder.unattemptedCount !== null && folder.unattemptedCount > 0 && (
-                        <span className="text-slate-600 font-medium"> · {folder.unattemptedCount} unattempted</span>
+                        <span className="text-slate-700 font-medium"> · {folder.unattemptedCount} unattempted</span>
                       )}
                     </p>
                     {folder.latestQuiz && (
-                      <p className="text-[11px] text-slate-400 truncate">
+                      <p className="text-[11px] text-slate-400 truncate pt-0.5 border-t border-slate-100/80">
                         Latest: <span className="text-slate-600 font-medium">{folder.latestQuiz.title}</span>
                         {folder.latestMs > 0 ? ` · ${formatShortAge(folder.latestMs)}` : ''}
                       </p>
                     )}
                   </div>
-                  <div className="w-8 h-8 rounded-lg bg-slate-100 group-hover:bg-slate-900 group-hover:text-white text-slate-600 flex items-center justify-center shrink-0 transition-colors">
+                  <div className="w-8 h-8 rounded-lg bg-slate-100 group-hover:bg-indigo-600 group-hover:text-white text-slate-600 flex items-center justify-center shrink-0 transition-colors">
                     <ChevronRight className="w-4 h-4" />
                   </div>
                 </button>
