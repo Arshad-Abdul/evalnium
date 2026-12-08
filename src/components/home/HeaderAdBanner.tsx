@@ -171,6 +171,9 @@ export const HeaderAdBanner: React.FC<HeaderAdBannerProps> = ({
                       <img
                         src={banner.imageUrl}
                         alt={bTitle || 'Promotional Banner'}
+                        width={1200}
+                        height={160}
+                        decoding="async"
                         className="w-full h-full object-cover object-center"
                         loading="lazy"
                       />

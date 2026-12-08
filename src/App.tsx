@@ -1275,7 +1275,7 @@ function MainAppContent() {
                     className="inline-flex items-center focus:outline-none cursor-pointer shrink-0"
                     aria-label="Go to Evalnium home"
                   >
-                    <EvalniumLogo size="sm" showSubtext={true} />
+                    <EvalniumLogo size="sm" showSubtext={true} lazy={true} />
                   </a>
                   <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-slate-600 bg-slate-50 border border-slate-200 px-2.5 py-0.5 rounded-full tabular-nums shrink-0">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
@@ -1311,7 +1311,7 @@ function MainAppContent() {
 
               {/* Column 2: Study & Assessments */}
               <div className="col-span-1 md:col-span-3 space-y-2.5">
-                <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                <h3 id="footer-exams-heading" className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                   Exams &amp; Study
                 </h3>
                 <ul className="space-y-2 text-xs font-medium text-slate-600">
@@ -1356,7 +1356,7 @@ function MainAppContent() {
 
               {/* Column 3: Portal & Legal */}
               <div className="col-span-1 md:col-span-4 space-y-2.5">
-                <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                <h3 id="footer-portal-heading" className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                   Portal &amp; Legal
                 </h3>
                 <ul className="space-y-2 text-xs font-medium text-slate-600">
@@ -1390,9 +1390,10 @@ function MainAppContent() {
                   <li>
                     <a
                       href="mailto:evalniumlis@gmail.com"
-                      className="hover:text-indigo-600 transition-colors cursor-pointer font-mono text-[11px] break-all"
+                      aria-label="Contact Evalnium via email"
+                      className="hover:text-indigo-600 transition-colors cursor-pointer"
                     >
-                      evalniumlis@gmail.com
+                      Contact: <span className="font-mono text-[11px] break-all">evalniumlis@gmail.com</span>
                     </a>
                   </li>
                   {isAdminAuthenticated && (!currentUser || currentUser.role === 'admin') && (

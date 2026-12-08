@@ -4,6 +4,7 @@ interface EvalniumLogoProps {
   size?: 'sm' | 'md' | 'lg' | 'xl';
   showSubtext?: boolean;
   inverted?: boolean;
+  lazy?: boolean;
   className?: string;
 }
 
@@ -11,6 +12,7 @@ export const EvalniumLogo: React.FC<EvalniumLogoProps> = ({
   size = 'md',
   showSubtext = false,
   inverted = false,
+  lazy = false,
   className = '',
 }) => {
   const iconDimensions = {
@@ -18,6 +20,13 @@ export const EvalniumLogo: React.FC<EvalniumLogoProps> = ({
     md: 'w-9 h-9',
     lg: 'w-11 h-11',
     xl: 'w-14 h-14',
+  }[size];
+
+  const iconPx = {
+    sm: 32,
+    md: 36,
+    lg: 44,
+    xl: 56,
   }[size];
 
   const titleSizes = {
@@ -43,8 +52,12 @@ export const EvalniumLogo: React.FC<EvalniumLogoProps> = ({
         }`}
       >
         <img
-          src="/evalnium-icon.png"
+          src="/evalnium-icon.webp"
           alt="Evalnium logo"
+          width={iconPx}
+          height={iconPx}
+          loading={lazy ? 'lazy' : 'eager'}
+          decoding="async"
           className="w-full h-full object-contain"
           draggable={false}
         />

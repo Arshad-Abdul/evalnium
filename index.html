@@ -45,14 +45,34 @@
     "@context": "https://schema.org",
     "@graph": [
       {
+        "@type": "WebSite",
+        "@id": "https://evalnium.com/#website",
+        "url": "https://evalnium.com/",
+        "name": "Evalnium",
+        "description": "Free Library & Information Science (LIS) mock tests, practice papers, and study portal for UGC NET, KVS/NVS Librarian, and State SET.",
+        "inLanguage": "en",
+        "publisher": {
+          "@id": "https://evalnium.com/#organization"
+        }
+      },
+      {
         "@type": "WebPage",
         "@id": "https://evalnium.com/#webpage",
         "url": "https://evalnium.com/",
-        "name": "Evalnium | Library & Information Science (LIS) CBT Mock Tests & UGC NET Portal",
-        "description": "Free NTA-style Library & Information Science (LIS) CBT mock tests for UGC NET Paper-II (Code 59), KVS/NVS Librarian, and State SET.",
-        "inLanguage": ["en", "hi"],
+        "name": "Evalnium | Library & Information Science Mock Tests & Practice Papers",
+        "description": "Free Library & Information Science (LIS) mock tests, PYQ practice papers, and study portal for UGC NET Paper-II (Code 59), KVS/NVS Librarian, and State SET.",
+        "inLanguage": "en",
         "datePublished": "2026-01-15",
         "dateModified": "2026-12-08",
+        "isPartOf": {
+          "@id": "https://evalnium.com/#website"
+        },
+        "breadcrumb": {
+          "@id": "https://evalnium.com/#breadcrumb"
+        },
+        "publisher": {
+          "@id": "https://evalnium.com/#organization"
+        },
         "speakable": {
           "@type": "SpeakableSpecification",
           "cssSelector": ["h1", ".seo-lead", "#evalnium-faq-section"]
@@ -87,12 +107,17 @@
         "@id": "https://evalnium.com/#webapp",
         "name": "Evalnium Library & Information Science Mock Test & Study Portal",
         "url": "https://evalnium.com/",
+        "image": "https://evalnium.com/evalnium-icon.webp",
         "description": "Free Mock Test & Study Portal for Library & Information Science competitive examinations including UGC NET/JRF, KVS/NVS Librarian, and State SET recruitments.",
         "applicationCategory": "EducationalApplication",
         "operatingSystem": "All",
-        "inLanguage": ["en", "hi"],
+        "browserRequirements": "Requires JavaScript and HTML5.",
+        "inLanguage": "en",
         "datePublished": "2026-01-15",
         "dateModified": "2026-12-08",
+        "publisher": {
+          "@id": "https://evalnium.com/#organization"
+        },
         "author": {
           "@type": "Person",
           "name": "Arshad Abdul",
@@ -106,7 +131,8 @@
         "offers": {
           "@type": "Offer",
           "price": "0",
-          "priceCurrency": "INR"
+          "priceCurrency": "INR",
+          "availability": "https://schema.org/InStock"
         }
       },
       {
@@ -114,8 +140,20 @@
         "@id": "https://evalnium.com/#organization",
         "name": "Evalnium",
         "url": "https://evalnium.com/",
-        "logo": "https://evalnium.com/evalnium-icon.png",
-        "email": "evalniumlis@gmail.com"
+        "description": "Independent Library & Information Science mock test and study portal for UGC NET, KVS/NVS Librarian, and State SET aspirants.",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://evalnium.com/evalnium-icon.webp",
+          "width": 256,
+          "height": 256
+        },
+        "email": "evalniumlis@gmail.com",
+        "contactPoint": {
+          "@type": "ContactPoint",
+          "email": "evalniumlis@gmail.com",
+          "contactType": "customer support",
+          "availableLanguage": ["English", "Hindi"]
+        }
       },
       {
         "@type": "FAQPage",

@@ -200,6 +200,9 @@ export const HeroBannerCarousel: React.FC<HeroBannerCarouselProps> = ({
         <img
           src={currentBanner.imageUrl}
           alt={cleanTitle || 'Banner'}
+          width={1200}
+          height={310}
+          decoding="async"
           className="absolute inset-0 w-full h-full object-cover object-center"
         />
 

@@ -323,7 +323,7 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
             <BookOpen className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-900">
+            <h1 id="catalog-heading" className="text-base sm:text-lg font-bold tracking-tight text-slate-900">
               Library &amp; Information Science (LIS) CBT Mock Tests
             </h1>
             <p className="seo-lead text-xs text-slate-500 font-medium mt-0.5">
@@ -540,7 +540,7 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
                   <div className="space-y-2 min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
                       <FolderOpen className="w-4 h-4 text-indigo-600 shrink-0" />
-                      <h2 className="text-base font-bold text-slate-900 truncate">
+                      <h2 id={`category-${folder.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`} className="text-base font-bold text-slate-900 truncate">
                         {folder.name}
                       </h2>
                       <span className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-semibold border ${meta.badgeClass}`}>
@@ -862,42 +862,87 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
               </span>
             </summary>
 
-            <div className="px-4 sm:px-5 pb-5 pt-4 border-t border-slate-100 space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs text-slate-600 leading-relaxed">
-                <div className="space-y-1.5">
-                  <h3 className="text-xs font-bold text-slate-800">
-                    Which Library Science exams are covered?
+            <div className="px-4 sm:px-5 pb-5 pt-4 border-t border-slate-100 space-y-5 text-xs text-slate-600 leading-relaxed">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div className="space-y-2">
+                  <h3 id="faq-what-is-evalnium" className="text-xs font-bold text-slate-800">
+                    What is Evalnium Library &amp; Information Science Portal?
                   </h3>
                   <p>
-                    Evalnium is India&apos;s free Mock Test &amp; Study Portal for Library &amp; Information Science competitive exams including UGC NET/JRF (Code 59), KVS &amp; NVS Librarian, State SET, DSSSB, RPSC, and Central University Library Assistant recruitments.
+                    Evalnium is a free mock test and study portal built for Library and Information Science students in India. It offers timed practice papers, previous year questions, instant scorecards, and All-India rankings. Learners can practice real exam patterns anytime without paywalls or cluttered PDFs.
                   </p>
-                  <div className="flex flex-wrap gap-3 pt-1 font-semibold text-indigo-600">
-                    <a href="/resources?tab=syllabus" className="hover:underline">UGC NET LIS Syllabus (Units 1–10)</a>
-                    <a href="/resources?tab=book" className="hover:underline">Recommended LIS Books</a>
-                    <a href="/resources?tab=faq" className="hover:underline">More Exam FAQs</a>
-                    <a href="/doubts" className="hover:underline">LIS Doubts Hub</a>
-                  </div>
                 </div>
 
-                <div className="space-y-1.5">
-                  <h3 className="text-xs font-bold text-slate-800">
-                    Quick Portal FAQs
+                <div className="space-y-2">
+                  <h3 id="faq-which-exams" className="text-xs font-bold text-slate-800">
+                    Which Library Science exams are covered on Evalnium?
                   </h3>
-                  <dl className="space-y-2">
-                    <div>
-                      <dt className="font-semibold text-slate-800">Are mock tests on Evalnium free?</dt>
-                      <dd className="text-slate-600">Yes. All NTA-style mock tests, PYQ practice sets, instant scorecards, All-India rankings, and practice certificates are completely free.</dd>
-                    </div>
-                    <div>
-                      <dt className="font-semibold text-slate-800">Does Evalnium support bilingual English &amp; Hindi questions?</dt>
-                      <dd className="text-slate-600">Yes. Candidates can switch between English and Hindi questions and options mid-exam with sectional timers and negative marking support.</dd>
-                    </div>
-                  </dl>
+                  <p>
+                    Evalnium covers major Library Science exams across India, including UGC NET Paper-II (Code 59), KVS Librarian, NVS Librarian, and EMRS exams. It also includes State SET papers, DSSSB, RPSC, and Central University Library Assistant mock tests with updated syllabus guides.
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  <h3 id="faq-how-to-attempt" className="text-xs font-bold text-slate-800">
+                    How to attempt a free UGC NET mock test on Evalnium?
+                  </h3>
+                  <ol className="list-decimal list-inside space-y-1 text-slate-600">
+                    <li>Open any category such as Live Contest, Daily Quiz, PYQ Archive, or Practice Tests.</li>
+                    <li>Select your exam paper and review the timing and negative marking rules.</li>
+                    <li>Click Start Exam, switch between English and Hindi if needed, and submit.</li>
+                    <li>Check your instant scorecard, detailed answer review, and live All-India rank.</li>
+                  </ol>
+                </div>
+
+                <div className="space-y-2">
+                  <h3 id="faq-free-and-bilingual" className="text-xs font-bold text-slate-800">
+                    Are Evalnium mock tests free and available in Hindi?
+                  </h3>
+                  <p>
+                    Yes, all mock tests, PYQ practice sets, scorecards, leaderboards, and certificates on Evalnium are completely free. Many papers support bilingual English and Hindi switching during the test. You can also bookmark tough questions into your personal Revision Bank for quick review.
+                  </p>
                 </div>
               </div>
 
-              <div className="flex items-center justify-end text-[11px] font-mono text-slate-400">
-                <time dateTime="2026-12-08">Updated Dec 8, 2026</time>
+              <div className="overflow-x-auto border border-slate-200/80 rounded-lg">
+                <table className="w-full text-left text-[11.5px]">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-700 font-semibold">
+                    <tr>
+                      <th className="px-3 py-2">Exam Category</th>
+                      <th className="px-3 py-2">Timing &amp; Access</th>
+                      <th className="px-3 py-2">Best For</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-slate-600">
+                    <tr>
+                      <td className="px-3 py-2 font-semibold text-slate-800">Live Contest</td>
+                      <td className="px-3 py-2">Fixed window, single attempt</td>
+                      <td className="px-3 py-2">Real exam pressure &amp; rankings</td>
+                    </tr>
+                    <tr>
+                      <td className="px-3 py-2 font-semibold text-slate-800">Daily Quiz</td>
+                      <td className="px-3 py-2">Scheduled unlock, open 24/7 after</td>
+                      <td className="px-3 py-2">Daily practice habit</td>
+                    </tr>
+                    <tr>
+                      <td className="px-3 py-2 font-semibold text-slate-800">PYQ &amp; Practice</td>
+                      <td className="px-3 py-2">Always open, unlimited retakes</td>
+                      <td className="px-3 py-2">Past papers &amp; topic revision</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <div className="flex flex-wrap gap-3 font-semibold text-indigo-600">
+                  <a href="/resources?tab=syllabus" className="hover:underline">UGC NET Syllabus (Units 1–10)</a>
+                  <a href="/resources?tab=book" className="hover:underline">Recommended Books</a>
+                  <a href="/resources?tab=faq" className="hover:underline">More Exam FAQs</a>
+                  <a href="/doubts" className="hover:underline">Doubts Hub</a>
+                </div>
+                <time dateTime="2026-12-08" className="text-[11px] font-mono text-slate-400">
+                  Updated Dec 8, 2026
+                </time>
               </div>
             </div>
           </details>
