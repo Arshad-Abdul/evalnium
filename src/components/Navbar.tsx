@@ -131,24 +131,36 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <>
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:px-3 focus:py-2 focus:rounded-lg focus:bg-slate-900 focus:text-white focus:text-xs focus:font-semibold"
+      >
+        Skip to main content
+      </a>
       <header className="sticky top-0 z-40 bg-white border-b border-slate-200/90 text-slate-900">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-3">
           {/* Left: Brand + Desktop Navigation Links */}
           <div className="flex items-center gap-3 xl:gap-6 min-w-0">
-            <button
-              type="button"
-              onClick={() => navigateTo('user')}
+            <a
+              href="/"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateTo('user');
+              }}
               className="text-left focus:outline-none cursor-pointer shrink-0"
               aria-label="Go to Evalnium home"
             >
               <EvalniumLogo size="sm" showSubtext={true} />
-            </button>
+            </a>
 
-            {/* Desktop Primary Navigation (1024px+ only — prevents tablet/scaled laptop crowding) */}
+            {/* Desktop Primary Navigation (1024px+ only — real crawlable anchor links) */}
             <nav className="hidden lg:flex items-center gap-0.5 xl:gap-1 shrink-0" aria-label="Main navigation">
-              <button
-                type="button"
-                onClick={() => navigateTo('user')}
+              <a
+                href="/exams"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateTo('user');
+                }}
                 className={`px-2.5 xl:px-3 py-1.5 xl:py-2 rounded-lg text-xs xl:text-[13px] font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${activeTab === 'user'
                     ? 'bg-slate-100 text-slate-900'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
@@ -159,7 +171,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <span className="ml-0.5 text-[10px] xl:text-[11px] font-mono font-semibold text-slate-500 bg-slate-200/70 px-1.5 py-0.2 rounded-md">
                   {totalQuizzesCount}
                 </span>
-              </button>
+              </a>
 
               {currentUser && (
                 <button
@@ -175,9 +187,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </button>
               )}
 
-              <button
-                type="button"
-                onClick={() => navigateTo('leaderboard')}
+              <a
+                href="/rankings"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateTo('leaderboard');
+                }}
                 className={`px-2.5 xl:px-3 py-1.5 xl:py-2 rounded-lg text-xs xl:text-[13px] font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${activeTab === 'leaderboard'
                     ? 'bg-slate-100 text-slate-900'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
@@ -188,11 +203,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                 {!currentUser && !isAdminAuthenticated && (
                   <Lock className="w-3 h-3 text-slate-400 shrink-0" />
                 )}
-              </button>
+              </a>
 
-              <button
-                type="button"
-                onClick={() => navigateTo('doubts')}
+              <a
+                href="/doubts"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateTo('doubts');
+                }}
                 className={`px-2.5 xl:px-3 py-1.5 xl:py-2 rounded-lg text-xs xl:text-[13px] font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${activeTab === 'doubts'
                     ? 'bg-indigo-50 text-indigo-700 border border-indigo-100'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
@@ -201,11 +219,14 @@ export const Navbar: React.FC<NavbarProps> = ({
               >
                 <MessageSquare className="w-4 h-4 text-indigo-500" />
                 <span>Doubts</span>
-              </button>
+              </a>
 
-              <button
-                type="button"
-                onClick={() => navigateTo('resources')}
+              <a
+                href="/resources"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateTo('resources');
+                }}
                 className={`px-2.5 xl:px-3 py-1.5 xl:py-2 rounded-lg text-xs xl:text-[13px] font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${activeTab === 'resources'
                     ? 'bg-indigo-50 text-indigo-700 border border-indigo-100'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
@@ -214,11 +235,14 @@ export const Navbar: React.FC<NavbarProps> = ({
               >
                 <Library className="w-4 h-4 text-indigo-500" />
                 <span>Resources</span>
-              </button>
+              </a>
 
-              <button
-                type="button"
-                onClick={() => navigateTo('about')}
+              <a
+                href="/about"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateTo('about');
+                }}
                 className={`px-2.5 xl:px-3 py-1.5 xl:py-2 rounded-lg text-xs xl:text-[13px] font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${activeTab === 'about'
                     ? 'bg-indigo-50 text-indigo-700 border border-indigo-100'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
@@ -227,7 +251,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               >
                 <Info className="w-4 h-4 text-indigo-500" />
                 <span>About</span>
-              </button>
+              </a>
 
               {isAdminVisible && (
                 <a

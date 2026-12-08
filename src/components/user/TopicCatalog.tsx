@@ -324,10 +324,10 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
           </div>
           <div className="min-w-0">
             <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-900">
-              Examination Catalog
+              Library &amp; Information Science (LIS) CBT Mock Tests
             </h1>
-            <p className="text-xs text-slate-500 font-medium mt-0.5">
-              {publishedQuizzes.length} {publishedQuizzes.length === 1 ? 'paper' : 'papers'} available for practice and timed assessment
+            <p className="seo-lead text-xs text-slate-500 font-medium mt-0.5">
+              {publishedQuizzes.length} free {publishedQuizzes.length === 1 ? 'paper' : 'papers'} for UGC NET LIS (Code 59), KVS/NVS Librarian, State SET &amp; BLIS/MLIS practice
             </p>
           </div>
         </div>
@@ -517,7 +517,7 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
         categoryFolders.length === 0 ? (
           <div className="portal-card p-10 sm:p-12 text-center space-y-2.5">
             <BookOpen className="w-8 h-8 mx-auto text-slate-300" />
-            <h3 className="text-sm font-bold text-slate-900">No published test papers yet</h3>
+            <h2 className="text-sm font-bold text-slate-900">No published test papers yet</h2>
             <p className="text-xs text-slate-500 max-w-sm mx-auto">
               Check back soon for upcoming mock tests and daily practice quizzes.
             </p>
@@ -540,9 +540,9 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
                   <div className="space-y-1.5 min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
                       <FolderOpen className="w-4 h-4 text-slate-500 shrink-0" />
-                      <h3 className="text-base font-bold text-slate-900 truncate">
+                      <h2 className="text-base font-bold text-slate-900 truncate">
                         {folder.name}
-                      </h3>
+                      </h2>
                       <span className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-semibold border ${meta.badgeClass}`}>
                         {folder.count} {folder.count === 1 ? 'Paper' : 'Papers'}
                       </span>
@@ -768,9 +768,9 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
 
                     {/* Paper Title & Summary */}
                     <div>
-                      <h3 className="font-bold text-[15px] text-slate-900 leading-snug line-clamp-2">
+                      <h2 className="font-bold text-[15px] text-slate-900 leading-snug line-clamp-2">
                         {quiz.title}
-                      </h3>
+                      </h2>
                       <div className="flex items-center gap-1.5 text-xs text-slate-500 mt-1">
                         <span className="inline-flex items-center gap-1 font-semibold text-slate-600 text-[11px]">
                           <span className={`w-1.5 h-1.5 rounded-full ${typeInfo.dotColorClass}`} />
@@ -838,6 +838,61 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
             );
           })}
         </div>
+      )}
+
+      {/* Clean SEO / AEO / GEO Guide & Visible FAQ Section on Main Catalog (matches JSON-LD FAQPage 1:1) */}
+      {!isInsideFolder && (
+        <section
+          id="evalnium-faq-section"
+          aria-labelledby="lis-guide-heading"
+          className="portal-card p-5 sm:p-6 space-y-5"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div>
+              <h2 id="lis-guide-heading" className="text-sm sm:text-base font-bold text-slate-900">
+                What is Evalnium Library &amp; Information Science (LIS) CBT Portal?
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Dedicated NTA-style practice platform for UGC NET Paper-II (Code 59), KVS/NVS Librarian, and State SET aspirants.
+              </p>
+            </div>
+            <time dateTime="2026-12-08" className="text-[11px] font-mono text-slate-400 shrink-0">
+              Updated Dec 8, 2026
+            </time>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs text-slate-600 leading-relaxed">
+            <div className="space-y-1.5">
+              <h3 className="text-xs font-bold text-slate-800">
+                Which Library Science exams are covered?
+              </h3>
+              <p>
+                Evalnium is India&apos;s free Computer-Based Testing (CBT) portal for Library &amp; Information Science competitive exams including UGC NET/JRF (Code 59), KVS &amp; NVS Librarian, State SET, DSSSB, RPSC, and Central University Library Assistant recruitments.
+              </p>
+              <div className="flex flex-wrap gap-3 pt-1 font-semibold text-indigo-600">
+                <a href="/resources?tab=syllabus" className="hover:underline">UGC NET LIS Syllabus (Units 1–10)</a>
+                <a href="/resources?tab=book" className="hover:underline">Recommended LIS Books</a>
+                <a href="/doubts" className="hover:underline">LIS Doubts &amp; Discussions</a>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <h3 className="text-xs font-bold text-slate-800">
+                Frequently Asked Questions
+              </h3>
+              <dl className="space-y-2">
+                <div>
+                  <dt className="font-semibold text-slate-800">Are mock tests on Evalnium free?</dt>
+                  <dd className="text-slate-600">Yes. All NTA-style CBT mock tests, PYQ practice sets, instant scorecards, All-India rankings, and practice certificates are completely free.</dd>
+                </div>
+                <div>
+                  <dt className="font-semibold text-slate-800">Does Evalnium support bilingual English &amp; Hindi questions?</dt>
+                  <dd className="text-slate-600">Yes. Candidates can switch between English and Hindi questions and options mid-exam with sectional timers and negative marking support.</dd>
+                </div>
+              </dl>
+            </div>
+          </div>
+        </section>
       )}
 
       {/* Candidate Scorecard History Modal */}
@@ -927,6 +982,61 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
         </div>
       )}
 
+      {/* Clean SEO / AEO / GEO Guide & Visible FAQ Section on Main Catalog (matches JSON-LD FAQPage 1:1) */}
+      {!isInsideFolder && (
+        <section
+          id="evalnium-faq-section"
+          aria-labelledby="lis-guide-heading"
+          className="portal-card p-5 sm:p-6 space-y-5"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div>
+              <h2 id="lis-guide-heading" className="text-sm sm:text-base font-bold text-slate-900">
+                What is Evalnium Library &amp; Information Science (LIS) CBT Portal?
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Dedicated NTA-style practice platform for UGC NET Paper-II (Code 59), KVS/NVS Librarian, and State SET aspirants.
+              </p>
+            </div>
+            <time dateTime="2026-12-08" className="text-[11px] font-mono text-slate-400 shrink-0">
+              Updated Dec 8, 2026
+            </time>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs text-slate-600 leading-relaxed">
+            <div className="space-y-1.5">
+              <h3 className="text-xs font-bold text-slate-800">
+                Which Library Science exams are covered?
+              </h3>
+              <p>
+                Evalnium is India&apos;s free Computer-Based Testing (CBT) portal for Library &amp; Information Science competitive exams including UGC NET/JRF (Code 59), KVS &amp; NVS Librarian, State SET, DSSSB, RPSC, and Central University Library Assistant recruitments.
+              </p>
+              <div className="flex flex-wrap gap-3 pt-1 font-semibold text-indigo-600">
+                <a href="/resources?tab=syllabus" className="hover:underline">UGC NET LIS Syllabus (Units 1–10)</a>
+                <a href="/resources?tab=book" className="hover:underline">Recommended LIS Books</a>
+                <a href="/doubts" className="hover:underline">LIS Doubts &amp; Discussions</a>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <h3 className="text-xs font-bold text-slate-800">
+                Frequently Asked Questions
+              </h3>
+              <dl className="space-y-2">
+                <div>
+                  <dt className="font-semibold text-slate-800">Are mock tests on Evalnium free?</dt>
+                  <dd className="text-slate-600">Yes. All NTA-style CBT mock tests, PYQ practice sets, instant scorecards, All-India rankings, and practice certificates are completely free.</dd>
+                </div>
+                <div>
+                  <dt className="font-semibold text-slate-800">Does Evalnium support bilingual English &amp; Hindi questions?</dt>
+                  <dd className="text-slate-600">Yes. Candidates can switch between English and Hindi questions and options mid-exam with sectional timers and negative marking support.</dd>
+                </div>
+              </dl>
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* Official QR-Verifiable Certificate Modal */}
       {selectedCertAttempt && (
         <Suspense fallback={null}>
@@ -943,6 +1053,61 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
           <Check className="w-4 h-4 text-emerald-400" />
           <span>Direct exam link copied! Ready to share on WhatsApp & Telegram.</span>
         </div>
+      )}
+
+      {/* Clean SEO / AEO / GEO Guide & Visible FAQ Section on Main Catalog (matches JSON-LD FAQPage 1:1) */}
+      {!isInsideFolder && (
+        <section
+          id="evalnium-faq-section"
+          aria-labelledby="lis-guide-heading"
+          className="portal-card p-5 sm:p-6 space-y-5"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div>
+              <h2 id="lis-guide-heading" className="text-sm sm:text-base font-bold text-slate-900">
+                What is Evalnium Library &amp; Information Science (LIS) CBT Portal?
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Dedicated NTA-style practice platform for UGC NET Paper-II (Code 59), KVS/NVS Librarian, and State SET aspirants.
+              </p>
+            </div>
+            <time dateTime="2026-12-08" className="text-[11px] font-mono text-slate-400 shrink-0">
+              Updated Dec 8, 2026
+            </time>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs text-slate-600 leading-relaxed">
+            <div className="space-y-1.5">
+              <h3 className="text-xs font-bold text-slate-800">
+                Which Library Science exams are covered?
+              </h3>
+              <p>
+                Evalnium is India&apos;s free Computer-Based Testing (CBT) portal for Library &amp; Information Science competitive exams including UGC NET/JRF (Code 59), KVS &amp; NVS Librarian, State SET, DSSSB, RPSC, and Central University Library Assistant recruitments.
+              </p>
+              <div className="flex flex-wrap gap-3 pt-1 font-semibold text-indigo-600">
+                <a href="/resources?tab=syllabus" className="hover:underline">UGC NET LIS Syllabus (Units 1–10)</a>
+                <a href="/resources?tab=book" className="hover:underline">Recommended LIS Books</a>
+                <a href="/doubts" className="hover:underline">LIS Doubts &amp; Discussions</a>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <h3 className="text-xs font-bold text-slate-800">
+                Frequently Asked Questions
+              </h3>
+              <dl className="space-y-2">
+                <div>
+                  <dt className="font-semibold text-slate-800">Are mock tests on Evalnium free?</dt>
+                  <dd className="text-slate-600">Yes. All NTA-style CBT mock tests, PYQ practice sets, instant scorecards, All-India rankings, and practice certificates are completely free.</dd>
+                </div>
+                <div>
+                  <dt className="font-semibold text-slate-800">Does Evalnium support bilingual English &amp; Hindi questions?</dt>
+                  <dd className="text-slate-600">Yes. Candidates can switch between English and Hindi questions and options mid-exam with sectional timers and negative marking support.</dd>
+                </div>
+              </dl>
+            </div>
+          </div>
+        </section>
       )}
     </div>
   );

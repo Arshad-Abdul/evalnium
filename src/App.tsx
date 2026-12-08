@@ -987,7 +987,7 @@ function MainAppContent() {
         />
       )}
 
-      <main className={`flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 ${isExamRunning ? 'pt-0 pb-8' : 'pt-4 sm:pt-6 pb-10 space-y-6'}`}>
+      <main id="main-content" className={`flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 ${isExamRunning ? 'pt-0 pb-8' : 'pt-4 sm:pt-6 pb-10 space-y-6'}`}>
         {portalNotice && (
           <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-900 flex items-center justify-between gap-3">
             <span>{portalNotice}</span>
@@ -1250,21 +1250,37 @@ function MainAppContent() {
 
               {/* Platform Version, Legal Links & Authenticated Admin Studio Shortcut */}
               <div className="flex flex-wrap items-center gap-2.5 text-slate-400 font-mono text-[11px] justify-center md:justify-end">
-                <button
-                  type="button"
-                  onClick={() => handleTabChange('doubts')}
+                <a
+                  href="/exams"
+                  onClick={(e) => { e.preventDefault(); handleTabChange('user'); }}
+                  className="text-slate-500 hover:text-slate-900 font-medium transition-colors cursor-pointer"
+                >
+                  Mock Tests
+                </a>
+                <span>·</span>
+                <a
+                  href="/resources"
+                  onClick={(e) => { e.preventDefault(); handleTabChange('resources'); }}
+                  className="text-slate-500 hover:text-slate-900 font-medium transition-colors cursor-pointer"
+                >
+                  LIS Syllabus &amp; Books
+                </a>
+                <span>·</span>
+                <a
+                  href="/doubts"
+                  onClick={(e) => { e.preventDefault(); handleTabChange('doubts'); }}
                   className="text-slate-500 hover:text-slate-900 font-medium transition-colors cursor-pointer"
                 >
                   Doubts Hub
-                </button>
+                </a>
                 <span>·</span>
-                <button
-                  type="button"
-                  onClick={() => handleTabChange('about')}
+                <a
+                  href="/about"
+                  onClick={(e) => { e.preventDefault(); handleTabChange('about'); }}
                   className="text-slate-500 hover:text-slate-900 font-medium transition-colors cursor-pointer"
                 >
                   About Portal
-                </button>
+                </a>
                 <span>·</span>
                 <button
                   type="button"

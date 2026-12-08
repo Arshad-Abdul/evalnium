@@ -71,6 +71,15 @@ const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
 
+// Canonical host consolidation: permanently 301-redirect www.evalnium.com -> evalnium.com so Google doesn't split crawl budget or create duplicate canonicals
+app.use((req, res, next) => {
+  const host = String(req.headers.host || '').toLowerCase();
+  if (host === 'www.evalnium.com') {
+    return res.redirect(301, `https://evalnium.com${req.originalUrl || '/'}`);
+  }
+  next();
+});
+
 // Protocol detector: enforces Secure cookie flag and HSTS exclusively over true HTTPS connections (CWE-614)
 function isHttpsRequest(req) {
   return Boolean(
@@ -6923,11 +6932,11 @@ app.get(['/', '/exams', '/rankings', '/doubts', '/about', '/resources', '/books'
 
     const routeMeta = {
       '/': {
-        title: 'Evalnium | Library & Information Science (LIS) CBT Mock Test Platform',
-        description: 'Free NTA-style Computer-Based Test (CBT) mock exams for UGC NET/JRF Library & Information Science, KVS/NVS Librarian, State SET, and BLIS/MLIS aspirants.'
+        title: 'Evalnium | Library & Information Science (LIS) CBT Mock Tests & UGC NET Portal',
+        description: 'Free NTA-style Library & Information Science (LIS) CBT mock tests for UGC NET Paper-II (Code 59), KVS/NVS Librarian, State SET, and BLIS/MLIS aspirants.'
       },
       '/exams': {
-        title: 'LIS Mock Tests & PYQ Exam Catalog | Evalnium',
+        title: 'Library & Information Science (LIS) Mock Tests & PYQ Catalog | Evalnium',
         description: 'Browse all free Library & Information Science mock tests, UGC NET PYQs, KVS/NVS Librarian practice papers, and topic-wise LIS quizzes on Evalnium.'
       },
       '/rankings': {
@@ -7014,7 +7023,7 @@ app.get(['/', '/exams', '/rankings', '/doubts', '/about', '/resources', '/books'
       }
     }
 
-    const seoBodyHtml = `<main style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;"><h1>${escapeHtmlMeta(meta.title)}</h1><p>${escapeHtmlMeta(meta.description)}</p><nav><a href="https://evalnium.com/">Home</a> | <a href="https://evalnium.com/exams">Mock Tests</a> | <a href="https://evalnium.com/rankings">Rankings</a> | <a href="https://evalnium.com/doubts">Doubts Hub</a> | <a href="https://evalnium.com/about">About</a></nav>${examLinksHtml}</main>`;
+    const seoBodyHtml = `<main style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;"><h1>${escapeHtmlMeta(meta.title)}</h1><p>${escapeHtmlMeta(meta.description)}</p><nav><a href="https://evalnium.com/">Home</a> | <a href="https://evalnium.com/exams">LIS Mock Tests</a> | <a href="https://evalnium.com/resources">LIS Syllabus &amp; Books</a> | <a href="https://evalnium.com/rankings">Rankings</a> | <a href="https://evalnium.com/doubts">Doubts Hub</a> | <a href="https://evalnium.com/about">About</a></nav>${examLinksHtml}</main>`;
 
     const html = renderSeoHtml({
       title: meta.title,
