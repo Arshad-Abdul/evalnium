@@ -311,6 +311,22 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
     return matchesSearch && matchesTopic && matchesDifficulty;
   });
 
+  const folderCompletedCount = currentUser
+    ? activeFolderQuizzes.filter((q) => attemptedQuizIds.has(q.id)).length
+    : 0;
+  const folderProgressPct = activeFolderQuizzes.length > 0
+    ? Math.round((folderCompletedCount / activeFolderQuizzes.length) * 100)
+    : 0;
+
+  const showFeaturedSpotlight =
+    isInsideFolder &&
+    !isSearching &&
+    selectedTopic === 'All' &&
+    selectedDifficulty === 'All' &&
+    filteredQuizzes.length >= 2;
+  const featuredQuiz = showFeaturedSpotlight ? filteredQuizzes[0] : null;
+  const remainingQuizzes = featuredQuiz ? filteredQuizzes.slice(1) : filteredQuizzes;
+
   return (
     <div className="space-y-5 sm:space-y-6">
       {/* Dynamic Hero Showcase Carousel */}
@@ -500,6 +516,28 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
           </div>
         )}
 
+        {/* Folder Completion Progress Bar (Signed-in learners only) */}
+        {currentUser && isInsideFolder && !isSearching && activeFolderQuizzes.length > 0 && (
+          <div className="pt-2.5 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs">
+              <span className="font-semibold text-slate-800">
+                {folderCompletedCount} of {activeFolderQuizzes.length} completed
+              </span>
+              <span className="font-mono text-[11px] text-slate-500">
+                ({folderProgressPct}%)
+              </span>
+            </div>
+            <div className="w-full sm:w-56 h-1.5 rounded-full bg-slate-100 overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${
+                  folderProgressPct === 100 ? 'bg-emerald-500' : 'bg-indigo-600'
+                }`}
+                style={{ width: `${folderProgressPct}%` }}
+              />
+            </div>
+          </div>
+        )}
+
         {/* Subject Filter Strip */}
         {isInsideFolder && subjectItems.length > 1 && (
           <SubjectFilterBar
@@ -585,9 +623,121 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
             Try clearing your search or switching subject and difficulty filters.
           </p>
         </div>
-      ) : viewMode === 'list' ? (
+      ) : (
+        <div className="space-y-4">
+          {/* Featured Latest Release / Live Now Spotlight Strip */}
+          {featuredQuiz && (() => {
+            const fDifficulty = featuredQuiz.difficulty || 'Medium';
+            const fDifficultyDot =
+              fDifficulty === 'Easy' ? 'bg-emerald-500' : fDifficulty === 'Hard' ? 'bg-rose-500' : 'bg-amber-500';
+            const fAttempts = myAttempts.filter((a) => a.quizId === featuredQuiz.id);
+            const fBest = fAttempts.reduce<QuizAttemptResult | null>(
+              (best, curr) => (!best || curr.percentage > best.percentage ? curr : best),
+              null
+            );
+            const fAccent = getQuizCardAccent(featuredQuiz);
+            const fTypeInfo = getQuizTypeDescriptor(featuredQuiz);
+            const isLiveNow =
+              featuredQuiz.quizType === 'live_contest' &&
+              featuredQuiz.scheduledStartDateTime &&
+              featuredQuiz.scheduledEndDateTime &&
+              nowMs >= parseISTDateMs(featuredQuiz.scheduledStartDateTime) &&
+              nowMs < parseISTDateMs(featuredQuiz.scheduledEndDateTime);
+
+            return (
+              <div className={`portal-card relative overflow-hidden border-l-4 ${fAccent.leftStripClass} bg-gradient-to-r from-indigo-50/45 via-white to-white p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4`}>
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md font-bold uppercase tracking-wider text-[10px] border ${
+                      isLiveNow
+                        ? 'bg-rose-50 text-rose-700 border-rose-200'
+                        : 'bg-indigo-600 text-white border-indigo-600'
+                    }`}>
+                      {isLiveNow ? 'Live Now' : 'Latest Release'}
+                    </span>
+                    <span className="font-semibold text-slate-600 truncate">{featuredQuiz.topic}</span>
+                    <span className="text-slate-300">·</span>
+                    <span className="inline-flex items-center gap-1 font-medium text-slate-600">
+                      <span className={`w-1.5 h-1.5 rounded-full ${fDifficultyDot}`} />
+                      {fDifficulty}
+                    </span>
+                    <SmartQuizBadge quiz={featuredQuiz} compact />
+                    {fBest && (
+                      <span className={`inline-flex items-center gap-1 font-mono font-semibold px-1.5 py-0.5 rounded border ${fBest.passed
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : 'bg-slate-100 text-slate-700 border-slate-200'
+                      }`}>
+                        <Check className="w-3 h-3" />
+                        Best: {fBest.percentage}%
+                      </span>
+                    )}
+                  </div>
+
+                  <div>
+                    <h2 className="font-bold text-base sm:text-[17px] text-slate-900 leading-snug">
+                      {featuredQuiz.title}
+                    </h2>
+                    <p className="text-xs text-slate-600 mt-1 line-clamp-2 leading-relaxed">
+                      {featuredQuiz.description || 'Timed multiple-choice practice paper.'}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono tabular-nums text-slate-700">
+                    <span className="inline-flex items-center gap-1 font-sans font-semibold text-slate-600 text-[11px]">
+                      <span className={`w-1.5 h-1.5 rounded-full ${fTypeInfo.dotColorClass}`} />
+                      {fTypeInfo.label}
+                    </span>
+                    <span className="text-slate-300">·</span>
+                    <span className="inline-flex items-center gap-1 font-semibold">
+                      <BookOpen className="w-3.5 h-3.5 text-slate-400" />
+                      {featuredQuiz.questionCount ?? featuredQuiz.questions.length} Qs
+                    </span>
+                    <span className="inline-flex items-center gap-1 font-semibold">
+                      <Clock className="w-3.5 h-3.5 text-slate-400" />
+                      {Number(featuredQuiz.timeLimitMinutes) > 0 ? `${featuredQuiz.timeLimitMinutes} min` : 'Untimed'}
+                    </span>
+                    <span className="text-slate-300">·</span>
+                    {Number(featuredQuiz.passingPercentage) > 0 ? (
+                      <span className="text-slate-500">Pass {featuredQuiz.passingPercentage}%</span>
+                    ) : (
+                      <span className="text-emerald-700 font-semibold">No Cutoff</span>
+                    )}
+                    {Number(featuredQuiz.negativeMarks) > 0 && (
+                      <span className="text-rose-600 font-semibold">-{featuredQuiz.negativeMarks} neg</span>
+                    )}
+                  </div>
+
+                  <ExamCountdownBadge quiz={featuredQuiz} compact />
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0 lg:min-w-[200px]">
+                  <div className="flex-1">
+                    {renderQuizAction(featuredQuiz, fAttempts)}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={(e) => handleCopyQuizLink(e, featuredQuiz)}
+                    title="Copy Direct Exam Link (Share on WhatsApp/Telegram)"
+                    className={`p-2 rounded-lg border transition-all cursor-pointer shrink-0 flex items-center justify-center ${copiedQuizId === featuredQuiz.id
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-300 ring-2 ring-emerald-200'
+                      : 'bg-white hover:bg-slate-100 text-slate-500 hover:text-slate-800 border-slate-200 shadow-2xs'
+                    }`}
+                    aria-label="Copy Direct Exam Link"
+                  >
+                    {copiedQuizId === featuredQuiz.id ? (
+                      <Check className="w-4 h-4 text-emerald-600" />
+                    ) : (
+                      <Share2 className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
+
+          {viewMode === 'list' ? (
         <div className="portal-card divide-y divide-slate-100 overflow-hidden">
-          {filteredQuizzes.map((quiz) => {
+          {remainingQuizzes.map((quiz) => {
             const difficulty = quiz.difficulty || 'Medium';
             const difficultyDot =
               difficulty === 'Easy'
@@ -605,35 +755,61 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
             const typeInfo = getQuizTypeDescriptor(quiz);
 
             return (
-              <div key={quiz.id} className={`p-4 sm:px-5 flex flex-col md:flex-row md:items-center justify-between gap-3 hover:bg-slate-50/80 transition-colors border-l-4 ${accent.leftStripClass}`}>
-                <div className="min-w-0 space-y-1">
+              <div key={quiz.id} className={`p-4 sm:px-5 flex flex-col md:flex-row md:items-center justify-between gap-3.5 hover:bg-slate-50/90 transition-colors border-l-[3px] ${accent.leftStripClass}`}>
+                <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                    <span className="font-medium text-slate-500">{quiz.topic}</span>
+                    <span className="font-semibold text-slate-500">{quiz.topic}</span>
                     <span className="text-slate-300">·</span>
                     <span className="inline-flex items-center gap-1 font-medium text-slate-600">
                       <span className={`w-1.5 h-1.5 rounded-full ${difficultyDot}`} />
                       {difficulty}
                     </span>
                     <SmartQuizBadge quiz={quiz} compact />
-                    {bestAttempt && (
-                      <span className={`font-mono font-semibold px-1.5 py-0.2 rounded border ${bestAttempt.passed
+                    {bestAttempt ? (
+                      <span className={`inline-flex items-center gap-1 font-mono font-semibold px-1.5 py-0.5 rounded border ${bestAttempt.passed
                           ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                           : 'bg-slate-100 text-slate-700 border-slate-200'
                         }`}>
+                        <Check className="w-3 h-3" />
                         Best: {bestAttempt.percentage}%
                       </span>
-                    )}
+                    ) : currentUser ? (
+                      <span className="text-[10.5px] font-medium text-slate-400">
+                        Not attempted
+                      </span>
+                    ) : null}
                   </div>
 
-                  <h3 className="font-bold text-sm sm:text-[15px] text-slate-900 truncate">
+                  <h3 className="font-bold text-sm sm:text-[15px] text-slate-900 leading-snug">
                     {quiz.title}
                   </h3>
 
-                  <div className="flex items-center gap-1.5 text-xs text-slate-500 mt-0.5">
-                    <span className="inline-flex items-center gap-1 font-semibold text-slate-600 text-[11px]">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono tabular-nums text-slate-600">
+                    <span className="inline-flex items-center gap-1 font-sans font-semibold text-slate-600 text-[11px]">
                       <span className={`w-1.5 h-1.5 rounded-full ${typeInfo.dotColorClass}`} />
                       {typeInfo.label}
                     </span>
+                    <span className="text-slate-300">·</span>
+                    <span className="inline-flex items-center gap-1 font-semibold text-slate-700">
+                      <BookOpen className="w-3.5 h-3.5 text-slate-400" />
+                      {quiz.questionCount ?? quiz.questions.length} Qs
+                    </span>
+                    <span className="inline-flex items-center gap-1 font-semibold text-slate-700">
+                      <Clock className="w-3.5 h-3.5 text-slate-400" />
+                      {Number(quiz.timeLimitMinutes) > 0 ? `${quiz.timeLimitMinutes} min` : 'Untimed'}
+                    </span>
+                    <span className="text-slate-300">·</span>
+                    {Number(quiz.passingPercentage) > 0 ? (
+                      <span className="text-slate-500">Pass {quiz.passingPercentage}%</span>
+                    ) : (
+                      <span className="text-emerald-700 font-semibold">No Cutoff</span>
+                    )}
+                    {Number(quiz.negativeMarks) > 0 && (
+                      <>
+                        <span className="text-slate-300">·</span>
+                        <span className="text-rose-600 font-semibold">-{quiz.negativeMarks} neg</span>
+                      </>
+                    )}
                   </div>
 
                   <ExamCountdownBadge quiz={quiz} compact />
@@ -650,27 +826,9 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
                       </span>
                     </div>
                   )}
-
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 font-mono tabular-nums">
-                    <span>{quiz.questionCount ?? quiz.questions.length} Qs</span>
-                    <span>·</span>
-                    <span>{Number(quiz.timeLimitMinutes) > 0 ? `${quiz.timeLimitMinutes} min` : 'Untimed Practice'}</span>
-                    <span>·</span>
-                    {Number(quiz.passingPercentage) > 0 ? (
-                      <span>Pass: {quiz.passingPercentage}%</span>
-                    ) : (
-                      <span className="text-emerald-600 font-semibold">No Cutoff</span>
-                    )}
-                    {Number(quiz.negativeMarks) > 0 && (
-                      <>
-                        <span>·</span>
-                        <span className="text-rose-600">Neg: -{quiz.negativeMarks}</span>
-                      </>
-                    )}
-                  </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 shrink-0">
                   {renderQuizAction(quiz, quizAttempts, true)}
                   <button
                     type="button"
@@ -678,7 +836,7 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
                     title="Copy Direct Exam Link (Share on WhatsApp/Telegram)"
                     className={`p-2 rounded-lg border transition-all cursor-pointer shrink-0 flex items-center justify-center ${copiedQuizId === quiz.id
                         ? 'bg-emerald-50 text-emerald-700 border-emerald-300 ring-2 ring-emerald-200'
-                        : 'bg-white hover:bg-slate-100 text-slate-500 hover:text-slate-800 border-slate-200'
+                        : 'bg-white hover:bg-slate-100 text-slate-500 hover:text-slate-800 border-slate-200 shadow-2xs'
                       }`}
                     aria-label="Copy Direct Exam Link"
                   >
@@ -695,8 +853,8 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
-          {filteredQuizzes.map((quiz, index) => {
-            const adInsertIndex = filteredQuizzes.length >= 5 ? 4 : Math.floor(filteredQuizzes.length / 2);
+          {remainingQuizzes.map((quiz, index) => {
+            const adInsertIndex = remainingQuizzes.length >= 5 ? 4 : Math.floor(remainingQuizzes.length / 2);
             const difficulty = quiz.difficulty || 'Medium';
             const difficultyDot =
               difficulty === 'Easy'
@@ -734,11 +892,12 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
 
                       <div className="flex items-center gap-1.5 shrink-0">
                         {bestAttempt && (
-                          <span className={`font-mono font-semibold text-[10.5px] px-1.5 py-0.5 rounded border ${bestAttempt.passed
+                          <span className={`inline-flex items-center gap-1 font-mono font-semibold text-[10.5px] px-1.5 py-0.5 rounded border ${bestAttempt.passed
                               ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                               : 'bg-slate-100 text-slate-700 border-slate-200'
                             }`}>
-                            Best: {bestAttempt.percentage}%
+                            <Check className="w-3 h-3" />
+                            {bestAttempt.percentage}%
                           </span>
                         )}
                         <SmartQuizBadge quiz={quiz} />
@@ -837,6 +996,8 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
               </React.Fragment>
             );
           })}
+        </div>
+          )}
         </div>
       )}
 
