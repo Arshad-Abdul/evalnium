@@ -8,7 +8,6 @@ import {
   ChevronDown,
   Bookmark,
   User,
-  Clock,
   LayoutDashboard,
   Lock,
   Menu,
@@ -48,28 +47,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [showAboutModal, setShowAboutModal] = useState<boolean>(false);
   const [showUserDropdown, setShowUserDropdown] = useState<boolean>(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
-  const [clockString, setClockString] = useState<string>('');
 
   const dropdownRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const updateClock = () => {
-      const now = new Date();
-      const timeStr = now.toLocaleTimeString('en-US', {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true,
-      });
-      const dateStr = now.toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-      });
-      setClockString(`${dateStr} · ${timeStr}`);
-    };
-    updateClock();
-    const timer = setInterval(updateClock, 15000);
-    return () => clearInterval(timer);
-  }, []);
 
   // Close user dropdown on outside click or Escape key
   useEffect(() => {
@@ -140,7 +119,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       <header className="sticky top-0 z-40 bg-white border-b border-slate-200/90 text-slate-900">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-3">
           {/* Left: Brand + Desktop Navigation Links */}
-          <div className="flex items-center gap-3 xl:gap-6 min-w-0">
+          <div className="flex items-center gap-4 xl:gap-6 min-w-0">
             <a
               href="/"
               onClick={(e) => {
@@ -154,7 +133,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             </a>
 
             {/* Desktop Primary Navigation (1024px+ only — real crawlable anchor links) */}
-            <nav className="hidden lg:flex items-center gap-0.5 xl:gap-1 shrink-0" aria-label="Main navigation">
+            <nav className="hidden lg:flex items-center gap-1 xl:gap-1.5 shrink-0" aria-label="Main navigation">
               <a
                 href="/exams"
                 onClick={(e) => {
@@ -273,15 +252,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
 
           {/* Right: Utility Controls, Account Menu, Mobile Drawer Trigger */}
-          <div className="flex items-center gap-2 shrink-0">
-            {/* Subtle System Time (Wide 2XL Desktop 1536px+ only — prevents crowding on 1280px-1366px laptops) */}
-            {clockString && (
-              <div className="hidden 2xl:flex items-center gap-1.5 pr-2 mr-1 border-r border-slate-200 text-xs text-slate-500 font-mono tabular-nums">
-                <Clock className="w-3.5 h-3.5 text-slate-400" />
-                <span>{clockString}</span>
-              </div>
-            )}
-
+          <div className="flex items-center gap-2.5 shrink-0">
             {/* Saved Bookmarks (Desktop) - Strictly visible for signed-in candidates */}
             {currentUser && (
               <button
@@ -329,6 +300,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <img
                       src={currentUser.avatarUrl}
                       alt={currentUser.name}
+                      width={28}
+                      height={28}
                       className="w-7 h-7 rounded-md object-cover border border-slate-200 shrink-0"
                     />
                   ) : (
@@ -668,13 +641,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <LogIn className="w-4 h-4" />
                     <span>Sign In / Register</span>
                   </button>
-                </div>
-              )}
-
-              {clockString && (
-                <div className="pt-2 border-t border-slate-200/80 flex items-center justify-between text-[11px] font-mono text-slate-500 tabular-nums">
-                  <span>Local Time</span>
-                  <span>{clockString}</span>
                 </div>
               )}
             </div>
