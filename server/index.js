@@ -6924,7 +6924,7 @@ app.get('/llms.txt', (req, res, next) => {
   next();
 });
 
-app.get(['/', '/exams', '/rankings', '/doubts', '/about', '/resources', '/books'], async (req, res, next) => {
+app.get(['/', '/exams', '/rankings', '/doubts', '/about', '/resources', '/books', '/terms', '/privacy'], async (req, res, next) => {
   try {
     const reqPath = req.path === '/' ? '/' : req.path.replace(/\/+$/, '').toLowerCase();
     const canonicalPath = reqPath === '/books' ? '/resources' : reqPath;
@@ -6958,6 +6958,14 @@ app.get(['/', '/exams', '/rankings', '/doubts', '/about', '/resources', '/books'
       '/books': {
         title: 'Best Library & Information Science Books & Syllabus Guide | Evalnium',
         description: 'Curated Library & Information Science books, UGC NET LIS Units 1–10 syllabus, KVS/NVS Librarian preparation guides, and free mock tests on Evalnium.'
+      },
+      '/terms': {
+        title: 'Terms & Conditions | Evalnium LIS CBT Portal',
+        description: 'Terms and Conditions for Evalnium, an independent Library & Information Science (LIS) CBT mock test and self-assessment portal.'
+      },
+      '/privacy': {
+        title: 'Privacy Policy | Evalnium LIS CBT Portal',
+        description: 'Privacy Policy for Evalnium LIS CBT Portal covering learner account data, session cookies, leaderboard visibility, and data security.'
       }
     };
 
@@ -7021,9 +7029,13 @@ app.get(['/', '/exams', '/rankings', '/doubts', '/about', '/resources', '/books'
           }))
         };
       }
+    } else if (reqPath === '/terms') {
+      examLinksHtml = `<h2>Terms &amp; Conditions</h2><p>Evalnium is an independent educational quiz and practice platform for Library &amp; Information Science (LIS) aspirants and is not affiliated with or endorsed by NTA, UGC, or any government examination authority. Accounts, mock tests, scorecards, rankings, and certificates are provided strictly for personal, non-commercial study and self-evaluation.</p>`;
+    } else if (reqPath === '/privacy') {
+      examLinksHtml = `<h2>Privacy Policy</h2><p>Evalnium collects learner profile details, practice attempt history, and essential security logs strictly to authenticate accounts, generate scorecards and rankings, and maintain platform reliability. Evalnium uses HTTP-only session cookies, hashes passwords with salt, never sells learner data to third parties, and never exposes private email or phone details on public leaderboards.</p>`;
     }
 
-    const seoBodyHtml = `<main style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;"><h1>${escapeHtmlMeta(meta.title)}</h1><p>${escapeHtmlMeta(meta.description)}</p><nav><a href="https://evalnium.com/">Home</a> | <a href="https://evalnium.com/exams">LIS Mock Tests</a> | <a href="https://evalnium.com/resources">LIS Syllabus &amp; Books</a> | <a href="https://evalnium.com/rankings">Rankings</a> | <a href="https://evalnium.com/doubts">Doubts Hub</a> | <a href="https://evalnium.com/about">About</a></nav>${examLinksHtml}</main>`;
+    const seoBodyHtml = `<main style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;"><h1>${escapeHtmlMeta(meta.title)}</h1><p>${escapeHtmlMeta(meta.description)}</p><nav><a href="https://evalnium.com/">Home</a> | <a href="https://evalnium.com/exams">LIS Mock Tests</a> | <a href="https://evalnium.com/resources">LIS Syllabus &amp; Books</a> | <a href="https://evalnium.com/rankings">Rankings</a> | <a href="https://evalnium.com/doubts">Doubts Hub</a> | <a href="https://evalnium.com/about">About</a> | <a href="https://evalnium.com/terms">Terms &amp; Conditions</a> | <a href="https://evalnium.com/privacy">Privacy Policy</a></nav>${examLinksHtml}</main>`;
 
     const html = renderSeoHtml({
       title: meta.title,
@@ -7125,6 +7137,8 @@ app.get('/sitemap.xml', async (req, res) => {
       { loc: 'https://evalnium.com/rankings', changefreq: 'hourly', priority: '0.9' },
       { loc: 'https://evalnium.com/doubts', changefreq: 'daily', priority: '0.8' },
       { loc: 'https://evalnium.com/about', changefreq: 'monthly', priority: '0.7' },
+      { loc: 'https://evalnium.com/terms', changefreq: 'yearly', priority: '0.4' },
+      { loc: 'https://evalnium.com/privacy', changefreq: 'yearly', priority: '0.4' },
     ];
 
     let xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`;

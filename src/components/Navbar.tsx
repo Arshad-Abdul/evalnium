@@ -24,8 +24,8 @@ import { AboutModal } from './common/AboutModal';
 import { EvalniumLogo } from './brand/EvalniumLogo';
 
 interface NavbarProps {
-  activeTab: 'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'about' | 'saved' | 'admin';
-  setActiveTab: (tab: 'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'about' | 'saved' | 'admin') => void;
+  activeTab: 'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin';
+  setActiveTab: (tab: 'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin') => void;
   isAdminAuthenticated: boolean;
   onAdminLogout: () => void;
   onCandidateLogout?: () => void;

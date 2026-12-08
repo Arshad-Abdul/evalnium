@@ -31,7 +31,7 @@ import { ScrollToTopButton } from './components/common/ScrollToTopButton';
 import { AnnouncementBanner } from './components/user/AnnouncementBanner';
 import { HeaderAdBanner } from './components/home/HeaderAdBanner';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
-import { LegalPolicyModal } from './components/common/LegalPolicyModal';
+import { LegalPolicyModal, LegalPolicyPage } from './components/common/LegalPolicyModal';
 import { CookieConsentBanner } from './components/common/CookieConsentBanner';
 import { NotFoundView } from './components/common/NotFoundView';
 import { parseISTDateMs } from './utils/countdown';
@@ -84,7 +84,7 @@ const LisResourcesPage = lazyWithRetry(() => import('./components/user/LisResour
 
 function MainAppContent() {
   const { isAdminAuthenticated, logoutAdmin, currentUser } = useAuth();
-  const [activeTab, setActiveTab] = useState<'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'about' | 'saved' | 'admin'>('user');
+  const [activeTab, setActiveTab] = useState<'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin'>('user');
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [attemptsHistory, setAttemptsHistory] = useState<QuizAttemptResult[]>([]);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
@@ -143,7 +143,7 @@ function MainAppContent() {
     }
   };
 
-  const getPathForTab = (tab: 'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'about' | 'saved' | 'admin') => {
+  const getPathForTab = (tab: 'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin') => {
     switch (tab) {
       case 'dashboard': return '/dashboard';
       case 'leaderboard': return '/rankings';
@@ -151,6 +151,8 @@ function MainAppContent() {
       case 'resources': return '/resources';
       case 'about': return '/about';
       case 'saved': return '/saved';
+      case 'terms': return '/terms';
+      case 'privacy': return '/privacy';
       case 'admin': return '/admin';
       case 'user':
       default: return '/';
@@ -225,6 +227,20 @@ function MainAppContent() {
     }
     if (pathname === '/saved' || hash === '#/saved') {
       setActiveTab('saved');
+      examPhaseRef.current = 'catalog';
+      setExamPhase('catalog');
+      setSelectedQuiz(null);
+      return;
+    }
+    if (pathname === '/terms' || hash === '#/terms') {
+      setActiveTab('terms');
+      examPhaseRef.current = 'catalog';
+      setExamPhase('catalog');
+      setSelectedQuiz(null);
+      return;
+    }
+    if (pathname === '/privacy' || hash === '#/privacy') {
+      setActiveTab('privacy');
       examPhaseRef.current = 'catalog';
       setExamPhase('catalog');
       setSelectedQuiz(null);
@@ -630,6 +646,10 @@ function MainAppContent() {
       document.title = 'LIS Books, UGC NET Syllabus & Study Guides | Evalnium';
     } else if (activeTab === 'about') {
       document.title = 'About Evalnium Assessment Portal | Evalnium';
+    } else if (activeTab === 'terms') {
+      document.title = 'Terms & Conditions | Evalnium LIS CBT Portal';
+    } else if (activeTab === 'privacy') {
+      document.title = 'Privacy Policy | Evalnium LIS CBT Portal';
     } else {
       document.title = 'Evalnium | Global CBT Examination & Assessment Platform';
     }
@@ -667,6 +687,12 @@ function MainAppContent() {
       } else if (activeTab === 'dashboard') {
         path = '/dashboard';
         metaDescText = 'Track your exam attempts, accuracy strike-rates, subject performance breakdown, and learning streaks.';
+      } else if (activeTab === 'terms') {
+        path = '/terms';
+        metaDescText = 'Terms and Conditions for using Evalnium, an independent Library & Information Science (LIS) CBT mock test and practice portal.';
+      } else if (activeTab === 'privacy') {
+        path = '/privacy';
+        metaDescText = 'Privacy Policy for Evalnium LIS CBT Portal explaining account data collection, session cookies, leaderboard visibility, and learner security.';
       }
 
       canonical.href = `${origin}${path}`;
@@ -681,7 +707,7 @@ function MainAppContent() {
     } catch { }
   }, [examPhase, selectedQuiz, activeTab]);
 
-  const handleTabChange = (tab: 'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'about' | 'saved' | 'admin', skipUrlSync = false) => {
+  const handleTabChange = (tab: 'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin', skipUrlSync = false) => {
     if (tab === 'admin') {
       if (currentUser && currentUser.role !== 'admin') {
         return;
@@ -1066,6 +1092,12 @@ function MainAppContent() {
             <AboutPage
               onNavigateToCatalog={() => handleTabChange('user')}
             />
+          ) : activeTab === 'terms' || activeTab === 'privacy' ? (
+            <LegalPolicyPage
+              docType={activeTab}
+              onNavigateToCatalog={() => handleTabChange('user')}
+              onSwitchDoc={(nextDoc) => handleTabChange(nextDoc)}
+            />
           ) : (
             <>
               {examPhase === 'catalog' && (
@@ -1297,10 +1329,30 @@ function MainAppContent() {
               </div>
 
               {/* Column 3: Community, Support & Legal */}
-              <div className="space-y-2.5">
+              <div className="space-y-3">
                 <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Portal &amp; Support
+                  Community &amp; Legal
                 </h3>
+                <div className="flex flex-wrap gap-2">
+                  <a
+                    href="https://forms.gle/VCGQKcT5yAuYNkrg6"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200/80 hover:bg-indigo-100 text-xs font-semibold transition-colors cursor-pointer"
+                  >
+                    <span>Submit Previous Papers</span>
+                    <span aria-hidden="true" className="text-indigo-400">↗</span>
+                  </a>
+                  <a
+                    href="https://forms.gle/r1K6pgTie8TaiyYG8"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200/80 hover:bg-emerald-100 text-xs font-semibold transition-colors cursor-pointer"
+                  >
+                    <span>Platform Feedback</span>
+                    <span aria-hidden="true" className="text-emerald-500">↗</span>
+                  </a>
+                </div>
                 <ul className="space-y-1.5 text-xs font-medium text-slate-600">
                   <li>
                     <a
@@ -1313,26 +1365,6 @@ function MainAppContent() {
                   </li>
                   <li>
                     <a
-                      href="https://forms.gle/VCGQKcT5yAuYNkrg6"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="hover:text-indigo-600 transition-colors cursor-pointer"
-                    >
-                      Submit Previous Papers
-                    </a>
-                  </li>
-                  <li>
-                    <a
-                      href="https://forms.gle/r1K6pgTie8TaiyYG8"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="hover:text-indigo-600 transition-colors cursor-pointer"
-                    >
-                      Platform Feedback
-                    </a>
-                  </li>
-                  <li>
-                    <a
                       href="mailto:evalniumlis@gmail.com"
                       className="hover:text-indigo-600 transition-colors cursor-pointer font-mono text-[11px]"
                     >
@@ -1340,21 +1372,21 @@ function MainAppContent() {
                     </a>
                   </li>
                   <li className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px] text-slate-500">
-                    <button
-                      type="button"
-                      onClick={() => setLegalDoc('terms')}
+                    <a
+                      href="/terms"
+                      onClick={(e) => { e.preventDefault(); handleTabChange('terms'); }}
                       className="hover:text-indigo-600 transition-colors cursor-pointer"
                     >
-                      Terms
-                    </button>
+                      Terms &amp; Conditions
+                    </a>
                     <span className="text-slate-300">·</span>
-                    <button
-                      type="button"
-                      onClick={() => setLegalDoc('privacy')}
+                    <a
+                      href="/privacy"
+                      onClick={(e) => { e.preventDefault(); handleTabChange('privacy'); }}
                       className="hover:text-indigo-600 transition-colors cursor-pointer"
                     >
-                      Privacy
-                    </button>
+                      Privacy Policy
+                    </a>
                     {isAdminAuthenticated && (!currentUser || currentUser.role === 'admin') && (
                       <>
                         <span className="text-slate-300">·</span>
@@ -1373,12 +1405,17 @@ function MainAppContent() {
             </div>
 
             {/* Bottom Copyright & Non-Affiliation Disclaimer */}
-            <div className="border-t border-slate-100 pt-4 flex flex-col md:flex-row items-center justify-between gap-2 text-[11px] text-slate-400">
-              <span className="shrink-0">
-                © 2026 <strong className="font-semibold text-slate-600">Evalnium Portal</strong>. All Rights Reserved.
-              </span>
-              <p className="text-center md:text-right leading-relaxed max-w-3xl">
-                Independent educational practice platform — not affiliated with NTA, UGC, or any government authority.
+            <div className="border-t border-slate-100 pt-4 space-y-2.5">
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-400">
+                <span>
+                  © 2026 <strong className="font-semibold text-slate-600">Evalnium Portal</strong>. All Rights Reserved.
+                </span>
+                <span className="font-mono text-[10.5px] text-slate-400">
+                  Independent Library &amp; Information Science Practice Platform
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-400 leading-relaxed text-center sm:text-left bg-slate-50/70 border border-slate-100 rounded-lg px-3.5 py-2.5">
+                Evalnium is an independent educational quiz and practice platform and is not affiliated with or endorsed by NTA, UGC, or any government examination authority. Examination names and trademarks belong to their respective owners and are used strictly for educational identification.
               </p>
             </div>
           </div>
