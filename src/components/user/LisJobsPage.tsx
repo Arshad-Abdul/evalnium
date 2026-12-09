@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Briefcase,
   Search,
@@ -20,6 +20,7 @@ import {
   Bookmark,
   SlidersHorizontal,
 } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 import type { Quiz } from '../../types/quiz';
 import {
   type LisJob,
@@ -59,7 +60,9 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
   onSelectQuiz,
   onSyncJobUrl,
 }) => {
+  const { currentUser } = useAuth();
   const initialQuery = useMemo(() => readInitialQueryParams(), []);
+  const lastTrackedViewRef = useRef<string | null>(null);
 
   const [categories, setCategories] = useState<LisJobCategoryRecord[]>(DEFAULT_JOB_CATEGORIES);
   const [jobs, setJobs] = useState<LisJob[]>([]);
@@ -90,15 +93,49 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
     }
   });
 
+  const trackJobEvent = (jobId: string, eventType: 'view' | 'click_apply' | 'click_pdf' | 'click_website' | 'click_form' | 'share') => {
+    if (!jobId) return;
+    fetch(`/api/jobs/${encodeURIComponent(jobId)}/track`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      keepalive: true,
+      body: JSON.stringify({ eventType }),
+    }).catch(() => {});
+  };
+
+  // Load account-synced MySQL bookmarks when signed in
+  useEffect(() => {
+    if (!currentUser) return;
+    let active = true;
+    fetch('/api/jobs/bookmarks/me', { credentials: 'include' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active || !data?.authenticated || !Array.isArray(data.jobIds)) return;
+        setSavedJobIds(data.jobIds);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [currentUser]);
+
   const toggleSaveJob = (e: React.MouseEvent, jobId: string) => {
     e.stopPropagation();
-    setSavedJobIds((prev) => {
-      const next = prev.includes(jobId) ? prev.filter((id) => id !== jobId) : [...prev, jobId];
+    const alreadySaved = savedJobIds.includes(jobId);
+    const next = alreadySaved ? savedJobIds.filter((id) => id !== jobId) : [...savedJobIds, jobId];
+    setSavedJobIds(next);
+
+    if (currentUser) {
+      fetch(`/api/jobs/${encodeURIComponent(jobId)}/bookmark`, {
+        method: alreadySaved ? 'DELETE' : 'POST',
+        credentials: 'include',
+      }).catch(() => {});
+    } else {
       try {
         localStorage.setItem(SAVED_JOBS_STORAGE_KEY, JSON.stringify(next));
       } catch {}
-      return next;
-    });
+    }
   };
 
   // Sync ?tab= and ?status= in browser URL when on list view
@@ -145,16 +182,20 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
     };
   }, []);
 
-  // Resolve initialSlug (/jobs/:slug)
+  // Resolve initialSlug (/jobs/:slug) and track view ONCE per job open
   useEffect(() => {
     if (!initialSlug) {
       setSelectedJob(null);
+      lastTrackedViewRef.current = null;
       return;
     }
     const existing = jobs.find((j) => j.slug === initialSlug || j.id === initialSlug);
     if (existing) {
       setSelectedJob(existing);
-      fetch(`/api/jobs/${encodeURIComponent(existing.slug || existing.id)}`).catch(() => {});
+      if (lastTrackedViewRef.current !== existing.id) {
+        lastTrackedViewRef.current = existing.id;
+        trackJobEvent(existing.id, 'view');
+      }
       return;
     }
     let active = true;
@@ -163,7 +204,13 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!active) return;
-        if (data?.job) setSelectedJob(data.job);
+        if (data?.job) {
+          setSelectedJob(data.job);
+          if (lastTrackedViewRef.current !== data.job.id) {
+            lastTrackedViewRef.current = data.job.id;
+            trackJobEvent(data.job.id, 'view');
+          }
+        }
       })
       .finally(() => {
         if (active) setLoadingDetail(false);
@@ -190,13 +237,17 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
 
   const handleOpenJob = (job: LisJob) => {
     setSelectedJob(job);
+    if (lastTrackedViewRef.current !== job.id) {
+      lastTrackedViewRef.current = job.id;
+      trackJobEvent(job.id, 'view');
+    }
     onSyncJobUrl(job.slug || job.id);
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    fetch(`/api/jobs/${encodeURIComponent(job.slug || job.id)}`).catch(() => {});
   };
 
   const handleBackToList = () => {
     setSelectedJob(null);
+    lastTrackedViewRef.current = null;
     onSyncJobUrl(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
     setTimeout(() => syncListQueryUrl(activeCategory, statusMode), 0);
@@ -204,6 +255,7 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
 
   const handleShareJob = async (e: React.MouseEvent, job: LisJob) => {
     e.stopPropagation();
+    trackJobEvent(job.id, 'share');
     const shareText = buildJobShareText(job);
     try {
       await navigator.clipboard.writeText(shareText);
@@ -572,6 +624,7 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
                     href={selectedJob.applyUrl}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={() => trackJobEvent(selectedJob.id, 'click_apply')}
                     className="w-full px-4 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
                   >
                     <span>{isConference ? 'Register / Submit Online' : 'Apply Online'}</span>
@@ -584,6 +637,7 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
                     href={selectedJob.officialPdfUrl}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={() => trackJobEvent(selectedJob.id, 'click_pdf')}
                     className="w-full px-4 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
                   >
                     <FileText className="w-3.5 h-3.5" />
@@ -597,6 +651,7 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
                     href={selectedJob.officialWebsiteUrl}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={() => trackJobEvent(selectedJob.id, 'click_website')}
                     className="w-full px-4 py-2 rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
                   >
                     <Globe className="w-3.5 h-3.5 text-slate-500" />
@@ -610,6 +665,7 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
                     href={selectedJob.applicationFormUrl}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={() => trackJobEvent(selectedJob.id, 'click_form')}
                     className="w-full px-4 py-2 rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
                   >
                     <Download className="w-3.5 h-3.5 text-slate-500" />

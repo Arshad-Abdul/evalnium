@@ -54,9 +54,43 @@ export interface LisJob {
   isFeatured: boolean;
   isPublished: boolean;
   viewsCount: number;
+  clicksCount?: number;
+  savedCount?: number;
   isExpired: boolean;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export interface JobInsightEvent {
+  id: number;
+  eventType: 'view' | 'click_apply' | 'click_pdf' | 'click_website' | 'click_form' | 'share' | 'save';
+  userEmail: string;
+  userName: string;
+  userRole: string;
+  device: string;
+  ipAddress: string;
+  createdAt: string;
+}
+
+export interface JobSavedByRow {
+  userEmail: string;
+  userName: string;
+  createdAt: string;
+}
+
+export interface JobInsightsResponse {
+  job: { id: string; title: string; organization: string };
+  summary: {
+    views: number;
+    applyClicks: number;
+    pdfClicks: number;
+    websiteClicks: number;
+    formClicks: number;
+    shares: number;
+    savedCount: number;
+  };
+  events: JobInsightEvent[];
+  savedBy: JobSavedByRow[];
 }
 
 export const JOB_COLOR_STYLES: Record<string, { dotClass: string; badgeClass: string }> = {

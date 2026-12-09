@@ -1201,6 +1201,36 @@ async function initDatabase() {
       }
     } catch { }
 
+    // Account-Synced Saved LIS Jobs (MySQL)
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS lis_job_bookmarks (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_email VARCHAR(190) NOT NULL,
+        user_name VARCHAR(160) DEFAULT '',
+        job_id VARCHAR(100) NOT NULL,
+        created_at VARCHAR(100),
+        UNIQUE KEY uq_lis_job_bm (user_email, job_id),
+        INDEX idx_lis_job_bm_job (job_id)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `);
+
+    // Detailed Job Engagement Telemetry (Views, Outbound Link Clicks, Shares, Saves)
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS lis_job_events (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        job_id VARCHAR(100) NOT NULL,
+        event_type VARCHAR(40) NOT NULL,
+        user_email VARCHAR(190) DEFAULT '',
+        user_name VARCHAR(160) DEFAULT 'Visitor',
+        user_role VARCHAR(30) DEFAULT 'visitor',
+        device VARCHAR(120) DEFAULT '',
+        ip_address VARCHAR(80) DEFAULT '',
+        created_at VARCHAR(100),
+        INDEX idx_lis_job_ev_job (job_id, event_type),
+        INDEX idx_lis_job_ev_time (created_at)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `);
+
     // Dynamic Admin-Managed Resource Types (maps each custom type to one of 4 proven UI layouts)
     await pool.query(`
       CREATE TABLE IF NOT EXISTS lis_resource_types (
@@ -7110,6 +7140,8 @@ function mapJobRow(row) {
     isFeatured: Boolean(row.is_featured),
     isPublished: Boolean(row.is_published),
     viewsCount: Number(row.views_count || 0),
+    clicksCount: row.clicks_count !== undefined ? Number(row.clicks_count || 0) : undefined,
+    savedCount: row.saved_count !== undefined ? Number(row.saved_count || 0) : undefined,
     isExpired,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -7149,7 +7181,98 @@ app.get('/api/jobs', async (req, res) => {
   }
 });
 
-// Public: Get single job by slug or id (increments view count)
+// Signed-in Candidate: Get saved job IDs from MySQL
+app.get('/api/jobs/bookmarks/me', async (req, res) => {
+  try {
+    const user = req.candidateUser;
+    if (!user || !user.email) {
+      return res.json({ jobIds: [], authenticated: false });
+    }
+    const [rows] = await pool.query(
+      'SELECT job_id FROM lis_job_bookmarks WHERE user_email = ? ORDER BY created_at DESC',
+      [user.email.toLowerCase().trim()]
+    );
+    res.json({ jobIds: rows.map((r) => r.job_id), authenticated: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Signed-in Candidate: Save/Bookmark a job in MySQL
+app.post('/api/jobs/:id/bookmark', async (req, res) => {
+  try {
+    const user = req.candidateUser;
+    if (!user || !user.email) {
+      return res.status(401).json({ error: 'Please sign in to save jobs to your account.' });
+    }
+    const jobId = String(req.params.id || '').trim().slice(0, 100);
+    const email = user.email.toLowerCase().trim();
+    const name = String(user.name || 'Candidate').trim().slice(0, 160);
+    const nowIso = new Date().toISOString();
+
+    await pool.query(
+      `INSERT IGNORE INTO lis_job_bookmarks (user_email, user_name, job_id, created_at)
+       VALUES (?, ?, ?, ?)`,
+      [email, name, jobId, nowIso]
+    );
+    pool.query(
+      `INSERT INTO lis_job_events (job_id, event_type, user_email, user_name, user_role, device, ip_address, created_at)
+       VALUES (?, 'save', ?, ?, ?, ?, ?, ?)`,
+      [jobId, email, name, user.role || 'candidate', describeDevice(req), req.ip || '127.0.0.1', nowIso]
+    ).catch(() => {});
+
+    res.json({ success: true, saved: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Signed-in Candidate: Remove job bookmark from MySQL
+app.delete('/api/jobs/:id/bookmark', async (req, res) => {
+  try {
+    const user = req.candidateUser;
+    if (!user || !user.email) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+    const jobId = String(req.params.id || '').trim().slice(0, 100);
+    const email = user.email.toLowerCase().trim();
+    await pool.query('DELETE FROM lis_job_bookmarks WHERE user_email = ? AND job_id = ?', [email, jobId]);
+    res.json({ success: true, saved: false });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Public: Track job view / outbound link click / share (identifies signed-in candidate or visitor)
+const VALID_JOB_EVENTS = new Set(['view', 'click_apply', 'click_pdf', 'click_website', 'click_form', 'share']);
+app.post('/api/jobs/:id/track', async (req, res) => {
+  try {
+    const jobId = String(req.params.id || '').trim().slice(0, 100);
+    const eventType = String(req.body?.eventType || '').trim().toLowerCase();
+    if (!jobId || !VALID_JOB_EVENTS.has(eventType)) {
+      return res.status(400).json({ error: 'Invalid job event' });
+    }
+    const user = req.candidateUser;
+    const email = user?.email ? user.email.toLowerCase().trim() : '';
+    const name = user?.name ? String(user.name).trim().slice(0, 160) : 'Visitor';
+    const role = user?.role || 'visitor';
+    const nowIso = new Date().toISOString();
+
+    await pool.query(
+      `INSERT INTO lis_job_events (job_id, event_type, user_email, user_name, user_role, device, ip_address, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [jobId, eventType, email, name, role, describeDevice(req), req.ip || '127.0.0.1', nowIso]
+    );
+    if (eventType === 'view') {
+      await pool.query('UPDATE lis_jobs SET views_count = COALESCE(views_count, 0) + 1 WHERE id = ? OR slug = ?', [jobId, jobId]);
+    }
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Public: Get single job by slug or id (views are tracked cleanly via POST /api/jobs/:id/track to avoid double-counting)
 app.get('/api/jobs/:identifier', async (req, res) => {
   try {
     const identifier = String(req.params.identifier || '').trim().slice(0, 220);
@@ -7162,20 +7285,88 @@ app.get('/api/jobs/:identifier', async (req, res) => {
     if (rows.length === 0) {
       return res.status(404).json({ error: 'Job or notification not found' });
     }
-    const row = rows[0];
-    pool.query('UPDATE lis_jobs SET views_count = COALESCE(views_count, 0) + 1 WHERE id = ?', [row.id]).catch(() => {});
-    res.json({ job: mapJobRow({ ...row, views_count: Number(row.views_count || 0) + 1 }) });
+    res.json({ job: mapJobRow(rows[0]) });
   } catch (err) {
     console.error('Error fetching LIS job detail:', err);
     res.status(500).json({ error: 'Failed to load job detail' });
   }
 });
 
-// Admin: List all jobs (including drafts & expired)
+// Admin: List all jobs (including drafts, expired, and live engagement counts)
 app.get('/api/admin/jobs', authenticateAdmin, async (req, res) => {
   try {
-    const [rows] = await pool.query('SELECT * FROM lis_jobs ORDER BY is_featured DESC, created_at DESC');
+    const [rows] = await pool.query(`
+      SELECT j.*,
+        (SELECT COUNT(*) FROM lis_job_events e WHERE e.job_id = j.id AND e.event_type IN ('click_apply','click_pdf','click_website','click_form')) AS clicks_count,
+        (SELECT COUNT(*) FROM lis_job_bookmarks b WHERE b.job_id = j.id) AS saved_count
+      FROM lis_jobs j
+      ORDER BY j.is_featured DESC, j.created_at DESC
+    `);
     res.json({ jobs: rows.map(mapJobRow) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Admin: Detailed Job Insights (KPI breakdown, visitors & link clicks, and saved-by-students list)
+app.get('/api/admin/jobs/:id/insights', authenticateAdmin, async (req, res) => {
+  try {
+    const jobId = String(req.params.id || '').trim().slice(0, 100);
+    const [[jobRow]] = await pool.query('SELECT id, title, organization, views_count FROM lis_jobs WHERE id = ? LIMIT 1', [jobId]);
+    if (!jobRow) return res.status(404).json({ error: 'Job not found' });
+
+    const [countsRows] = await pool.query(
+      `SELECT event_type, COUNT(*) AS cnt FROM lis_job_events WHERE job_id = ? GROUP BY event_type`,
+      [jobId]
+    );
+    const counts = {};
+    for (const r of countsRows) counts[r.event_type] = Number(r.cnt || 0);
+
+    const [events] = await pool.query(
+      `SELECT id, event_type, user_email, user_name, user_role, device, ip_address, created_at
+       FROM lis_job_events
+       WHERE job_id = ?
+       ORDER BY id DESC
+       LIMIT 150`,
+      [jobId]
+    );
+
+    const [savedBy] = await pool.query(
+      `SELECT user_email, user_name, created_at
+       FROM lis_job_bookmarks
+       WHERE job_id = ?
+       ORDER BY id DESC
+       LIMIT 200`,
+      [jobId]
+    );
+
+    res.json({
+      job: { id: jobRow.id, title: jobRow.title, organization: jobRow.organization },
+      summary: {
+        views: Math.max(Number(jobRow.views_count || 0), counts.view || 0),
+        applyClicks: counts.click_apply || 0,
+        pdfClicks: counts.click_pdf || 0,
+        websiteClicks: counts.click_website || 0,
+        formClicks: counts.click_form || 0,
+        shares: counts.share || 0,
+        savedCount: savedBy.length,
+      },
+      events: events.map((e) => ({
+        id: e.id,
+        eventType: e.event_type,
+        userEmail: e.user_email || '',
+        userName: e.user_name || 'Visitor',
+        userRole: e.user_role || 'visitor',
+        device: e.device || '',
+        ipAddress: e.ip_address || '',
+        createdAt: e.created_at,
+      })),
+      savedBy: savedBy.map((s) => ({
+        userEmail: s.user_email,
+        userName: s.user_name || s.user_email,
+        createdAt: s.created_at,
+      })),
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -7676,8 +7867,11 @@ app.get('/jobs/:identifier', async (req, res, next) => {
       ].filter(Boolean);
       const pageDesc = `${descParts.join(' · ')}. Verified LIS recruitment & notification details on Evalnium.`.slice(0, 240);
 
+      const [[catRow]] = await pool.query('SELECT schema_type FROM lis_job_categories WHERE slug = ? LIMIT 1', [job.category]);
+      const schemaType = catRow?.schema_type || (job.category === 'conference_event' ? 'Event' : job.category === 'exam_admission' ? 'Notification' : 'JobPosting');
+
       let extraJsonLd = null;
-      if (job.category === 'conference_event') {
+      if (schemaType === 'Event') {
         extraJsonLd = {
           '@context': 'https://schema.org',
           '@type': 'Event',
@@ -7701,7 +7895,7 @@ app.get('/jobs/:identifier', async (req, res, next) => {
           },
           'url': canonicalUrl,
         };
-      } else if (job.category !== 'exam_admission') {
+      } else if (schemaType === 'JobPosting') {
         const employmentType =
           job.category === 'trainee_internship'
             ? 'INTERN'
