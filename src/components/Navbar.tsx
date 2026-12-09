@@ -15,6 +15,7 @@ import {
   Info,
   MessageSquare,
   Library,
+  Briefcase,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { AuthModal } from './auth/AuthModal';
@@ -23,8 +24,8 @@ import { AboutModal } from './common/AboutModal';
 import { EvalniumLogo } from './brand/EvalniumLogo';
 
 interface NavbarProps {
-  activeTab: 'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin';
-  setActiveTab: (tab: 'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin') => void;
+  activeTab: 'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'jobs' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin';
+  setActiveTab: (tab: 'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'jobs' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin') => void;
   isAdminAuthenticated: boolean;
   onAdminLogout: () => void;
   onCandidateLogout?: () => void;
@@ -95,7 +96,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     isAdminAuthenticated &&
     (!currentUser || currentUser.role === 'admin');
 
-  const navigateTo = (tab: 'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'about' | 'saved' | 'admin') => {
+  const navigateTo = (tab: 'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'jobs' | 'about' | 'saved' | 'admin') => {
     setActiveTab(tab);
     setMobileMenuOpen(false);
   };
@@ -214,6 +215,22 @@ export const Navbar: React.FC<NavbarProps> = ({
               >
                 <Library className="w-4 h-4 text-indigo-500" />
                 <span>Resources</span>
+              </a>
+
+              <a
+                href="/jobs"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateTo('jobs');
+                }}
+                className={`px-2.5 xl:px-3 py-1.5 xl:py-2 rounded-lg text-xs xl:text-[13px] font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${activeTab === 'jobs'
+                    ? 'bg-indigo-50 text-indigo-700 border border-indigo-100'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                  }`}
+                title="LIS Jobs, Traineeships, Notifications & Conferences"
+              >
+                <Briefcase className="w-4 h-4 text-indigo-500" />
+                <span>Jobs</span>
               </a>
 
               <a
@@ -518,6 +535,20 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <span className="flex items-center gap-2.5">
                     <Library className="w-4 h-4 text-indigo-500" />
                     <span>Resources &amp; Books</span>
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => navigateTo('jobs')}
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-semibold transition-colors cursor-pointer ${activeTab === 'jobs'
+                      ? 'bg-indigo-50 text-indigo-700'
+                      : 'text-slate-700 hover:bg-slate-100'
+                    }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Briefcase className="w-4 h-4 text-indigo-500" />
+                    <span>LIS Jobs &amp; Events</span>
                   </span>
                 </button>
 

@@ -82,10 +82,12 @@ const RevisionHubView = lazyWithRetry(() => import('./components/user/RevisionHu
 const AboutPage = lazyWithRetry(() => import('./components/common/AboutPage').then(m => ({ default: m.AboutPage })));
 const DoubtsHubView = lazyWithRetry(() => import('./components/user/DoubtsHubView').then(m => ({ default: m.DoubtsHubView })));
 const LisResourcesPage = lazyWithRetry(() => import('./components/user/LisResourcesPage').then(m => ({ default: m.LisResourcesPage })));
+const LisJobsPage = lazyWithRetry(() => import('./components/user/LisJobsPage').then(m => ({ default: m.LisJobsPage })));
 
 function MainAppContent() {
   const { isAdminAuthenticated, logoutAdmin, currentUser } = useAuth();
-  const [activeTab, setActiveTab] = useState<'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin'>('user');
+  const [activeTab, setActiveTab] = useState<'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'jobs' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin'>('user');
+  const [activeJobSlug, setActiveJobSlug] = useState<string | null>(null);
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [attemptsHistory, setAttemptsHistory] = useState<QuizAttemptResult[]>([]);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
@@ -144,12 +146,13 @@ function MainAppContent() {
     }
   };
 
-  const getPathForTab = (tab: 'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin') => {
+  const getPathForTab = (tab: 'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'jobs' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin') => {
     switch (tab) {
       case 'dashboard': return '/dashboard';
       case 'leaderboard': return '/rankings';
       case 'doubts': return '/doubts';
       case 'resources': return '/resources';
+      case 'jobs': return '/jobs';
       case 'about': return '/about';
       case 'saved': return '/saved';
       case 'terms': return '/terms';
@@ -205,15 +208,25 @@ function MainAppContent() {
       setSelectedQuiz(null);
       return;
     }
-    if (
-      pathname === '/resources' ||
-      pathname === '/books' ||
-      hash === '#/resources' ||
-      hash.startsWith('#/resources?') ||
-      hash === '#/books' ||
-      hash.startsWith('#/books?')
-    ) {
+    if (pathname === '/resources' || pathname === '/books' || hash === '#/resources' || hash.startsWith('#/resources?') || hash === '#/books' || hash.startsWith('#/books?')) {
       setActiveTab('resources');
+      examPhaseRef.current = 'catalog';
+      setExamPhase('catalog');
+      setSelectedQuiz(null);
+      return;
+    }
+    if (pathname === '/jobs' || hash === '#/jobs') {
+      setActiveTab('jobs');
+      setActiveJobSlug(null);
+      examPhaseRef.current = 'catalog';
+      setExamPhase('catalog');
+      setSelectedQuiz(null);
+      return;
+    }
+    const jobMatch = pathname.match(/^\/jobs\/([^/]+)/) || hash.match(/^#\/jobs\/([^/]+)/);
+    if (jobMatch && jobMatch[1]) {
+      setActiveTab('jobs');
+      setActiveJobSlug(decodeURIComponent(jobMatch[1]));
       examPhaseRef.current = 'catalog';
       setExamPhase('catalog');
       setSelectedQuiz(null);
@@ -645,6 +658,8 @@ function MainAppContent() {
       document.title = 'Student Revision Bank & Saved Questions | Evalnium';
     } else if (activeTab === 'resources') {
       document.title = 'LIS Books, UGC NET Syllabus & Study Guides | Evalnium';
+    } else if (activeTab === 'jobs') {
+      document.title = 'LIS Jobs, Librarian Vacancies, Traineeships & Conferences | Evalnium';
     } else if (activeTab === 'about') {
       document.title = 'About Evalnium Assessment Portal | Evalnium';
     } else if (activeTab === 'terms') {
@@ -679,6 +694,9 @@ function MainAppContent() {
       } else if (activeTab === 'resources') {
         path = '/resources';
         metaDescText = 'Complete UGC NET/JRF Library & Information Science syllabus (Units 1–10), KVS/NVS Librarian guides, recommended LIS books, and free CBT mock tests on Evalnium.';
+      } else if (activeTab === 'jobs') {
+        path = activeJobSlug ? `/jobs/${encodeURIComponent(activeJobSlug)}` : '/jobs';
+        metaDescText = 'Latest Library & Information Science (LIS) jobs in India: IIT/NIT/Central University Librarian vacancies, Library Trainee internships, walk-in interviews, admissions, and LIS conferences.';
       } else if (activeTab === 'about') {
         path = '/about';
         metaDescText = 'Learn about Evalnium — authentic NTA-style CBT exam simulation and document-to-MCQ studio for LIS aspirants.';
@@ -708,7 +726,7 @@ function MainAppContent() {
     } catch { }
   }, [examPhase, selectedQuiz, activeTab]);
 
-  const handleTabChange = (tab: 'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin', skipUrlSync = false) => {
+  const handleTabChange = (tab: 'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'jobs' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin', skipUrlSync = false) => {
     if (tab === 'admin') {
       if (currentUser && currentUser.role !== 'admin') {
         return;
@@ -725,11 +743,13 @@ function MainAppContent() {
       }
       if (tab === 'user') {
         setActiveTab('user');
+        setActiveJobSlug(null);
         setExamPhase('catalog');
         setSelectedQuiz(null);
         if (!skipUrlSync) syncUrl('/');
       } else {
         setActiveTab(tab);
+        if (tab === 'jobs') setActiveJobSlug(null);
         if (!skipUrlSync) syncUrl(getPathForTab(tab));
       }
     }
@@ -1089,6 +1109,19 @@ function MainAppContent() {
               onViewHistory={() => handleTabChange('dashboard')}
               onRequireAuth={() => setShowAuthModal(true)}
             />
+          ) : activeTab === 'jobs' ? (
+            <LisJobsPage
+              initialSlug={activeJobSlug}
+              quizzes={candidateVisibleQuizzes}
+              onSelectQuiz={(q) => {
+                setActiveTab('user');
+                handleSelectQuiz(q);
+              }}
+              onSyncJobUrl={(slug) => {
+                setActiveJobSlug(slug);
+                syncUrl(slug ? `/jobs/${encodeURIComponent(slug)}` : '/jobs');
+              }}
+            />
           ) : activeTab === 'about' ? (
             <AboutPage
               onNavigateToCatalog={() => handleTabChange('user')}
@@ -1124,12 +1157,12 @@ function MainAppContent() {
                   attemptsUsed={
                     currentUser
                       ? attemptsHistory.filter((r) => {
-                          if (r.quizId !== selectedQuiz.id) return false;
-                          if (currentUser.email && r.candidateEmail) {
-                            return r.candidateEmail.toLowerCase().trim() === currentUser.email.toLowerCase().trim();
-                          }
-                          return Boolean(currentUser.name && r.candidateName.toLowerCase().trim() === currentUser.name.toLowerCase().trim());
-                        }).length
+                        if (r.quizId !== selectedQuiz.id) return false;
+                        if (currentUser.email && r.candidateEmail) {
+                          return r.candidateEmail.toLowerCase().trim() === currentUser.email.toLowerCase().trim();
+                        }
+                        return Boolean(currentUser.name && r.candidateName.toLowerCase().trim() === currentUser.name.toLowerCase().trim());
+                      }).length
                       : 0
                   }
                   onStartExam={handleStartExam}
@@ -1331,6 +1364,15 @@ function MainAppContent() {
                       className="hover:text-indigo-600 transition-colors cursor-pointer"
                     >
                       Syllabus &amp; Books
+                    </a>
+                  </li>
+                  <li>
+                    <a
+                      href="/jobs"
+                      onClick={(e) => { e.preventDefault(); handleTabChange('jobs'); }}
+                      className="hover:text-indigo-600 transition-colors cursor-pointer"
+                    >
+                      LIS Jobs &amp; Events
                     </a>
                   </li>
                   <li>

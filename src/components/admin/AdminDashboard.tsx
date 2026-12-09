@@ -16,7 +16,8 @@ import { Plus, Trash2, FileDown, Layers, Clock, Megaphone, Database, CheckCircle
 import { getStoredResults, fetchResultsFromServer } from '../../utils/storage';
 
 import { ResourcesManager } from './ResourcesManager';
-export type AdminSubTab = 'overview' | 'import' | 'manage' | 'exam_responses' | 'candidates' | 'announcements' | 'mysql' | 'live' | 'users' | 'visitors' | 'banners' | 'audit' | 'emails' | 'discussions' | 'resources';
+import { JobsManager } from './JobsManager';
+export type AdminSubTab = 'overview' | 'import' | 'manage' | 'exam_responses' | 'candidates' | 'announcements' | 'mysql' | 'live' | 'users' | 'visitors' | 'banners' | 'audit' | 'emails' | 'discussions' | 'resources' | 'jobs';
 
 interface AdminDashboardProps {
   quizzes: Quiz[];
@@ -816,6 +817,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           { id: 'announcements', label: 'Bulletins & Notices', count: announcements.length },
           { id: 'emails', label: 'Email Campaigns' },
           { id: 'resources', label: 'Books & Resources' },
+          { id: 'jobs', label: 'Jobs & Events' },
         ],
       },
       {
@@ -1148,6 +1150,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           {activeSubTab === 'import' && <QuizImporter onParsedResult={handleParsed} />}
 
           {activeSubTab === 'resources' && <ResourcesManager quizzes={quizzes} />}
+
+          {activeSubTab === 'jobs' && <JobsManager quizzes={quizzes} />}
 
           {/* SubTab: User Accounts Management (Delete Users) */}
           {activeSubTab === 'users' && (

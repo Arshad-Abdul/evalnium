@@ -1125,6 +1125,47 @@ async function initDatabase() {
     try { await pool.query(`CREATE INDEX idx_lis_resources_type_pub ON lis_resources(resource_type, is_published);`); } catch { }
     try { await pool.query(`ALTER TABLE lis_resources ADD COLUMN linked_quiz_ids_json LONGTEXT DEFAULT NULL;`); } catch { }
 
+    // LIS Jobs, Internships, Notifications & Conferences Board
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS lis_jobs (
+        id VARCHAR(100) PRIMARY KEY,
+        slug VARCHAR(220) NOT NULL UNIQUE,
+        category VARCHAR(40) NOT NULL DEFAULT 'govt_permanent',
+        title VARCHAR(255) NOT NULL,
+        organization VARCHAR(255) NOT NULL,
+        organization_type VARCHAR(80) DEFAULT 'University',
+        location VARCHAR(160) DEFAULT '',
+        state VARCHAR(80) DEFAULT 'All India',
+        advt_number VARCHAR(140) DEFAULT '',
+        vacancies_count VARCHAR(60) DEFAULT '',
+        qualification VARCHAR(180) DEFAULT '',
+        pay_scale VARCHAR(140) DEFAULT '',
+        application_fee VARCHAR(180) DEFAULT '',
+        age_limit VARCHAR(80) DEFAULT '',
+        application_mode VARCHAR(40) DEFAULT 'Online',
+        posted_date VARCHAR(40) DEFAULT NULL,
+        last_date VARCHAR(40) DEFAULT NULL,
+        hard_copy_last_date VARCHAR(40) DEFAULT NULL,
+        event_date VARCHAR(40) DEFAULT NULL,
+        summary TEXT,
+        eligibility_details TEXT,
+        how_to_apply TEXT,
+        apply_url VARCHAR(500) DEFAULT '',
+        official_pdf_url VARCHAR(500) DEFAULT '',
+        official_website_url VARCHAR(500) DEFAULT '',
+        application_form_url VARCHAR(500) DEFAULT '',
+        linked_quiz_id VARCHAR(100) DEFAULT '',
+        is_featured TINYINT(1) NOT NULL DEFAULT 0,
+        is_published TINYINT(1) NOT NULL DEFAULT 1,
+        views_count INT NOT NULL DEFAULT 0,
+        created_at VARCHAR(100),
+        updated_at VARCHAR(100)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `);
+    try { await pool.query(`CREATE INDEX idx_lis_jobs_pub_cat ON lis_jobs(is_published, category);`); } catch { }
+    try { await pool.query(`CREATE INDEX idx_lis_jobs_last_date ON lis_jobs(last_date);`); } catch { }
+    try { await pool.query(`CREATE INDEX idx_lis_jobs_state ON lis_jobs(state);`); } catch { }
+
     // Dynamic Admin-Managed Resource Types (maps each custom type to one of 4 proven UI layouts)
     await pool.query(`
       CREATE TABLE IF NOT EXISTS lis_resource_types (
@@ -6514,6 +6555,7 @@ app.get('/api/admin/email/logs', authenticateAdmin, async (req, res) => {
 // LIS BOOKS, SYLLABUS & STUDY RESOURCES API (100% Admin Controlled)
 // ==========================================
 let seoResourcesCache = { fetchedAt: 0, rows: [] };
+let seoJobsCache = { fetchedAt: 0, rows: [] };
 
 function mapLisResourceRow(row) {
   let topics = [];
@@ -6841,6 +6883,359 @@ app.delete('/api/admin/resources/:id', authenticateAdmin, async (req, res) => {
   }
 });
 
+// =========================================================================
+// LIS JOBS, INTERNSHIPS, NOTIFICATIONS & CONFERENCES API (/api/jobs)
+// =========================================================================
+const JOB_CATEGORIES = new Set([
+  'govt_permanent',
+  'trainee_internship',
+  'walkin_contract',
+  'school_private',
+  'exam_admission',
+  'conference_event',
+]);
+
+function normalizeJobDate(val) {
+  if (!val) return null;
+  const s = String(val).trim();
+  if (!s) return null;
+  const m = s.match(/^(\d{4}-\d{2}-\d{2})/);
+  return m ? m[1] : s.slice(0, 40);
+}
+
+function slugifyJobTitle(title, org) {
+  const base = `${org || ''} ${title || ''}`
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 170);
+  return base || `lis-job-${Date.now()}`;
+}
+
+function getTodayISTDateStr() {
+  try {
+    return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  } catch {
+    return new Date().toISOString().split('T')[0];
+  }
+}
+
+function mapJobRow(row) {
+  const todayStr = getTodayISTDateStr();
+  const effectiveDeadline = row.last_date || row.event_date || null;
+  const isExpired = Boolean(effectiveDeadline && /^\d{4}-\d{2}-\d{2}$/.test(effectiveDeadline) && effectiveDeadline < todayStr);
+  return {
+    id: row.id,
+    slug: row.slug,
+    category: row.category || 'govt_permanent',
+    title: row.title,
+    organization: row.organization,
+    organizationType: row.organization_type || 'University',
+    location: row.location || '',
+    state: row.state || 'All India',
+    advtNumber: row.advt_number || '',
+    vacanciesCount: row.vacancies_count || '',
+    qualification: row.qualification || '',
+    payScale: row.pay_scale || '',
+    applicationFee: row.application_fee || '',
+    ageLimit: row.age_limit || '',
+    applicationMode: row.application_mode || 'Online',
+    postedDate: row.posted_date || null,
+    lastDate: row.last_date || null,
+    hardCopyLastDate: row.hard_copy_last_date || null,
+    eventDate: row.event_date || null,
+    summary: row.summary || '',
+    eligibilityDetails: row.eligibility_details || '',
+    howToApply: row.how_to_apply || '',
+    applyUrl: row.apply_url || '',
+    officialPdfUrl: row.official_pdf_url || '',
+    officialWebsiteUrl: row.official_website_url || '',
+    applicationFormUrl: row.application_form_url || '',
+    linkedQuizId: row.linked_quiz_id || '',
+    isFeatured: Boolean(row.is_featured),
+    isPublished: Boolean(row.is_published),
+    viewsCount: Number(row.views_count || 0),
+    isExpired,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+// Public: List published jobs, internships, notifications & conferences
+app.get('/api/jobs', async (req, res) => {
+  try {
+    const category = typeof req.query.category === 'string' ? req.query.category.trim().toLowerCase() : '';
+    const state = typeof req.query.state === 'string' ? req.query.state.trim() : '';
+    const status = typeof req.query.status === 'string' ? req.query.status.trim().toLowerCase() : 'all';
+
+    let sql = 'SELECT * FROM lis_jobs WHERE is_published = 1';
+    const params = [];
+    if (category && category !== 'all' && JOB_CATEGORIES.has(category)) {
+      sql += ' AND category = ?';
+      params.push(category);
+    }
+    if (state && state !== 'All') {
+      sql += ' AND state = ?';
+      params.push(state);
+    }
+    sql += ' ORDER BY is_featured DESC, created_at DESC';
+
+    const [rows] = await pool.query(sql, params);
+    let mapped = rows.map(mapJobRow);
+    if (status === 'active') {
+      mapped = mapped.filter((j) => !j.isExpired);
+    } else if (status === 'expired') {
+      mapped = mapped.filter((j) => j.isExpired);
+    }
+    res.json({ jobs: mapped });
+  } catch (err) {
+    console.error('Error fetching public LIS jobs:', err);
+    res.status(500).json({ error: 'Failed to load LIS jobs' });
+  }
+});
+
+// Public: Get single job by slug or id (increments view count)
+app.get('/api/jobs/:identifier', async (req, res) => {
+  try {
+    const identifier = String(req.params.identifier || '').trim().slice(0, 220);
+    if (!identifier) return res.status(400).json({ error: 'Missing job identifier' });
+
+    const [rows] = await pool.query(
+      'SELECT * FROM lis_jobs WHERE is_published = 1 AND (slug = ? OR id = ?) LIMIT 1',
+      [identifier, identifier]
+    );
+    if (rows.length === 0) {
+      return res.status(404).json({ error: 'Job or notification not found' });
+    }
+    const row = rows[0];
+    pool.query('UPDATE lis_jobs SET views_count = COALESCE(views_count, 0) + 1 WHERE id = ?', [row.id]).catch(() => {});
+    res.json({ job: mapJobRow({ ...row, views_count: Number(row.views_count || 0) + 1 }) });
+  } catch (err) {
+    console.error('Error fetching LIS job detail:', err);
+    res.status(500).json({ error: 'Failed to load job detail' });
+  }
+});
+
+// Admin: List all jobs (including drafts & expired)
+app.get('/api/admin/jobs', authenticateAdmin, async (req, res) => {
+  try {
+    const [rows] = await pool.query('SELECT * FROM lis_jobs ORDER BY is_featured DESC, created_at DESC');
+    res.json({ jobs: rows.map(mapJobRow) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Admin: Create new job / notification / conference
+app.post('/api/admin/jobs', authenticateAdmin, async (req, res) => {
+  try {
+    const b = req.body || {};
+    const title = String(b.title || '').trim().slice(0, 255);
+    const organization = String(b.organization || '').trim().slice(0, 255);
+    if (!title || !organization) {
+      return res.status(400).json({ error: 'Title and Organization are required' });
+    }
+    const category = JOB_CATEGORIES.has(String(b.category || '')) ? String(b.category) : 'govt_permanent';
+    const id = `job_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    let baseSlug = String(b.slug || '').trim()
+      ? String(b.slug).trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 190)
+      : slugifyJobTitle(title, organization);
+    let slug = baseSlug;
+    const [existingSlug] = await pool.query('SELECT id FROM lis_jobs WHERE slug = ? LIMIT 1', [slug]);
+    if (existingSlug.length > 0) {
+      slug = `${baseSlug}-${Date.now().toString().slice(-4)}`;
+    }
+
+    const nowIso = new Date().toISOString();
+    const postedDate = normalizeJobDate(b.postedDate) || getTodayISTDateStr();
+
+    await pool.query(
+      `INSERT INTO lis_jobs (
+        id, slug, category, title, organization, organization_type, location, state,
+        advt_number, vacancies_count, qualification, pay_scale, application_fee, age_limit,
+        application_mode, posted_date, last_date, hard_copy_last_date, event_date,
+        summary, eligibility_details, how_to_apply,
+        apply_url, official_pdf_url, official_website_url, application_form_url,
+        linked_quiz_id, is_featured, is_published, views_count, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+      [
+        id,
+        slug,
+        category,
+        title,
+        organization,
+        String(b.organizationType || 'University').trim().slice(0, 80),
+        String(b.location || '').trim().slice(0, 160),
+        String(b.state || 'All India').trim().slice(0, 80),
+        String(b.advtNumber || '').trim().slice(0, 140),
+        String(b.vacanciesCount || '').trim().slice(0, 60),
+        String(b.qualification || '').trim().slice(0, 180),
+        String(b.payScale || '').trim().slice(0, 140),
+        String(b.applicationFee || '').trim().slice(0, 180),
+        String(b.ageLimit || '').trim().slice(0, 80),
+        String(b.applicationMode || 'Online').trim().slice(0, 40),
+        postedDate,
+        normalizeJobDate(b.lastDate),
+        normalizeJobDate(b.hardCopyLastDate),
+        normalizeJobDate(b.eventDate),
+        String(b.summary || '').trim(),
+        String(b.eligibilityDetails || '').trim(),
+        String(b.howToApply || '').trim(),
+        String(b.applyUrl || '').trim().slice(0, 500),
+        String(b.officialPdfUrl || '').trim().slice(0, 500),
+        String(b.officialWebsiteUrl || '').trim().slice(0, 500),
+        String(b.applicationFormUrl || '').trim().slice(0, 500),
+        String(b.linkedQuizId || '').trim().slice(0, 100),
+        b.isFeatured ? 1 : 0,
+        b.isPublished !== false ? 1 : 0,
+        nowIso,
+        nowIso,
+      ]
+    );
+
+    seoJobsCache = { fetchedAt: 0, rows: [] };
+    recordAuditLog({
+      eventType: 'admin_action',
+      severity: 'info',
+      actorName: 'Admin',
+      actorRole: 'admin',
+      actionTitle: `💼 Job Added (${category}): "${title}"`,
+      detailsText: `Org: ${organization} | State: ${b.state || 'All India'} | Last Date: ${b.lastDate || 'N/A'} | Published: ${b.isPublished !== false ? 'Yes' : 'Draft'} | Device: ${describeDevice(req)}`,
+      ipAddress: req.ip || '127.0.0.1',
+      metadata: { id, slug, category, title, organization }
+    });
+
+    const [[created]] = await pool.query('SELECT * FROM lis_jobs WHERE id = ? LIMIT 1', [id]);
+    res.json({ success: true, job: mapJobRow(created) });
+  } catch (err) {
+    console.error('Error creating LIS job:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Admin: Update job
+app.put('/api/admin/jobs/:id', authenticateAdmin, async (req, res) => {
+  try {
+    const id = String(req.params.id).slice(0, 100);
+    const b = req.body || {};
+    const title = String(b.title || '').trim().slice(0, 255);
+    const organization = String(b.organization || '').trim().slice(0, 255);
+    if (!title || !organization) {
+      return res.status(400).json({ error: 'Title and Organization are required' });
+    }
+    const category = JOB_CATEGORIES.has(String(b.category || '')) ? String(b.category) : 'govt_permanent';
+    const nowIso = new Date().toISOString();
+
+    await pool.query(
+      `UPDATE lis_jobs SET
+        category = ?, title = ?, organization = ?, organization_type = ?,
+        location = ?, state = ?, advt_number = ?, vacancies_count = ?,
+        qualification = ?, pay_scale = ?, application_fee = ?, age_limit = ?,
+        application_mode = ?, posted_date = ?, last_date = ?, hard_copy_last_date = ?, event_date = ?,
+        summary = ?, eligibility_details = ?, how_to_apply = ?,
+        apply_url = ?, official_pdf_url = ?, official_website_url = ?, application_form_url = ?,
+        linked_quiz_id = ?, is_featured = ?, is_published = ?, updated_at = ?
+      WHERE id = ?`,
+      [
+        category,
+        title,
+        organization,
+        String(b.organizationType || 'University').trim().slice(0, 80),
+        String(b.location || '').trim().slice(0, 160),
+        String(b.state || 'All India').trim().slice(0, 80),
+        String(b.advtNumber || '').trim().slice(0, 140),
+        String(b.vacanciesCount || '').trim().slice(0, 60),
+        String(b.qualification || '').trim().slice(0, 180),
+        String(b.payScale || '').trim().slice(0, 140),
+        String(b.applicationFee || '').trim().slice(0, 180),
+        String(b.ageLimit || '').trim().slice(0, 80),
+        String(b.applicationMode || 'Online').trim().slice(0, 40),
+        normalizeJobDate(b.postedDate) || getTodayISTDateStr(),
+        normalizeJobDate(b.lastDate),
+        normalizeJobDate(b.hardCopyLastDate),
+        normalizeJobDate(b.eventDate),
+        String(b.summary || '').trim(),
+        String(b.eligibilityDetails || '').trim(),
+        String(b.howToApply || '').trim(),
+        String(b.applyUrl || '').trim().slice(0, 500),
+        String(b.officialPdfUrl || '').trim().slice(0, 500),
+        String(b.officialWebsiteUrl || '').trim().slice(0, 500),
+        String(b.applicationFormUrl || '').trim().slice(0, 500),
+        String(b.linkedQuizId || '').trim().slice(0, 100),
+        b.isFeatured ? 1 : 0,
+        b.isPublished !== false ? 1 : 0,
+        nowIso,
+        id,
+      ]
+    );
+
+    seoJobsCache = { fetchedAt: 0, rows: [] };
+    recordAuditLog({
+      eventType: 'admin_action',
+      severity: 'info',
+      actorName: 'Admin',
+      actorRole: 'admin',
+      actionTitle: `✏️ Job Updated (${category}): "${title}"`,
+      detailsText: `Org: ${organization} | Last Date: ${b.lastDate || 'N/A'} | Device: ${describeDevice(req)}`,
+      ipAddress: req.ip || '127.0.0.1',
+      metadata: { id, category, title, organization }
+    });
+
+    const [[updated]] = await pool.query('SELECT * FROM lis_jobs WHERE id = ? LIMIT 1', [id]);
+    res.json({ success: true, job: updated ? mapJobRow(updated) : null });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Admin: Toggle publish state
+app.patch('/api/admin/jobs/:id/toggle-publish', authenticateAdmin, async (req, res) => {
+  try {
+    const id = String(req.params.id).slice(0, 100);
+    const [[existing]] = await pool.query('SELECT id, title, is_published FROM lis_jobs WHERE id = ? LIMIT 1', [id]);
+    if (!existing) return res.status(404).json({ error: 'Job not found' });
+    const nextPub = existing.is_published ? 0 : 1;
+    await pool.query('UPDATE lis_jobs SET is_published = ?, updated_at = ? WHERE id = ?', [nextPub, new Date().toISOString(), id]);
+    seoJobsCache = { fetchedAt: 0, rows: [] };
+    recordAuditLog({
+      eventType: 'admin_action',
+      severity: 'info',
+      actorName: 'Admin',
+      actorRole: 'admin',
+      actionTitle: `${nextPub ? '✅ Job Published' : '📝 Job Moved to Draft'}: "${existing.title}"`,
+      detailsText: `Job ID: ${id} | Device: ${describeDevice(req)}`,
+      ipAddress: req.ip || '127.0.0.1',
+      metadata: { id, isPublished: Boolean(nextPub) }
+    });
+    res.json({ success: true, isPublished: Boolean(nextPub) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Admin: Delete job
+app.delete('/api/admin/jobs/:id', authenticateAdmin, async (req, res) => {
+  try {
+    const id = String(req.params.id).slice(0, 100);
+    const [[existing]] = await pool.query('SELECT * FROM lis_jobs WHERE id = ? LIMIT 1', [id]);
+    await pool.query('DELETE FROM lis_jobs WHERE id = ?', [id]);
+    seoJobsCache = { fetchedAt: 0, rows: [] };
+    recordAuditLog({
+      eventType: 'admin_action',
+      severity: 'warning',
+      actorName: 'Admin',
+      actorRole: 'admin',
+      actionTitle: `🗑️ Job Deleted: "${existing?.title || id}"`,
+      detailsText: `Org: ${existing?.organization || 'N/A'} | Category: ${existing?.category || 'N/A'} | Job ID: ${id} | Device: ${describeDevice(req)}`,
+      ipAddress: req.ip || '127.0.0.1',
+      metadata: existing ? { id: existing.id, title: existing.title, organization: existing.organization, category: existing.category } : { id }
+    });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // Serve dynamic SEO meta tags, canonicals, JSON-LD, and crawler-readable HTML for public routes
 const distPath = path.join(__dirname, '..', 'dist');
 const publicPath = path.join(__dirname, '..', 'public');
@@ -6924,7 +7319,7 @@ app.get('/llms.txt', (req, res, next) => {
   next();
 });
 
-app.get(['/', '/exams', '/rankings', '/doubts', '/about', '/resources', '/books', '/terms', '/privacy'], async (req, res, next) => {
+app.get(['/', '/exams', '/rankings', '/doubts', '/about', '/resources', '/books', '/jobs', '/terms', '/privacy'], async (req, res, next) => {
   try {
     const reqPath = req.path === '/' ? '/' : req.path.replace(/\/+$/, '').toLowerCase();
     const canonicalPath = reqPath === '/books' ? '/resources' : reqPath;
@@ -6958,6 +7353,10 @@ app.get(['/', '/exams', '/rankings', '/doubts', '/about', '/resources', '/books'
       '/books': {
         title: 'Best Library & Information Science Books & Syllabus Guide | Evalnium',
         description: 'Curated Library & Information Science books, UGC NET LIS Units 1–10 syllabus, KVS/NVS Librarian preparation guides, and free mock tests on Evalnium.'
+      },
+      '/jobs': {
+        title: 'LIS Jobs, Librarian Vacancies, Traineeships & Conferences 2026 | Evalnium',
+        description: 'Latest Library & Information Science (LIS) jobs in India: IIT/NIT/Central University Librarian vacancies, Library Trainee internships, walk-in interviews, admissions, and LIS conferences.'
       },
       '/terms': {
         title: 'Terms & Conditions | Evalnium Assessment Portal',
@@ -7029,13 +7428,42 @@ app.get(['/', '/exams', '/rankings', '/doubts', '/about', '/resources', '/books'
           }))
         };
       }
+    } else if (reqPath === '/jobs') {
+      let publishedJobs = seoJobsCache.rows;
+      if (Date.now() - seoJobsCache.fetchedAt > 60000 || publishedJobs.length === 0) {
+        const [rows] = await pool.query(
+          'SELECT id, slug, category, title, organization, location, state, qualification, pay_scale, last_date, event_date FROM lis_jobs WHERE is_published = 1 ORDER BY is_featured DESC, created_at DESC LIMIT 40'
+        );
+        publishedJobs = rows;
+        seoJobsCache = { fetchedAt: Date.now(), rows };
+      }
+      if (publishedJobs.length > 0) {
+        examLinksHtml = `<h2>Latest Library &amp; Information Science Jobs, Traineeships &amp; Notifications</h2><ul>${publishedJobs
+          .map((j) => {
+            const url = `https://evalnium.com/jobs/${encodeURIComponent(j.slug || j.id)}`;
+            return `<li><a href="${escapeHtmlMeta(url)}">${escapeHtmlMeta(j.title)} — ${escapeHtmlMeta(j.organization)}</a> (${escapeHtmlMeta(j.location || j.state || 'India')})${j.last_date ? ` · Last Date: ${escapeHtmlMeta(j.last_date)}` : ''}</li>`;
+          })
+          .join('')}</ul>`;
+
+        extraJsonLd = {
+          '@context': 'https://schema.org',
+          '@type': 'ItemList',
+          'name': 'Evalnium LIS Jobs, Traineeships & Notifications',
+          'itemListElement': publishedJobs.map((j, idx) => ({
+            '@type': 'ListItem',
+            'position': idx + 1,
+            'name': `${j.title} — ${j.organization}`,
+            'url': `https://evalnium.com/jobs/${encodeURIComponent(j.slug || j.id)}`
+          }))
+        };
+      }
     } else if (reqPath === '/terms') {
       examLinksHtml = `<h2>Terms &amp; Conditions</h2><p>Evalnium is an independent educational quiz and practice platform for Library &amp; Information Science (LIS) aspirants and is not affiliated with or endorsed by NTA, UGC, or any government examination authority. Accounts, mock tests, scorecards, rankings, and certificates are provided strictly for personal, non-commercial study and self-evaluation.</p>`;
     } else if (reqPath === '/privacy') {
       examLinksHtml = `<h2>Privacy Policy</h2><p>Evalnium collects learner profile details, practice attempt history, and essential security logs strictly to authenticate accounts, generate scorecards and rankings, and maintain platform reliability. Evalnium uses HTTP-only session cookies, hashes passwords with salt, never sells learner data to third parties, and never exposes private email or phone details on public leaderboards.</p>`;
     }
 
-    const seoBodyHtml = `<main style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;"><h1>${escapeHtmlMeta(meta.title)}</h1><p>${escapeHtmlMeta(meta.description)}</p><nav><a href="https://evalnium.com/">Home</a> | <a href="https://evalnium.com/exams">LIS Mock Tests</a> | <a href="https://evalnium.com/resources">LIS Syllabus &amp; Books</a> | <a href="https://evalnium.com/rankings">Rankings</a> | <a href="https://evalnium.com/doubts">Doubts Hub</a> | <a href="https://evalnium.com/about">About</a> | <a href="https://evalnium.com/terms">Terms &amp; Conditions</a> | <a href="https://evalnium.com/privacy">Privacy Policy</a></nav>${examLinksHtml}</main>`;
+    const seoBodyHtml = `<main style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;"><h1>${escapeHtmlMeta(meta.title)}</h1><p>${escapeHtmlMeta(meta.description)}</p><nav><a href="https://evalnium.com/">Home</a> | <a href="https://evalnium.com/exams">LIS Mock Tests</a> | <a href="https://evalnium.com/jobs">LIS Jobs &amp; Notifications</a> | <a href="https://evalnium.com/resources">LIS Syllabus &amp; Books</a> | <a href="https://evalnium.com/rankings">Rankings</a> | <a href="https://evalnium.com/doubts">Doubts Hub</a> | <a href="https://evalnium.com/about">About</a> | <a href="https://evalnium.com/terms">Terms &amp; Conditions</a> | <a href="https://evalnium.com/privacy">Privacy Policy</a></nav>${examLinksHtml}</main>`;
 
     const html = renderSeoHtml({
       title: meta.title,
@@ -7050,6 +7478,108 @@ app.get(['/', '/exams', '/rankings', '/doubts', '/about', '/resources', '/books'
     return res.send(html);
   } catch (err) {
     console.error('Error rendering route SEO HTML:', err);
+    next();
+  }
+});
+
+app.get('/jobs/:identifier', async (req, res, next) => {
+  try {
+    const identifier = String(req.params.identifier || '').trim().slice(0, 220);
+    const [rows] = await pool.query(
+      'SELECT * FROM lis_jobs WHERE is_published = 1 AND (slug = ? OR id = ?) LIMIT 1',
+      [identifier, identifier]
+    );
+    const indexPath = getIndexHtmlPath();
+    if (!indexPath) return next();
+
+    if (rows.length > 0) {
+      const job = rows[0];
+      const canonicalUrl = `https://evalnium.com/jobs/${encodeURIComponent(job.slug || job.id)}`;
+      const pageTitle = `${job.title} at ${job.organization} | Evalnium LIS Jobs`;
+      const descParts = [
+        `${job.title} at ${job.organization}`,
+        job.location || job.state ? `(${job.location || job.state})` : '',
+        job.qualification ? `Qualification: ${job.qualification}` : '',
+        job.pay_scale ? `Pay: ${job.pay_scale}` : '',
+        job.last_date ? `Last Date: ${job.last_date}` : '',
+      ].filter(Boolean);
+      const pageDesc = `${descParts.join(' · ')}. Verified LIS recruitment & notification details on Evalnium.`.slice(0, 240);
+
+      let extraJsonLd = null;
+      if (job.category === 'conference_event') {
+        extraJsonLd = {
+          '@context': 'https://schema.org',
+          '@type': 'Event',
+          'name': job.title,
+          'description': job.summary || pageDesc,
+          'startDate': job.event_date || job.last_date || job.posted_date || getTodayISTDateStr(),
+          'organizer': {
+            '@type': 'Organization',
+            'name': job.organization,
+            'url': job.official_website_url || canonicalUrl,
+          },
+          'location': {
+            '@type': 'Place',
+            'name': job.organization,
+            'address': {
+              '@type': 'PostalAddress',
+              'addressLocality': job.location || job.state || 'India',
+              'addressRegion': job.state || 'India',
+              'addressCountry': 'IN',
+            },
+          },
+          'url': canonicalUrl,
+        };
+      } else if (job.category !== 'exam_admission') {
+        const employmentType =
+          job.category === 'trainee_internship'
+            ? 'INTERN'
+            : job.category === 'walkin_contract'
+              ? 'CONTRACTOR'
+              : 'FULL_TIME';
+        extraJsonLd = {
+          '@context': 'https://schema.org',
+          '@type': 'JobPosting',
+          'title': job.title,
+          'description': [job.summary, job.eligibility_details, job.how_to_apply].filter(Boolean).join('\n\n') || pageDesc,
+          'datePosted': job.posted_date || getTodayISTDateStr(),
+          'validThrough': job.last_date ? `${job.last_date}T23:59:59+05:30` : undefined,
+          'employmentType': employmentType,
+          'directApply': Boolean(job.apply_url),
+          'hiringOrganization': {
+            '@type': 'Organization',
+            'name': job.organization,
+            'sameAs': job.official_website_url || undefined,
+          },
+          'jobLocation': {
+            '@type': 'Place',
+            'address': {
+              '@type': 'PostalAddress',
+              'addressLocality': job.location || job.state || 'India',
+              'addressRegion': job.state || 'India',
+              'addressCountry': 'IN',
+            },
+          },
+          'educationRequirements': job.qualification || undefined,
+          'url': canonicalUrl,
+        };
+      }
+
+      const seoBodyHtml = `<main style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;"><h1>${escapeHtmlMeta(job.title)} — ${escapeHtmlMeta(job.organization)}</h1><p>${escapeHtmlMeta(pageDesc)}</p><table><tr><th>Organization</th><td>${escapeHtmlMeta(job.organization)}</td></tr><tr><th>Location</th><td>${escapeHtmlMeta(job.location || job.state || 'India')}</td></tr><tr><th>Qualification</th><td>${escapeHtmlMeta(job.qualification || 'As per notification')}</td></tr><tr><th>Pay Scale</th><td>${escapeHtmlMeta(job.pay_scale || 'As per rules')}</td></tr><tr><th>Last Date</th><td>${escapeHtmlMeta(job.last_date || 'See notification')}</td></tr></table><p>${escapeHtmlMeta(job.summary || '')}</p><p>${escapeHtmlMeta(job.eligibility_details || '')}</p><a href="https://evalnium.com/jobs">Browse all LIS Jobs &amp; Notifications</a></main>`;
+
+      const html = renderSeoHtml({
+        title: pageTitle,
+        description: pageDesc,
+        canonicalUrl,
+        extraJsonLd,
+        seoBodyHtml,
+      });
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      return res.send(html);
+    }
+    return res.sendFile(indexPath);
+  } catch (err) {
+    console.error('Error rendering dynamic job SEO HTML:', err);
     next();
   }
 });
@@ -7129,10 +7659,14 @@ app.get('/sitemap.xml', async (req, res) => {
     const [publishedQuizzes] = await pool.query(
       'SELECT id, slug, updated_at FROM quizzes WHERE is_published = 1 ORDER BY updated_at DESC'
     );
+    const [publishedJobs] = await pool.query(
+      'SELECT id, slug, updated_at FROM lis_jobs WHERE is_published = 1 ORDER BY updated_at DESC LIMIT 500'
+    );
 
     const staticRoutes = [
       { loc: 'https://evalnium.com/', changefreq: 'daily', priority: '1.0' },
       { loc: 'https://evalnium.com/exams', changefreq: 'daily', priority: '0.9' },
+      { loc: 'https://evalnium.com/jobs', changefreq: 'daily', priority: '0.95' },
       { loc: 'https://evalnium.com/resources', changefreq: 'weekly', priority: '0.9' },
       { loc: 'https://evalnium.com/rankings', changefreq: 'hourly', priority: '0.9' },
       { loc: 'https://evalnium.com/doubts', changefreq: 'daily', priority: '0.8' },
@@ -7152,6 +7686,12 @@ app.get('/sitemap.xml', async (req, res) => {
       const slugOrId = q.slug || q.id;
       const modDate = q.updated_at ? new Date(q.updated_at).toISOString().split('T')[0] : todayDate;
       xml += `  <url>\n    <loc>https://evalnium.com/exam/${encodeURIComponent(slugOrId)}</loc>\n    <lastmod>${modDate}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.85</priority>\n  </url>\n`;
+    }
+
+    for (const j of publishedJobs) {
+      const slugOrId = j.slug || j.id;
+      const modDate = j.updated_at ? new Date(j.updated_at).toISOString().split('T')[0] : todayDate;
+      xml += `  <url>\n    <loc>https://evalnium.com/jobs/${encodeURIComponent(slugOrId)}</loc>\n    <lastmod>${modDate}</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>0.85</priority>\n  </url>\n`;
     }
 
     xml += `</urlset>`;
