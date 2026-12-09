@@ -1,10 +1,24 @@
-export type LisJobCategory =
-  | 'govt_permanent'
-  | 'trainee_internship'
-  | 'walkin_contract'
-  | 'school_private'
-  | 'exam_admission'
-  | 'conference_event';
+export type LisJobCategory = string;
+
+export interface PostBreakdownRow {
+  label: string;
+  count: string;
+}
+
+export interface FeeBreakdownRow {
+  label: string;
+  amount: string;
+}
+
+export interface LisJobCategoryRecord {
+  slug: string;
+  label: string;
+  shortLabel: string;
+  color: string;
+  schemaType: 'JobPosting' | 'Event' | 'Notification';
+  sortOrder: number;
+  isSystem?: boolean;
+}
 
 export interface LisJob {
   id: string;
@@ -15,11 +29,14 @@ export interface LisJob {
   organizationType: string;
   location: string;
   state: string;
+  country?: string;
   advtNumber: string;
   vacanciesCount: string;
+  postsBreakdown?: PostBreakdownRow[];
   qualification: string;
   payScale: string;
   applicationFee: string;
+  feeBreakdown?: FeeBreakdownRow[];
   ageLimit: string;
   applicationMode: string;
   postedDate: string | null;
@@ -42,50 +59,42 @@ export interface LisJob {
   updatedAt?: string;
 }
 
-export const JOB_CATEGORY_META: Record<
-  LisJobCategory,
-  { label: string; shortLabel: string; dotClass: string; badgeClass: string }
-> = {
-  govt_permanent: {
-    label: 'Permanent / Govt',
-    shortLabel: 'Permanent',
-    dotClass: 'bg-indigo-600',
-    badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200/80',
-  },
-  trainee_internship: {
-    label: 'Trainee & Internships',
-    shortLabel: 'Trainee',
-    dotClass: 'bg-emerald-600',
-    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200/80',
-  },
-  walkin_contract: {
-    label: 'Walk-in & Contract',
-    shortLabel: 'Walk-in / Contract',
-    dotClass: 'bg-amber-500',
-    badgeClass: 'bg-amber-50 text-amber-800 border-amber-200/80',
-  },
-  school_private: {
-    label: 'School & Private',
-    shortLabel: 'School / Private',
-    dotClass: 'bg-sky-600',
-    badgeClass: 'bg-sky-50 text-sky-700 border-sky-200/80',
-  },
-  exam_admission: {
-    label: 'Exams & Admissions',
-    shortLabel: 'Exam / Admission',
-    dotClass: 'bg-violet-600',
-    badgeClass: 'bg-violet-50 text-violet-700 border-violet-200/80',
-  },
-  conference_event: {
-    label: 'Conferences & Events',
-    shortLabel: 'Conference / Event',
-    dotClass: 'bg-slate-600',
-    badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
-  },
+export const JOB_COLOR_STYLES: Record<string, { dotClass: string; badgeClass: string }> = {
+  indigo: { dotClass: 'bg-indigo-600', badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200/80' },
+  emerald: { dotClass: 'bg-emerald-600', badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200/80' },
+  amber: { dotClass: 'bg-amber-500', badgeClass: 'bg-amber-50 text-amber-800 border-amber-200/80' },
+  sky: { dotClass: 'bg-sky-600', badgeClass: 'bg-sky-50 text-sky-700 border-sky-200/80' },
+  violet: { dotClass: 'bg-violet-600', badgeClass: 'bg-violet-50 text-violet-700 border-violet-200/80' },
+  rose: { dotClass: 'bg-rose-600', badgeClass: 'bg-rose-50 text-rose-700 border-rose-200/80' },
+  teal: { dotClass: 'bg-teal-600', badgeClass: 'bg-teal-50 text-teal-700 border-teal-200/80' },
+  slate: { dotClass: 'bg-slate-600', badgeClass: 'bg-slate-100 text-slate-700 border-slate-200' },
 };
+
+export const DEFAULT_JOB_CATEGORIES: LisJobCategoryRecord[] = [
+  { slug: 'govt_permanent', label: 'Permanent / Govt', shortLabel: 'Permanent', color: 'indigo', schemaType: 'JobPosting', sortOrder: 10, isSystem: true },
+  { slug: 'trainee_internship', label: 'Trainee & Internships', shortLabel: 'Trainee', color: 'emerald', schemaType: 'JobPosting', sortOrder: 20, isSystem: true },
+  { slug: 'walkin_contract', label: 'Walk-in & Contract', shortLabel: 'Walk-in / Contract', color: 'amber', schemaType: 'JobPosting', sortOrder: 30, isSystem: true },
+  { slug: 'school_private', label: 'School & Private', shortLabel: 'School / Private', color: 'sky', schemaType: 'JobPosting', sortOrder: 40, isSystem: true },
+  { slug: 'exam_admission', label: 'Exams & Admissions', shortLabel: 'Exam / Admission', color: 'violet', schemaType: 'Notification', sortOrder: 50, isSystem: true },
+  { slug: 'conference_event', label: 'Conferences & Events', shortLabel: 'Conference / Event', color: 'slate', schemaType: 'Event', sortOrder: 60, isSystem: true },
+];
+
+export function resolveJobCategoryMeta(slug: string, categories: LisJobCategoryRecord[] = DEFAULT_JOB_CATEGORIES) {
+  const found = categories.find((c) => c.slug === slug) || DEFAULT_JOB_CATEGORIES.find((c) => c.slug === slug);
+  const style = JOB_COLOR_STYLES[found?.color || 'indigo'] || JOB_COLOR_STYLES.indigo;
+  return {
+    slug,
+    label: found?.label || slug.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+    shortLabel: found?.shortLabel || found?.label || slug,
+    schemaType: found?.schemaType || 'JobPosting',
+    dotClass: style.dotClass,
+    badgeClass: style.badgeClass,
+  };
+}
 
 export const INDIAN_STATES_LIST = [
   'All India',
+  'International / Abroad',
   'Andhra Pradesh',
   'Arunachal Pradesh',
   'Assam',
@@ -138,6 +147,17 @@ export const APPLICATION_MODES = [
   'Deputation',
 ];
 
+export const ORG_TYPES = [
+  'IIT / NIT / IIM',
+  'Central University',
+  'State University',
+  'International University / Body',
+  'Research Lab (CSIR / DRDO / ISRO)',
+  'School (KVS / NVS / EMRS / Private)',
+  'Govt Ministry / PSC / UPSC',
+  'Association / Conference Body',
+];
+
 export function formatJobDateLabel(dateStr?: string | null): string {
   if (!dateStr) return '—';
   const m = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})/);
@@ -158,11 +178,20 @@ export function getDaysRemaining(dateStr?: string | null): number | null {
   return Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
 }
 
+export function isRecentlyPosted(postedDate?: string | null, createdAt?: string): boolean {
+  const ref = createdAt || postedDate;
+  if (!ref) return false;
+  const ms = new Date(ref).getTime();
+  if (isNaN(ms)) return false;
+  return Date.now() - ms <= 48 * 60 * 60 * 1000 && Date.now() - ms >= -86400000;
+}
+
 export function buildJobShareText(job: LisJob): string {
   const url = `https://evalnium.com/jobs/${encodeURIComponent(job.slug || job.id)}`;
+  const loc = [job.location, job.state === 'International / Abroad' ? job.country : job.state].filter(Boolean).join(', ');
   const lines = [
     `*${job.title}*`,
-    `Organization: ${job.organization}${job.location ? ` (${job.location})` : ''}`,
+    `Organization: ${job.organization}${loc ? ` (${loc})` : ''}`,
     job.vacanciesCount ? `Posts: ${job.vacanciesCount}` : '',
     job.qualification ? `Qualification: ${job.qualification}` : '',
     job.payScale ? `Pay / Stipend: ${job.payScale}` : '',

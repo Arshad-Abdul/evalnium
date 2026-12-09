@@ -13,14 +13,20 @@ import {
   Copy,
   Pin,
   ExternalLink,
+  SlidersHorizontal,
 } from 'lucide-react';
 import type { Quiz } from '../../types/quiz';
 import {
   type LisJob,
-  type LisJobCategory,
-  JOB_CATEGORY_META,
+  type LisJobCategoryRecord,
+  type PostBreakdownRow,
+  type FeeBreakdownRow,
+  DEFAULT_JOB_CATEGORIES,
+  JOB_COLOR_STYLES,
+  resolveJobCategoryMeta,
   INDIAN_STATES_LIST,
   APPLICATION_MODES,
+  ORG_TYPES,
   formatJobDateLabel,
   buildJobShareText,
 } from '../../types/job';
@@ -29,31 +35,33 @@ interface JobsManagerProps {
   quizzes: Quiz[];
 }
 
-const ORG_TYPES = [
-  'IIT / NIT / IIM',
-  'Central University',
-  'State University',
-  'Research Lab (CSIR / DRDO / ISRO)',
-  'School (KVS / NVS / EMRS / Private)',
-  'Govt Ministry / PSC / UPSC',
-  'Association / Conference Body',
-  'Other',
-];
-
 const QUAL_QUICK_CHIPS = ['BLIS', 'MLIS', 'UGC NET', 'SET', 'PhD', 'CLIS / Diploma', 'Final Year Eligible'];
+const POST_CAT_PRESETS = ['UR', 'OBC', 'EWS', 'SC', 'ST', 'PwBD'];
+const FEE_CAT_PRESETS = [
+  { label: 'UR / General', amount: '₹1,000' },
+  { label: 'OBC / EWS', amount: '₹800' },
+  { label: 'SC / ST / PwBD / Women', amount: 'Nil' },
+  { label: 'Students', amount: '₹1,000' },
+  { label: 'Faculty / Librarians', amount: '₹2,500' },
+  { label: 'International Delegates', amount: '$50' },
+];
+const COLOR_OPTIONS = Object.keys(JOB_COLOR_STYLES);
 
 const EMPTY_FORM = {
-  category: 'govt_permanent' as LisJobCategory,
+  category: 'govt_permanent',
   title: '',
   organization: '',
   organizationType: 'Central University',
   location: '',
   state: 'All India',
+  country: 'India',
   advtNumber: '',
   vacanciesCount: '',
+  postsBreakdown: [] as PostBreakdownRow[],
   qualification: '',
   payScale: '',
   applicationFee: '',
+  feeBreakdown: [] as FeeBreakdownRow[],
   ageLimit: '',
   applicationMode: 'Online',
   postedDate: new Date().toISOString().split('T')[0],
@@ -73,18 +81,33 @@ const EMPTY_FORM = {
 };
 
 export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
+  const [categories, setCategories] = useState<LisJobCategoryRecord[]>(DEFAULT_JOB_CATEGORIES);
   const [jobs, setJobs] = useState<LisJob[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'expired' | 'draft'>('all');
-  const [categoryFilter, setCategoryFilter] = useState<'all' | LisJobCategory>('all');
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState<string>('');
 
   const [showModal, setShowModal] = useState<boolean>(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [useCustomOrgType, setUseCustomOrgType] = useState<boolean>(false);
+  const [useCustomMode, setUseCustomMode] = useState<boolean>(false);
   const [saving, setSaving] = useState<boolean>(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  // Manage Categories Modal
+  const [showCatModal, setShowCatModal] = useState<boolean>(false);
+  const [editingCatSlug, setEditingCatSlug] = useState<string | null>(null);
+  const [catForm, setCatForm] = useState({
+    label: '',
+    shortLabel: '',
+    color: 'indigo',
+    schemaType: 'JobPosting' as 'JobPosting' | 'Event' | 'Notification',
+    sortOrder: 70,
+  });
+  const [catFeedback, setCatFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const showToast = (type: 'success' | 'error', text: string) => {
     setFeedback({ type, text });
@@ -93,15 +116,20 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
     }
   };
 
-  const fetchJobs = async () => {
+  const fetchAll = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/admin/jobs', { credentials: 'include' });
-      const data = await res.json();
-      if (res.ok && Array.isArray(data.jobs)) {
-        setJobs(data.jobs);
+      const [catRes, jobsRes] = await Promise.all([
+        fetch('/api/job-categories').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        fetch('/api/admin/jobs', { credentials: 'include' }).then((r) => r.json()),
+      ]);
+      if (catRes?.categories && Array.isArray(catRes.categories) && catRes.categories.length > 0) {
+        setCategories(catRes.categories);
+      }
+      if (Array.isArray(jobsRes?.jobs)) {
+        setJobs(jobsRes.jobs);
       } else {
-        showToast('error', data.error || 'Failed to load jobs');
+        showToast('error', jobsRes?.error || 'Failed to load jobs');
       }
     } catch {
       showToast('error', 'Network error loading jobs');
@@ -111,31 +139,44 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
   };
 
   useEffect(() => {
-    fetchJobs();
+    fetchAll();
   }, []);
 
   const openCreateModal = () => {
     setEditingId(null);
-    setForm({ ...EMPTY_FORM, postedDate: new Date().toISOString().split('T')[0] });
+    setUseCustomOrgType(false);
+    setUseCustomMode(false);
+    setForm({
+      ...EMPTY_FORM,
+      category: categories[0]?.slug || 'govt_permanent',
+      postedDate: new Date().toISOString().split('T')[0],
+    });
     setShowModal(true);
   };
 
   const openEditModal = (job: LisJob, duplicate = false) => {
     setEditingId(duplicate ? null : job.id);
+    const orgVal = job.organizationType || 'Central University';
+    const modeVal = job.applicationMode || 'Online';
+    setUseCustomOrgType(!ORG_TYPES.includes(orgVal));
+    setUseCustomMode(!APPLICATION_MODES.includes(modeVal));
     setForm({
       category: job.category,
       title: duplicate ? `${job.title} (Copy)` : job.title,
       organization: job.organization,
-      organizationType: job.organizationType || 'Central University',
+      organizationType: orgVal,
       location: job.location || '',
       state: job.state || 'All India',
+      country: job.country || 'India',
       advtNumber: job.advtNumber || '',
       vacanciesCount: job.vacanciesCount || '',
+      postsBreakdown: Array.isArray(job.postsBreakdown) ? job.postsBreakdown : [],
       qualification: job.qualification || '',
       payScale: job.payScale || '',
       applicationFee: job.applicationFee || '',
+      feeBreakdown: Array.isArray(job.feeBreakdown) ? job.feeBreakdown : [],
       ageLimit: job.ageLimit || '',
-      applicationMode: job.applicationMode || 'Online',
+      applicationMode: modeVal,
       postedDate: job.postedDate || new Date().toISOString().split('T')[0],
       lastDate: job.lastDate || '',
       hardCopyLastDate: job.hardCopyLastDate || '',
@@ -152,6 +193,42 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
       isPublished: duplicate ? false : job.isPublished,
     });
     setShowModal(true);
+  };
+
+  // Posts Breakdown Helpers
+  const updatePostsBreakdown = (nextRows: PostBreakdownRow[]) => {
+    const numericSum = nextRows.reduce((sum, r) => {
+      const n = parseInt(String(r.count || '').replace(/[^\d]/g, ''), 10);
+      return sum + (isNaN(n) ? 0 : n);
+    }, 0);
+    setForm((prev) => ({
+      ...prev,
+      postsBreakdown: nextRows,
+      vacanciesCount: numericSum > 0 ? `${numericSum} ${numericSum === 1 ? 'Post' : 'Posts'}` : prev.vacanciesCount,
+    }));
+  };
+
+  const addPostPreset = (label: string) => {
+    if (form.postsBreakdown.some((r) => r.label.toLowerCase() === label.toLowerCase())) return;
+    updatePostsBreakdown([...form.postsBreakdown, { label, count: '1' }]);
+  };
+
+  // Fee Breakdown Helpers
+  const updateFeeBreakdown = (nextRows: FeeBreakdownRow[]) => {
+    const summary = nextRows
+      .filter((r) => r.label.trim() && r.amount.trim())
+      .map((r) => `${r.label.trim()}: ${r.amount.trim()}`)
+      .join(' · ');
+    setForm((prev) => ({
+      ...prev,
+      feeBreakdown: nextRows,
+      applicationFee: summary || prev.applicationFee,
+    }));
+  };
+
+  const addFeePreset = (preset: FeeBreakdownRow) => {
+    if (form.feeBreakdown.some((r) => r.label.toLowerCase() === preset.label.toLowerCase())) return;
+    updateFeeBreakdown([...form.feeBreakdown, { ...preset }]);
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -176,7 +253,7 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
       } else {
         setShowModal(false);
         showToast('success', editingId ? 'Job listing updated.' : 'Job listing published.');
-        fetchJobs();
+        fetchAll();
       }
     } catch {
       showToast('error', 'Network error saving listing');
@@ -235,6 +312,59 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
     });
   };
 
+  // Category CRUD Handlers
+  const handleSaveCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!catForm.label.trim()) {
+      setCatFeedback({ type: 'error', text: 'Category label is required.' });
+      return;
+    }
+    setCatFeedback(null);
+    try {
+      const url = editingCatSlug
+        ? `/api/admin/job-categories/${encodeURIComponent(editingCatSlug)}`
+        : '/api/admin/job-categories';
+      const method = editingCatSlug ? 'PUT' : 'POST';
+      const res = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify(catForm),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setCatFeedback({ type: 'error', text: data.error || 'Failed to save category' });
+      } else {
+        setCatFeedback({ type: 'success', text: editingCatSlug ? 'Category updated.' : 'Category created.' });
+        setEditingCatSlug(null);
+        setCatForm({ label: '', shortLabel: '', color: 'indigo', schemaType: 'JobPosting', sortOrder: 70 });
+        fetchAll();
+      }
+    } catch {
+      setCatFeedback({ type: 'error', text: 'Network error saving category.' });
+    }
+  };
+
+  const handleDeleteCategory = async (cat: LisJobCategoryRecord) => {
+    if (!window.confirm(`Delete category "${cat.label}"?`)) return;
+    setCatFeedback(null);
+    try {
+      const res = await fetch(`/api/admin/job-categories/${encodeURIComponent(cat.slug)}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setCatFeedback({ type: 'error', text: data.error || 'Could not delete category' });
+      } else {
+        setCatFeedback({ type: 'success', text: `Deleted "${cat.label}".` });
+        fetchAll();
+      }
+    } catch {
+      setCatFeedback({ type: 'error', text: 'Network error deleting category.' });
+    }
+  };
+
   const stats = useMemo(() => {
     const active = jobs.filter((j) => j.isPublished && !j.isExpired).length;
     const expired = jobs.filter((j) => j.isPublished && j.isExpired).length;
@@ -250,7 +380,7 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
       if (statusFilter === 'draft' && j.isPublished) return false;
       if (categoryFilter !== 'all' && j.category !== categoryFilter) return false;
       if (q) {
-        const hay = `${j.title} ${j.organization} ${j.location} ${j.state} ${j.advtNumber}`.toLowerCase();
+        const hay = `${j.title} ${j.organization} ${j.location} ${j.state} ${j.country || ''} ${j.advtNumber}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -270,19 +400,33 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
               LIS Jobs, Notifications &amp; Events
             </h2>
             <p className="text-xs text-slate-500">
-              Publish vacancies, IIT/NIT traineeships, admissions, and conferences in under a minute.
+              Publish Indian or international vacancies, category-wise posts/fees, and manage custom categories.
             </p>
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={openCreateModal}
-          className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Add Job / Event</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setCatFeedback(null);
+              setEditingCatSlug(null);
+              setShowCatModal(true);
+            }}
+            className="px-3 py-2 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 text-slate-500" />
+            <span>Manage Categories</span>
+          </button>
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Add Job / Event</span>
+          </button>
+        </div>
       </div>
 
       {feedback && (
@@ -334,7 +478,7 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search by title, institute, city, or advt no..."
+            placeholder="Search by title, institute, city, country, or advt no..."
             className="w-full pl-8 pr-8 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-indigo-500"
           />
           {searchTerm && (
@@ -350,13 +494,13 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
 
         <select
           value={categoryFilter}
-          onChange={(e) => setCategoryFilter(e.target.value as 'all' | LisJobCategory)}
+          onChange={(e) => setCategoryFilter(e.target.value)}
           className="px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs font-medium text-slate-700 focus:outline-none focus:bg-white focus:border-indigo-500 cursor-pointer"
         >
           <option value="all">All Categories</option>
-          {(Object.keys(JOB_CATEGORY_META) as LisJobCategory[]).map((cat) => (
-            <option key={cat} value={cat}>
-              {JOB_CATEGORY_META[cat].label}
+          {categories.map((cat) => (
+            <option key={cat.slug} value={cat.slug}>
+              {cat.label}
             </option>
           ))}
         </select>
@@ -373,7 +517,7 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
           </div>
         ) : (
           filteredJobs.map((job) => {
-            const catMeta = JOB_CATEGORY_META[job.category] || JOB_CATEGORY_META.govt_permanent;
+            const catMeta = resolveJobCategoryMeta(job.category, categories);
             return (
               <div
                 key={job.id}
@@ -405,7 +549,9 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
                     </span>
                     <span className="text-slate-500 font-medium">{job.organization}</span>
                     <span className="text-slate-300">·</span>
-                    <span className="text-slate-500">{job.state}</span>
+                    <span className="text-slate-500">
+                      {job.state === 'International / Abroad' ? (job.country || 'International') : job.state}
+                    </span>
                   </div>
 
                   <div className="flex items-center gap-2">
@@ -423,6 +569,7 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
 
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono text-slate-500">
                     <span>Last Date: {formatJobDateLabel(job.lastDate)}</span>
+                    {job.vacanciesCount && <span>Posts: {job.vacanciesCount}</span>}
                     {job.qualification && <span>Qual: {job.qualification}</span>}
                     <span>{job.viewsCount} views</span>
                   </div>
@@ -494,7 +641,7 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
                   {editingId ? 'Edit LIS Job / Notification' : 'Add New LIS Job / Notification'}
                 </h3>
                 <p className="text-[11px] text-slate-500">
-                  Only Title &amp; Organization are required — fill any extra fields you have.
+                  Only Title &amp; Organization are required — supports International jobs, custom modes, post &amp; fee tables.
                 </p>
               </div>
               <button
@@ -513,12 +660,12 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
                   <label className="font-semibold text-slate-700 block">Category *</label>
                   <select
                     value={form.category}
-                    onChange={(e) => setForm({ ...form, category: e.target.value as LisJobCategory })}
+                    onChange={(e) => setForm({ ...form, category: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-slate-900 focus:outline-none focus:border-indigo-500"
                   >
-                    {(Object.keys(JOB_CATEGORY_META) as LisJobCategory[]).map((cat) => (
-                      <option key={cat} value={cat}>
-                        {JOB_CATEGORY_META[cat].label}
+                    {categories.map((cat) => (
+                      <option key={cat.slug} value={cat.slug}>
+                        {cat.label}
                       </option>
                     ))}
                   </select>
@@ -536,7 +683,7 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
                 </div>
               </div>
 
-              {/* Row 2: Organization + Org Type + Advt No */}
+              {/* Row 2: Organization + Custom Org Type + Advt No */}
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                 <div className="sm:col-span-5 space-y-1">
                   <label className="font-semibold text-slate-700 block">Organization / Institute *</label>
@@ -552,14 +699,32 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
                 <div className="sm:col-span-4 space-y-1">
                   <label className="font-semibold text-slate-700 block">Organization Type</label>
                   <select
-                    value={form.organizationType}
-                    onChange={(e) => setForm({ ...form, organizationType: e.target.value })}
+                    value={useCustomOrgType ? '__custom__' : form.organizationType}
+                    onChange={(e) => {
+                      if (e.target.value === '__custom__') {
+                        setUseCustomOrgType(true);
+                        setForm({ ...form, organizationType: '' });
+                      } else {
+                        setUseCustomOrgType(false);
+                        setForm({ ...form, organizationType: e.target.value });
+                      }
+                    }}
                     className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-indigo-500"
                   >
                     {ORG_TYPES.map((t) => (
                       <option key={t} value={t}>{t}</option>
                     ))}
+                    <option value="__custom__">Custom / Other...</option>
                   </select>
+                  {useCustomOrgType && (
+                    <input
+                      type="text"
+                      value={form.organizationType}
+                      onChange={(e) => setForm({ ...form, organizationType: e.target.value })}
+                      placeholder="Type custom organization type..."
+                      className="w-full mt-1.5 px-3 py-1.5 rounded-lg border border-indigo-300 bg-indigo-50/30 focus:outline-none focus:border-indigo-500"
+                    />
+                  )}
                 </div>
                 <div className="sm:col-span-3 space-y-1">
                   <label className="font-semibold text-slate-700 block">Advt. No.</label>
@@ -573,55 +738,226 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
                 </div>
               </div>
 
-              {/* Row 3: Location, State, Posts, Mode */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="space-y-1">
+              {/* Row 3: Location, State / International, Country, Mode */}
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                <div className="sm:col-span-4 space-y-1">
                   <label className="font-semibold text-slate-700 block">City / Location</label>
                   <input
                     type="text"
                     value={form.location}
                     onChange={(e) => setForm({ ...form, location: e.target.value })}
-                    placeholder="e.g. Tirupati / Surathkal"
+                    placeholder="e.g. Tirupati / Dubai / London"
                     className="w-full px-3 py-2 rounded-lg border border-slate-200 focus:outline-none focus:border-indigo-500"
                   />
                 </div>
-                <div className="space-y-1">
-                  <label className="font-semibold text-slate-700 block">State</label>
+                <div className="sm:col-span-4 space-y-1">
+                  <label className="font-semibold text-slate-700 block">State / Scope</label>
                   <select
                     value={form.state}
-                    onChange={(e) => setForm({ ...form, state: e.target.value })}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        state: e.target.value,
+                        country: e.target.value === 'International / Abroad' ? (form.country === 'India' ? '' : form.country) : 'India',
+                      })
+                    }
                     className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-indigo-500"
                   >
                     {INDIAN_STATES_LIST.map((st) => (
                       <option key={st} value={st}>{st}</option>
                     ))}
                   </select>
+                  {form.state === 'International / Abroad' && (
+                    <input
+                      type="text"
+                      value={form.country}
+                      onChange={(e) => setForm({ ...form, country: e.target.value })}
+                      placeholder="Country (e.g. UAE, UK, USA, Singapore)"
+                      className="w-full mt-1.5 px-3 py-1.5 rounded-lg border border-indigo-300 bg-indigo-50/30 focus:outline-none focus:border-indigo-500"
+                    />
+                  )}
                 </div>
-                <div className="space-y-1">
-                  <label className="font-semibold text-slate-700 block">Vacancies / Posts</label>
-                  <input
-                    type="text"
-                    value={form.vacanciesCount}
-                    onChange={(e) => setForm({ ...form, vacanciesCount: e.target.value })}
-                    placeholder="e.g. 01 (UR) / 05 Posts"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
-                <div className="space-y-1">
+                <div className="sm:col-span-4 space-y-1">
                   <label className="font-semibold text-slate-700 block">Application Mode</label>
                   <select
-                    value={form.applicationMode}
-                    onChange={(e) => setForm({ ...form, applicationMode: e.target.value })}
+                    value={useCustomMode ? '__custom__' : form.applicationMode}
+                    onChange={(e) => {
+                      if (e.target.value === '__custom__') {
+                        setUseCustomMode(true);
+                        setForm({ ...form, applicationMode: '' });
+                      } else {
+                        setUseCustomMode(false);
+                        setForm({ ...form, applicationMode: e.target.value });
+                      }
+                    }}
                     className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-indigo-500"
                   >
                     {APPLICATION_MODES.map((m) => (
                       <option key={m} value={m}>{m}</option>
                     ))}
+                    <option value="__custom__">Custom / Other...</option>
                   </select>
+                  {useCustomMode && (
+                    <input
+                      type="text"
+                      value={form.applicationMode}
+                      onChange={(e) => setForm({ ...form, applicationMode: e.target.value })}
+                      placeholder="e.g. Online + Walk-in / Portal"
+                      className="w-full mt-1.5 px-3 py-1.5 rounded-lg border border-indigo-300 bg-indigo-50/30 focus:outline-none focus:border-indigo-500"
+                    />
+                  )}
                 </div>
               </div>
 
-              {/* Row 4: Qualification with quick chips */}
+              {/* Row 4: Category-wise Posts Builder */}
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    Vacancies / Category-wise Posts
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1">
+                    {POST_CAT_PRESETS.map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => addPostPreset(preset)}
+                        className="px-2 py-0.5 rounded bg-white hover:bg-indigo-50 border border-slate-200 text-[10.5px] font-semibold text-slate-600 hover:text-indigo-700 cursor-pointer"
+                      >
+                        + {preset}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => updatePostsBreakdown([...form.postsBreakdown, { label: '', count: '' }])}
+                      className="px-2 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-[10.5px] font-semibold text-indigo-700 cursor-pointer"
+                    >
+                      + Custom
+                    </button>
+                  </div>
+                </div>
+
+                <input
+                  type="text"
+                  value={form.vacanciesCount}
+                  onChange={(e) => setForm({ ...form, vacanciesCount: e.target.value })}
+                  placeholder="Total summary (auto-sums breakdown below, or type e.g. 01 (UR) / 05 Posts)"
+                  className="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-indigo-500"
+                />
+
+                {form.postsBreakdown.length > 0 && (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {form.postsBreakdown.map((row, idx) => (
+                      <div key={idx} className="flex items-center gap-1 bg-white p-1.5 rounded-lg border border-slate-200">
+                        <input
+                          type="text"
+                          value={row.label}
+                          onChange={(e) => {
+                            const next = [...form.postsBreakdown];
+                            next[idx] = { ...next[idx], label: e.target.value };
+                            updatePostsBreakdown(next);
+                          }}
+                          placeholder="UR / OBC"
+                          className="w-20 px-1.5 py-1 text-[11px] font-semibold border-r border-slate-100 focus:outline-none"
+                        />
+                        <input
+                          type="text"
+                          value={row.count}
+                          onChange={(e) => {
+                            const next = [...form.postsBreakdown];
+                            next[idx] = { ...next[idx], count: e.target.value };
+                            updatePostsBreakdown(next);
+                          }}
+                          placeholder="2"
+                          className="flex-1 min-w-0 px-1.5 py-1 text-[11px] font-mono focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => updatePostsBreakdown(form.postsBreakdown.filter((_, i) => i !== idx))}
+                          className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Row 5: Multi-Row Application Fee Builder */}
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    Application / Registration Fee Structure
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1">
+                    {FEE_CAT_PRESETS.map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => addFeePreset(preset)}
+                        className="px-2 py-0.5 rounded bg-white hover:bg-indigo-50 border border-slate-200 text-[10.5px] font-semibold text-slate-600 hover:text-indigo-700 cursor-pointer"
+                      >
+                        + {preset.label}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => updateFeeBreakdown([...form.feeBreakdown, { label: '', amount: '' }])}
+                      className="px-2 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-[10.5px] font-semibold text-indigo-700 cursor-pointer"
+                    >
+                      + Custom Row
+                    </button>
+                  </div>
+                </div>
+
+                <input
+                  type="text"
+                  value={form.applicationFee}
+                  onChange={(e) => setForm({ ...form, applicationFee: e.target.value })}
+                  placeholder="Quick fee summary (auto-filled from rows below, or type e.g. Nil / ₹800)"
+                  className="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-indigo-500"
+                />
+
+                {form.feeBreakdown.length > 0 && (
+                  <div className="space-y-1.5">
+                    {form.feeBreakdown.map((row, idx) => (
+                      <div key={idx} className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={row.label}
+                          onChange={(e) => {
+                            const next = [...form.feeBreakdown];
+                            next[idx] = { ...next[idx], label: e.target.value };
+                            updateFeeBreakdown(next);
+                          }}
+                          placeholder="Category (e.g. UR / OBC / EWS)"
+                          className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-indigo-500"
+                        />
+                        <input
+                          type="text"
+                          value={row.amount}
+                          onChange={(e) => {
+                            const next = [...form.feeBreakdown];
+                            next[idx] = { ...next[idx], amount: e.target.value };
+                            updateFeeBreakdown(next);
+                          }}
+                          placeholder="₹800 / Nil / $50"
+                          className="w-32 sm:w-40 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-mono text-xs focus:outline-none focus:border-indigo-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => updateFeeBreakdown(form.feeBreakdown.filter((_, i) => i !== idx))}
+                          className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-400 hover:text-rose-600 cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Row 6: Qualification + Pay + Age */}
               <div className="space-y-1.5">
                 <label className="font-semibold text-slate-700 block">Qualification</label>
                 <input
@@ -645,25 +981,14 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
                 </div>
               </div>
 
-              {/* Row 5: Pay Scale, Fee, Age Limit */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <label className="font-semibold text-slate-700 block">Pay Scale / Stipend</label>
                   <input
                     type="text"
                     value={form.payScale}
                     onChange={(e) => setForm({ ...form, payScale: e.target.value })}
-                    placeholder="Pay Level 10 / ₹15,000 pm"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="font-semibold text-slate-700 block">Application Fee</label>
-                  <input
-                    type="text"
-                    value={form.applicationFee}
-                    onChange={(e) => setForm({ ...form, applicationFee: e.target.value })}
-                    placeholder="UR/OBC: ₹800 · SC/ST/Women: Nil"
+                    placeholder="Pay Level 10 / ₹15,000 pm / £38,000 pa"
                     className="w-full px-3 py-2 rounded-lg border border-slate-200 focus:outline-none focus:border-indigo-500"
                   />
                 </div>
@@ -679,7 +1004,7 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
                 </div>
               </div>
 
-              {/* Row 6: Dates */}
+              {/* Row 7: Dates */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div className="space-y-1">
                   <label className="font-semibold text-slate-700 block">Posted Date</label>
@@ -719,7 +1044,7 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
                 </div>
               </div>
 
-              {/* Row 7: 4 Official Link Slots */}
+              {/* Row 8: 4 Official Link Slots */}
               <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-3">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
                   Official Links (Fill whichever apply)
@@ -768,7 +1093,7 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
                 </div>
               </div>
 
-              {/* Row 8: Descriptions */}
+              {/* Row 9: Descriptions */}
               <div className="space-y-3">
                 <div className="space-y-1">
                   <label className="font-semibold text-slate-700 block">Overview / Short Summary</label>
@@ -804,7 +1129,7 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
                 </div>
               </div>
 
-              {/* Row 9: Optional Related Mock Test + Flags */}
+              {/* Row 10: Optional Related Mock Test + Flags */}
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center pt-1">
                 <div className="sm:col-span-7 space-y-1">
                   <label className="font-semibold text-slate-700 block">Link Related Evalnium Mock Test (Optional)</label>
@@ -863,6 +1188,152 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Manage Custom Categories Modal */}
+      {showCatModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-white border border-slate-200 rounded-xl shadow-2xl w-full max-w-xl max-h-[88vh] flex flex-col overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50/70">
+              <div>
+                <h3 className="text-sm sm:text-base font-bold text-slate-900">Manage Job Categories</h3>
+                <p className="text-[11px] text-slate-500">Add, rename, or remove categories shown on /jobs and in Admin.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCatModal(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto space-y-4 text-xs">
+              {catFeedback && (
+                <div
+                  className={`px-3 py-2 rounded-lg border text-xs font-semibold ${
+                    catFeedback.type === 'success'
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                      : 'bg-rose-50 border-rose-200 text-rose-800'
+                  }`}
+                >
+                  {catFeedback.text}
+                </div>
+              )}
+
+              {/* Add / Edit Category Form */}
+              <form onSubmit={handleSaveCategory} className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-slate-800">
+                    {editingCatSlug ? `Edit Category (${editingCatSlug})` : 'Add New Category'}
+                  </span>
+                  {editingCatSlug && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingCatSlug(null);
+                        setCatForm({ label: '', shortLabel: '', color: 'indigo', schemaType: 'JobPosting', sortOrder: 70 });
+                      }}
+                      className="text-[11px] text-indigo-600 font-semibold hover:underline cursor-pointer"
+                    >
+                      Cancel Edit
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <input
+                    type="text"
+                    required
+                    value={catForm.label}
+                    onChange={(e) => setCatForm({ ...catForm, label: e.target.value })}
+                    placeholder="Tab Label (e.g. International Jobs)"
+                    className="px-3 py-2 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-indigo-500"
+                  />
+                  <input
+                    type="text"
+                    value={catForm.shortLabel}
+                    onChange={(e) => setCatForm({ ...catForm, shortLabel: e.target.value })}
+                    placeholder="Short Badge (e.g. International)"
+                    className="px-3 py-2 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-indigo-500"
+                  />
+                  <select
+                    value={catForm.color}
+                    onChange={(e) => setCatForm({ ...catForm, color: e.target.value })}
+                    className="px-3 py-2 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-indigo-500"
+                  >
+                    {COLOR_OPTIONS.map((c) => (
+                      <option key={c} value={c}>Color: {c}</option>
+                    ))}
+                  </select>
+                  <select
+                    value={catForm.schemaType}
+                    onChange={(e) => setCatForm({ ...catForm, schemaType: e.target.value as 'JobPosting' | 'Event' | 'Notification' })}
+                    className="px-3 py-2 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-indigo-500"
+                  >
+                    <option value="JobPosting">SEO Schema: Google Jobs (JobPosting)</option>
+                    <option value="Event">SEO Schema: Conference / Event</option>
+                    <option value="Notification">SEO Schema: General Notification</option>
+                  </select>
+                </div>
+
+                <button
+                  type="submit"
+                  className="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold cursor-pointer"
+                >
+                  {editingCatSlug ? 'Update Category' : 'Add Category'}
+                </button>
+              </form>
+
+              {/* Existing Categories List */}
+              <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+                {categories.map((cat) => {
+                  const style = JOB_COLOR_STYLES[cat.color] || JOB_COLOR_STYLES.indigo;
+                  return (
+                    <div key={cat.slug} className="px-3.5 py-2.5 flex items-center justify-between gap-2 bg-white">
+                      <div className="min-w-0 flex items-center gap-2">
+                        <span className={`w-2 h-2 rounded-full shrink-0 ${style.dotClass}`} />
+                        <div className="min-w-0">
+                          <span className="font-semibold text-slate-900 block truncate">{cat.label}</span>
+                          <span className="text-[10.5px] font-mono text-slate-400">
+                            {cat.slug} · {cat.schemaType}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingCatSlug(cat.slug);
+                            setCatForm({
+                              label: cat.label,
+                              shortLabel: cat.shortLabel,
+                              color: cat.color,
+                              schemaType: cat.schemaType,
+                              sortOrder: cat.sortOrder,
+                            });
+                          }}
+                          className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-indigo-600 cursor-pointer"
+                          title="Edit category"
+                        >
+                          <Edit className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteCategory(cat)}
+                          className="p-1.5 rounded-lg border border-slate-200 hover:bg-rose-50 text-rose-600 cursor-pointer"
+                          title="Delete category"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>

@@ -1165,6 +1165,41 @@ async function initDatabase() {
     try { await pool.query(`CREATE INDEX idx_lis_jobs_pub_cat ON lis_jobs(is_published, category);`); } catch { }
     try { await pool.query(`CREATE INDEX idx_lis_jobs_last_date ON lis_jobs(last_date);`); } catch { }
     try { await pool.query(`CREATE INDEX idx_lis_jobs_state ON lis_jobs(state);`); } catch { }
+    try { await pool.query(`ALTER TABLE lis_jobs ADD COLUMN country VARCHAR(80) DEFAULT 'India';`); } catch { }
+    try { await pool.query(`ALTER TABLE lis_jobs ADD COLUMN posts_breakdown_json LONGTEXT DEFAULT NULL;`); } catch { }
+    try { await pool.query(`ALTER TABLE lis_jobs ADD COLUMN fee_breakdown_json LONGTEXT DEFAULT NULL;`); } catch { }
+
+    // Dynamic Admin-Managed Job Categories
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS lis_job_categories (
+        slug VARCHAR(60) PRIMARY KEY,
+        label VARCHAR(100) NOT NULL,
+        short_label VARCHAR(60) NOT NULL,
+        color VARCHAR(24) NOT NULL DEFAULT 'indigo',
+        schema_type VARCHAR(30) NOT NULL DEFAULT 'JobPosting',
+        sort_order INT DEFAULT 100,
+        is_system TINYINT(1) DEFAULT 0,
+        created_at VARCHAR(100)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `);
+    try {
+      const nowJobCat = new Date().toISOString();
+      const defaultJobCats = [
+        { slug: 'govt_permanent', label: 'Permanent / Govt', short_label: 'Permanent', color: 'indigo', schema_type: 'JobPosting', sort_order: 10 },
+        { slug: 'trainee_internship', label: 'Trainee & Internships', short_label: 'Trainee', color: 'emerald', schema_type: 'JobPosting', sort_order: 20 },
+        { slug: 'walkin_contract', label: 'Walk-in & Contract', short_label: 'Walk-in / Contract', color: 'amber', schema_type: 'JobPosting', sort_order: 30 },
+        { slug: 'school_private', label: 'School & Private', short_label: 'School / Private', color: 'sky', schema_type: 'JobPosting', sort_order: 40 },
+        { slug: 'exam_admission', label: 'Exams & Admissions', short_label: 'Exam / Admission', color: 'violet', schema_type: 'Notification', sort_order: 50 },
+        { slug: 'conference_event', label: 'Conferences & Events', short_label: 'Conference / Event', color: 'slate', schema_type: 'Event', sort_order: 60 },
+      ];
+      for (const jc of defaultJobCats) {
+        await pool.query(
+          `INSERT IGNORE INTO lis_job_categories (slug, label, short_label, color, schema_type, sort_order, is_system, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, 1, ?)`,
+          [jc.slug, jc.label, jc.short_label, jc.color, jc.schema_type, jc.sort_order, nowJobCat]
+        );
+      }
+    } catch { }
 
     // Dynamic Admin-Managed Resource Types (maps each custom type to one of 4 proven UI layouts)
     await pool.query(`
@@ -6886,14 +6921,131 @@ app.delete('/api/admin/resources/:id', authenticateAdmin, async (req, res) => {
 // =========================================================================
 // LIS JOBS, INTERNSHIPS, NOTIFICATIONS & CONFERENCES API (/api/jobs)
 // =========================================================================
-const JOB_CATEGORIES = new Set([
-  'govt_permanent',
-  'trainee_internship',
-  'walkin_contract',
-  'school_private',
-  'exam_admission',
-  'conference_event',
-]);
+function normalizeJobCategorySlug(raw) {
+  const clean = String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 60);
+  return clean || 'govt_permanent';
+}
+
+function safeParseJsonArray(raw) {
+  if (!raw) return [];
+  if (Array.isArray(raw)) return raw;
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+// Public: List all job categories
+app.get('/api/job-categories', async (req, res) => {
+  try {
+    const [rows] = await pool.query('SELECT * FROM lis_job_categories ORDER BY sort_order ASC, label ASC');
+    res.json({
+      categories: rows.map((r) => ({
+        slug: r.slug,
+        label: r.label,
+        shortLabel: r.short_label || r.label,
+        color: r.color || 'indigo',
+        schemaType: r.schema_type || 'JobPosting',
+        sortOrder: Number(r.sort_order || 100),
+        isSystem: Boolean(r.is_system),
+      })),
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Admin: Create custom job category
+app.post('/api/admin/job-categories', authenticateAdmin, async (req, res) => {
+  try {
+    const b = req.body || {};
+    const label = String(b.label || '').trim().slice(0, 100);
+    if (!label) return res.status(400).json({ error: 'Category label is required' });
+    const slug = normalizeJobCategorySlug(b.slug || label);
+    const shortLabel = String(b.shortLabel || label).trim().slice(0, 60);
+    const color = String(b.color || 'indigo').trim().slice(0, 24);
+    const schemaType = ['JobPosting', 'Event', 'Notification'].includes(String(b.schemaType)) ? String(b.schemaType) : 'JobPosting';
+    const sortOrder = Number.isFinite(Number(b.sortOrder)) ? Number(b.sortOrder) : 100;
+
+    const [exists] = await pool.query('SELECT slug FROM lis_job_categories WHERE slug = ? LIMIT 1', [slug]);
+    if (exists.length > 0) return res.status(409).json({ error: `Category "${slug}" already exists.` });
+
+    await pool.query(
+      `INSERT INTO lis_job_categories (slug, label, short_label, color, schema_type, sort_order, is_system, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, 0, ?)`,
+      [slug, label, shortLabel, color, schemaType, sortOrder, new Date().toISOString()]
+    );
+    recordAuditLog({
+      eventType: 'admin_action',
+      severity: 'info',
+      actorName: 'Admin',
+      actorRole: 'admin',
+      actionTitle: `Job Category Added: "${label}" (${slug})`,
+      detailsText: `Schema: ${schemaType} | Color: ${color} | Device: ${describeDevice(req)}`,
+      ipAddress: req.ip || '127.0.0.1',
+      metadata: { slug, label, shortLabel, color, schemaType }
+    });
+    res.json({ success: true, category: { slug, label, shortLabel, color, schemaType, sortOrder, isSystem: false } });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Admin: Update job category
+app.put('/api/admin/job-categories/:slug', authenticateAdmin, async (req, res) => {
+  try {
+    const slug = normalizeJobCategorySlug(req.params.slug);
+    const b = req.body || {};
+    const label = String(b.label || '').trim().slice(0, 100);
+    if (!label) return res.status(400).json({ error: 'Category label is required' });
+    const shortLabel = String(b.shortLabel || label).trim().slice(0, 60);
+    const color = String(b.color || 'indigo').trim().slice(0, 24);
+    const schemaType = ['JobPosting', 'Event', 'Notification'].includes(String(b.schemaType)) ? String(b.schemaType) : 'JobPosting';
+    const sortOrder = Number.isFinite(Number(b.sortOrder)) ? Number(b.sortOrder) : 100;
+
+    await pool.query(
+      'UPDATE lis_job_categories SET label = ?, short_label = ?, color = ?, schema_type = ?, sort_order = ? WHERE slug = ?',
+      [label, shortLabel, color, schemaType, sortOrder, slug]
+    );
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Admin: Delete custom job category
+app.delete('/api/admin/job-categories/:slug', authenticateAdmin, async (req, res) => {
+  try {
+    const slug = normalizeJobCategorySlug(req.params.slug);
+    const [[existing]] = await pool.query('SELECT * FROM lis_job_categories WHERE slug = ? LIMIT 1', [slug]);
+    if (!existing) return res.status(404).json({ error: 'Category not found' });
+    const [[usage]] = await pool.query('SELECT COUNT(*) AS cnt FROM lis_jobs WHERE category = ?', [slug]);
+    if (Number(usage?.cnt || 0) > 0) {
+      return res.status(400).json({ error: `Cannot delete "${existing.label}" because ${usage.cnt} listing(s) still use it. Move or delete them first.` });
+    }
+    await pool.query('DELETE FROM lis_job_categories WHERE slug = ?', [slug]);
+    recordAuditLog({
+      eventType: 'admin_action',
+      severity: 'warning',
+      actorName: 'Admin',
+      actorRole: 'admin',
+      actionTitle: `Job Category Deleted: "${existing.label}" (${slug})`,
+      detailsText: `Device: ${describeDevice(req)}`,
+      ipAddress: req.ip || '127.0.0.1',
+      metadata: { slug, label: existing.label }
+    });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
 
 function normalizeJobDate(val) {
   if (!val) return null;
@@ -6933,11 +7085,14 @@ function mapJobRow(row) {
     organizationType: row.organization_type || 'University',
     location: row.location || '',
     state: row.state || 'All India',
+    country: row.country || 'India',
     advtNumber: row.advt_number || '',
     vacanciesCount: row.vacancies_count || '',
+    postsBreakdown: safeParseJsonArray(row.posts_breakdown_json),
     qualification: row.qualification || '',
     payScale: row.pay_scale || '',
     applicationFee: row.application_fee || '',
+    feeBreakdown: safeParseJsonArray(row.fee_breakdown_json),
     ageLimit: row.age_limit || '',
     applicationMode: row.application_mode || 'Online',
     postedDate: row.posted_date || null,
@@ -6970,9 +7125,9 @@ app.get('/api/jobs', async (req, res) => {
 
     let sql = 'SELECT * FROM lis_jobs WHERE is_published = 1';
     const params = [];
-    if (category && category !== 'all' && JOB_CATEGORIES.has(category)) {
+    if (category && category !== 'all') {
       sql += ' AND category = ?';
-      params.push(category);
+      params.push(normalizeJobCategorySlug(category));
     }
     if (state && state !== 'All') {
       sql += ' AND state = ?';
@@ -7035,7 +7190,12 @@ app.post('/api/admin/jobs', authenticateAdmin, async (req, res) => {
     if (!title || !organization) {
       return res.status(400).json({ error: 'Title and Organization are required' });
     }
-    const category = JOB_CATEGORIES.has(String(b.category || '')) ? String(b.category) : 'govt_permanent';
+    const category = normalizeJobCategorySlug(b.category || 'govt_permanent');
+    const postsBreakdownArr = safeParseJsonArray(b.postsBreakdown).filter((r) => r && String(r.label || '').trim() && String(r.count || '').trim());
+    const feeBreakdownArr = safeParseJsonArray(b.feeBreakdown).filter((r) => r && String(r.label || '').trim() && String(r.amount || '').trim());
+    const countryVal = String(b.state || '') === 'International / Abroad'
+      ? (String(b.country || '').trim().slice(0, 80) || 'International')
+      : 'India';
     const id = `job_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     let baseSlug = String(b.slug || '').trim()
       ? String(b.slug).trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 190)
@@ -7051,13 +7211,13 @@ app.post('/api/admin/jobs', authenticateAdmin, async (req, res) => {
 
     await pool.query(
       `INSERT INTO lis_jobs (
-        id, slug, category, title, organization, organization_type, location, state,
-        advt_number, vacancies_count, qualification, pay_scale, application_fee, age_limit,
+        id, slug, category, title, organization, organization_type, location, state, country,
+        advt_number, vacancies_count, posts_breakdown_json, qualification, pay_scale, application_fee, fee_breakdown_json, age_limit,
         application_mode, posted_date, last_date, hard_copy_last_date, event_date,
         summary, eligibility_details, how_to_apply,
         apply_url, official_pdf_url, official_website_url, application_form_url,
         linked_quiz_id, is_featured, is_published, views_count, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
       [
         id,
         slug,
@@ -7067,11 +7227,14 @@ app.post('/api/admin/jobs', authenticateAdmin, async (req, res) => {
         String(b.organizationType || 'University').trim().slice(0, 80),
         String(b.location || '').trim().slice(0, 160),
         String(b.state || 'All India').trim().slice(0, 80),
+        countryVal,
         String(b.advtNumber || '').trim().slice(0, 140),
         String(b.vacanciesCount || '').trim().slice(0, 60),
+        postsBreakdownArr.length > 0 ? JSON.stringify(postsBreakdownArr) : null,
         String(b.qualification || '').trim().slice(0, 180),
         String(b.payScale || '').trim().slice(0, 140),
         String(b.applicationFee || '').trim().slice(0, 180),
+        feeBreakdownArr.length > 0 ? JSON.stringify(feeBreakdownArr) : null,
         String(b.ageLimit || '').trim().slice(0, 80),
         String(b.applicationMode || 'Online').trim().slice(0, 40),
         postedDate,
@@ -7123,14 +7286,19 @@ app.put('/api/admin/jobs/:id', authenticateAdmin, async (req, res) => {
     if (!title || !organization) {
       return res.status(400).json({ error: 'Title and Organization are required' });
     }
-    const category = JOB_CATEGORIES.has(String(b.category || '')) ? String(b.category) : 'govt_permanent';
+    const category = normalizeJobCategorySlug(b.category || 'govt_permanent');
+    const postsBreakdownArr = safeParseJsonArray(b.postsBreakdown).filter((r) => r && String(r.label || '').trim() && String(r.count || '').trim());
+    const feeBreakdownArr = safeParseJsonArray(b.feeBreakdown).filter((r) => r && String(r.label || '').trim() && String(r.amount || '').trim());
+    const countryVal = String(b.state || '') === 'International / Abroad'
+      ? (String(b.country || '').trim().slice(0, 80) || 'International')
+      : 'India';
     const nowIso = new Date().toISOString();
 
     await pool.query(
       `UPDATE lis_jobs SET
         category = ?, title = ?, organization = ?, organization_type = ?,
-        location = ?, state = ?, advt_number = ?, vacancies_count = ?,
-        qualification = ?, pay_scale = ?, application_fee = ?, age_limit = ?,
+        location = ?, state = ?, country = ?, advt_number = ?, vacancies_count = ?, posts_breakdown_json = ?,
+        qualification = ?, pay_scale = ?, application_fee = ?, fee_breakdown_json = ?, age_limit = ?,
         application_mode = ?, posted_date = ?, last_date = ?, hard_copy_last_date = ?, event_date = ?,
         summary = ?, eligibility_details = ?, how_to_apply = ?,
         apply_url = ?, official_pdf_url = ?, official_website_url = ?, application_form_url = ?,
@@ -7143,11 +7311,14 @@ app.put('/api/admin/jobs/:id', authenticateAdmin, async (req, res) => {
         String(b.organizationType || 'University').trim().slice(0, 80),
         String(b.location || '').trim().slice(0, 160),
         String(b.state || 'All India').trim().slice(0, 80),
+        countryVal,
         String(b.advtNumber || '').trim().slice(0, 140),
         String(b.vacanciesCount || '').trim().slice(0, 60),
+        postsBreakdownArr.length > 0 ? JSON.stringify(postsBreakdownArr) : null,
         String(b.qualification || '').trim().slice(0, 180),
         String(b.payScale || '').trim().slice(0, 140),
         String(b.applicationFee || '').trim().slice(0, 180),
+        feeBreakdownArr.length > 0 ? JSON.stringify(feeBreakdownArr) : null,
         String(b.ageLimit || '').trim().slice(0, 80),
         String(b.applicationMode || 'Online').trim().slice(0, 40),
         normalizeJobDate(b.postedDate) || getTodayISTDateStr(),
@@ -7524,8 +7695,8 @@ app.get('/jobs/:identifier', async (req, res, next) => {
             'address': {
               '@type': 'PostalAddress',
               'addressLocality': job.location || job.state || 'India',
-              'addressRegion': job.state || 'India',
-              'addressCountry': 'IN',
+              'addressRegion': job.state === 'International / Abroad' ? (job.country || 'International') : (job.state || 'India'),
+              'addressCountry': job.state === 'International / Abroad' ? (job.country || 'International') : 'IN',
             },
           },
           'url': canonicalUrl,
@@ -7556,8 +7727,8 @@ app.get('/jobs/:identifier', async (req, res, next) => {
             'address': {
               '@type': 'PostalAddress',
               'addressLocality': job.location || job.state || 'India',
-              'addressRegion': job.state || 'India',
-              'addressCountry': 'IN',
+              'addressRegion': job.state === 'International / Abroad' ? (job.country || 'International') : (job.state || 'India'),
+              'addressCountry': job.state === 'International / Abroad' ? (job.country || 'International') : 'IN',
             },
           },
           'educationRequirements': job.qualification || undefined,
