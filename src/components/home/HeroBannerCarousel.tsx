@@ -202,6 +202,7 @@ export const HeroBannerCarousel: React.FC<HeroBannerCarouselProps> = ({
           alt={cleanTitle || 'Banner'}
           width={1200}
           height={310}
+          fetchPriority="high"
           decoding="async"
           className="absolute inset-0 w-full h-full object-cover object-center"
         />

@@ -89,6 +89,7 @@ function MainAppContent() {
   const [activeTab, setActiveTab] = useState<'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'jobs' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin'>('user');
   const [activeJobSlug, setActiveJobSlug] = useState<string | null>(null);
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
+  const [isLoadingQuizzes, setIsLoadingQuizzes] = useState<boolean>(true);
   const [attemptsHistory, setAttemptsHistory] = useState<QuizAttemptResult[]>([]);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
 
@@ -130,6 +131,8 @@ function MainAppContent() {
 
   const isAdminAuthRef = useRef(isAdminAuthenticated);
   isAdminAuthRef.current = isAdminAuthenticated;
+
+  const didMountAuthEffectRef = useRef(false);
 
   const currentUserRef = useRef(currentUser);
   currentUserRef.current = currentUser;
@@ -378,6 +381,7 @@ function MainAppContent() {
       setQuizzes(cloudQuizzes);
       quizzesRef.current = cloudQuizzes;
     }
+    setIsLoadingQuizzes(false);
     if (cloudResults) setAttemptsHistory(cloudResults);
     if (cloudAnns) setAnnouncements(cloudAnns);
   };
@@ -386,6 +390,7 @@ function MainAppContent() {
     const stored = getStoredQuizzes();
     setQuizzes(stored);
     quizzesRef.current = stored;
+    if (stored.length > 0) setIsLoadingQuizzes(false);
     setAttemptsHistory(getStoredResults());
     setAnnouncements(getStoredAnnouncements());
 
@@ -416,6 +421,11 @@ function MainAppContent() {
   useEffect(() => {
     if (currentUser?.name) {
       setCandidateName(currentUser.name);
+    }
+    // Skip duplicate initial fetch on mount (already triggered by mount useEffect above)
+    if (!didMountAuthEffectRef.current) {
+      didMountAuthEffectRef.current = true;
+      return;
     }
     refreshDataFromMySQL();
   }, [currentUser?.uid, isAdminAuthenticated]);
@@ -1144,6 +1154,7 @@ function MainAppContent() {
                   <TopicCatalog
                     quizzes={candidateVisibleQuizzes}
                     attemptsHistory={attemptsHistory}
+                    isLoading={isLoadingQuizzes}
                     onSelectQuiz={handleSelectQuiz}
                     onRequireAuth={() => setShowAuthModal(true)}
                   />
@@ -1314,7 +1325,7 @@ function MainAppContent() {
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                     <span>{activeVisitorsCount || 1} active</span>
                     <span className="text-slate-300">·</span>
-                    <span>{totalVisitors ? totalVisitors.toLocaleString() : '1'} visits</span>
+                    <span>{totalVisitors ? totalVisitors.toLocaleString() : '—'} visits</span>
                   </span>
                 </div>
                 <p className="text-xs text-slate-500 leading-relaxed max-w-sm">

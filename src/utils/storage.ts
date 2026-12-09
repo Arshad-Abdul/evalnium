@@ -20,38 +20,49 @@ const shouldSkipApiCall = () => {
 export async function syncQuizzesFromMySQL(): Promise<Quiz[] | null> {
   if (shouldSkipApiCall()) return null;
 
+  const attemptFetch = async () => {
+    const res = await fetch(`${getApiBaseUrl()}/quizzes`, {
+      credentials: 'include',
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return Array.isArray(data) ? data : null;
+  };
+
   try {
-    const res = await fetch(`${getApiBaseUrl()}/quizzes`, { credentials: 'include', signal: AbortSignal.timeout(6000) });
-    if (res.ok) {
-      const data = await res.json();
-      if (Array.isArray(data)) {
-        const normalizedData = data.map(q => ({
-          ...q,
-          difficulty: q.difficulty || 'Medium',
-          questions: Array.isArray(q.questions) ? q.questions.map((quest: any) => ({
-            ...quest,
-            options: Array.isArray(quest.options) ? quest.options.map((o: any) => ({
-              ...o,
-              text: healOptionText(o.text, o.id)
-            })) : quest.options
-          })) : q.questions
-        }));
+    let data = await attemptFetch().catch(() => null);
+    if (!data) {
+      await new Promise((r) => setTimeout(r, 800));
+      data = await attemptFetch();
+    }
+    if (data) {
+      const normalizedData = data.map(q => ({
+        ...q,
+        difficulty: q.difficulty || 'Medium',
+        questions: Array.isArray(q.questions) ? q.questions.map((quest: any) => ({
+          ...quest,
+          options: Array.isArray(quest.options) ? quest.options.map((o: any) => ({
+            ...o,
+            text: healOptionText(o.text, o.id)
+          })) : quest.options
+        })) : q.questions
+      }));
+      try {
+        localStorage.setItem(QUIZZES_KEY, JSON.stringify(normalizedData));
+      } catch (storageErr) {
+        console.warn('LocalStorage limit reached when caching quizzes, attempting metadata-only fallback:', storageErr);
         try {
-          localStorage.setItem(QUIZZES_KEY, JSON.stringify(normalizedData));
-        } catch (storageErr) {
-          console.warn('LocalStorage limit reached when caching quizzes, attempting metadata-only fallback:', storageErr);
-          try {
-            const lightQuizzes = normalizedData.map(q => ({
-              ...q,
-              questions: []
-            }));
-            localStorage.setItem(QUIZZES_KEY, JSON.stringify(lightQuizzes));
-          } catch {
-            // Ignore
-          }
+          const lightQuizzes = normalizedData.map(q => ({
+            ...q,
+            questions: []
+          }));
+          localStorage.setItem(QUIZZES_KEY, JSON.stringify(lightQuizzes));
+        } catch {
+          // Ignore
         }
-        return normalizedData;
       }
+      return normalizedData;
     }
   } catch (err) {
     console.warn('Could not fetch quizzes from cloud:', err);

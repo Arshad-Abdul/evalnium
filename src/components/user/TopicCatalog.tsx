@@ -50,6 +50,7 @@ function formatShortAge(ms: number): string {
 interface TopicCatalogProps {
   quizzes: Quiz[];
   attemptsHistory: QuizAttemptResult[];
+  isLoading?: boolean;
   onSelectQuiz: (quiz: Quiz) => void;
   onRequireAuth?: () => void;
 }
@@ -57,6 +58,7 @@ interface TopicCatalogProps {
 export const TopicCatalog: React.FC<TopicCatalogProps> = ({
   quizzes,
   attemptsHistory,
+  isLoading = false,
   onSelectQuiz,
   onRequireAuth,
 }) => {
@@ -554,13 +556,29 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
       {/* Category Hub Landing View OR Exam Cards Grid */}
       {!isInsideFolder ? (
         categoryFolders.length === 0 ? (
-          <div className="portal-card p-10 sm:p-12 text-center space-y-2.5">
-            <BookOpen className="w-8 h-8 mx-auto text-slate-300" />
-            <h2 className="text-sm font-bold text-slate-900">No published test papers yet</h2>
-            <p className="text-xs text-slate-500 max-w-sm mx-auto">
-              Check back soon for upcoming mock tests and daily practice quizzes.
-            </p>
-          </div>
+          isLoading ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4" aria-busy="true">
+              {[1, 2, 3, 4].map((n) => (
+                <div key={n} className="portal-card p-5 sm:p-6 animate-pulse space-y-3">
+                  <div className="flex items-center gap-2">
+                    <div className="w-4 h-4 rounded bg-slate-200" />
+                    <div className="h-4 w-36 bg-slate-200 rounded" />
+                    <div className="h-4 w-16 bg-slate-100 rounded-full" />
+                  </div>
+                  <div className="h-3 w-4/5 bg-slate-100 rounded" />
+                  <div className="h-2.5 w-2/3 bg-slate-100 rounded" />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="portal-card p-10 sm:p-12 text-center space-y-2.5">
+              <BookOpen className="w-8 h-8 mx-auto text-slate-300" />
+              <h2 className="text-sm font-bold text-slate-900">No published test papers yet</h2>
+              <p className="text-xs text-slate-500 max-w-sm mx-auto">
+                Check back soon for upcoming mock tests and daily practice quizzes.
+              </p>
+            </div>
+          )
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {categoryFolders.map((folder) => {

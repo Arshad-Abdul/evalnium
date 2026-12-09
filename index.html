@@ -189,18 +189,36 @@
   }
   </script>
 
-  <!-- Google Fonts: Plus Jakarta Sans & JetBrains Mono -->
+  <!-- Google Fonts: Non-blocking load so first paint never stalls -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link
+    rel="preload"
+    as="style"
     href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
-    rel="stylesheet">
+    onload="this.onload=null;this.rel='stylesheet'"
+  />
+  <noscript>
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+  </noscript>
   <!-- Google Identity Services for 1-Click Sign In / Sign Up -->
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 
 <body class="bg-slate-50 text-slate-900 antialiased font-sans">
-  <div id="root"></div>
+  <div id="root">
+    <div style="min-height:100vh;display:flex;flex-direction:column;background:#f8fafc;font-family:system-ui,-apple-system,sans-serif;">
+      <div style="height:60px;background:#fff;border-bottom:1px solid #e2e8f0;display:flex;align-items:center;padding:0 24px;">
+        <span style="font-weight:800;font-size:16px;color:#0f172a;letter-spacing:-0.02em;">Evalnium</span>
+      </div>
+      <div style="flex:1;display:flex;align-items:center;justify-content:center;color:#64748b;font-size:13px;">
+        Loading Evalnium Assessment Portal...
+      </div>
+    </div>
+  </div>
   <script type="module" src="/src/main.tsx"></script>
 </body>
 

@@ -71,9 +71,11 @@ const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
 
-// Canonical host consolidation: permanently 301-redirect www.evalnium.com -> evalnium.com so Google doesn't split crawl budget or create duplicate canonicals
+// Canonical host consolidation: permanently 301-redirect www.evalnium.com -> evalnium.com
+// Checks both Host and reverse-proxy X-Forwarded-Host so Nginx/Hostinger setups never miss it.
 app.use((req, res, next) => {
-  const host = String(req.headers.host || '').toLowerCase();
+  const fwdHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim().toLowerCase();
+  const host = (fwdHost || String(req.headers.host || '')).toLowerCase();
   if (host === 'www.evalnium.com') {
     return res.redirect(301, `https://evalnium.com${req.originalUrl || '/'}`);
   }
@@ -3298,6 +3300,9 @@ app.get('/api/quizzes', async (req, res) => {
       });
     }
 
+    if (!isAdmin && !authenticatedCandidate) {
+      res.setHeader('Cache-Control', 'public, max-age=15, stale-while-revalidate=60');
+    }
     res.json(quizzes);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -3937,6 +3942,7 @@ app.post('/api/site/visit', async (req, res) => {
       `INSERT IGNORE INTO site_visits (ip_address, visited_date) VALUES (?, ?)`,
       [ip, today]
     );
+    publicBannersCache.clear();
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -4979,6 +4985,7 @@ app.post('/api/announcements', authenticateAdmin, async (req, res) => {
         a.createdAt || new Date().toISOString()
       ]
     );
+    publicBannersCache.clear();
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -5316,10 +5323,21 @@ app.delete('/api/bookmarks/:questionId', bookmarksLimiter, async (req, res) => {
 // ==========================================
 // 1. PROMOTIONAL BANNERS & SPOTLIGHT API
 // ==========================================
+let publicBannersCache = new Map();
+
 app.get('/api/banners', async (req, res) => {
   try {
     const showAll = req.query.all === 'true' && isAdminAuthenticatedRequest(req);
     const slot = req.query.slot; // 'hero' | 'header_ad' | 'catalog_ad' | 'header_ad,catalog_ad'
+    const cacheKey = showAll ? null : String(slot || '__all__');
+
+    if (cacheKey && publicBannersCache.has(cacheKey)) {
+      const cached = publicBannersCache.get(cacheKey);
+      if (Date.now() - cached.ts < 60000) {
+        res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+        return res.json(cached.data);
+      }
+    }
 
     let query = 'SELECT * FROM banners WHERE 1=1';
     const params = [];
@@ -5341,7 +5359,7 @@ app.get('/api/banners', async (req, res) => {
     query += ' ORDER BY display_order ASC, id DESC';
 
     const [rows] = await pool.query(query, params);
-    res.json(rows.map(r => ({
+    const payload = rows.map(r => ({
       id: r.id,
       title: r.title,
       subtitle: r.subtitle,
@@ -5356,7 +5374,13 @@ app.get('/api/banners', async (req, res) => {
       allowDismiss: r.allow_dismiss === null || r.allow_dismiss === undefined ? true : Boolean(r.allow_dismiss),
       imageOnly: Boolean(r.image_only),
       createdAt: r.created_at,
-    })));
+    }));
+
+    if (cacheKey) {
+      publicBannersCache.set(cacheKey, { ts: Date.now(), data: payload });
+      res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+    }
+    res.json(payload);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -5413,6 +5437,7 @@ app.post('/api/banners', authenticateAdmin, async (req, res) => {
         imageOnly ? 1 : 0,
       ]
     );
+    publicBannersCache.clear();
     res.json({ success: true, id: result.insertId });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -5466,6 +5491,7 @@ app.put('/api/banners/:id', authenticateAdmin, async (req, res) => {
         id,
       ]
     );
+    publicBannersCache.clear();
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -5477,6 +5503,7 @@ app.patch('/api/banners/:id/toggle', authenticateAdmin, async (req, res) => {
   try {
     const [[bRow]] = await pool.query('SELECT title, is_active FROM banners WHERE id = ? LIMIT 1', [id]);
     await pool.query('UPDATE banners SET is_active = NOT is_active WHERE id = ?', [id]);
+    publicBannersCache.clear();
     const nowActive = bRow ? !Boolean(bRow.is_active) : true;
     recordAuditLog({
       eventType: 'admin_action',
@@ -5498,6 +5525,7 @@ app.delete('/api/banners/:id', authenticateAdmin, async (req, res) => {
   try {
     const [[bRow]] = await pool.query('SELECT title FROM banners WHERE id = ? LIMIT 1', [id]);
     await pool.query('DELETE FROM banners WHERE id = ?', [id]);
+    publicBannersCache.clear();
     recordAuditLog({
       eventType: 'admin_action',
       severity: 'warning',
@@ -7044,6 +7072,7 @@ app.put('/api/admin/job-categories/:slug', authenticateAdmin, async (req, res) =
       'UPDATE lis_job_categories SET label = ?, short_label = ?, color = ?, schema_type = ?, sort_order = ? WHERE slug = ?',
       [label, shortLabel, color, schemaType, sortOrder, slug]
     );
+    publicBannersCache.clear();
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
