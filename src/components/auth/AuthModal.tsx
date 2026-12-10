@@ -182,30 +182,33 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
       if (cancelled) return;
       const g = (window as any).google;
       if (g?.accounts?.id && googleBtnRef.current) {
-        g.accounts.id.initialize({
-          client_id: googleClientId,
-          ux_mode: 'popup',
-          auto_select: false,
-          cancel_on_tap_outside: true,
-          itp_support: true,
-          callback: async (response: { credential?: string }) => {
-            if (!response?.credential) return;
-            setOtpError(null);
-            setIsLoading(true);
-            try {
-              await loginWithGoogleRef.current(response.credential);
-              onCloseRef.current();
-              if (onSuccessRef.current) onSuccessRef.current();
-            } catch (err: any) {
-              setOtpError(err?.message || 'Google Sign-In failed. Please try again.');
-            } finally {
-              setIsLoading(false);
-            }
-          },
-        });
+        if ((window as any).__evalniumGsiInitClientId !== googleClientId) {
+          g.accounts.id.initialize({
+            client_id: googleClientId,
+            ux_mode: 'popup',
+            auto_select: false,
+            cancel_on_tap_outside: true,
+            itp_support: true,
+            callback: async (response: { credential?: string }) => {
+              if (!response?.credential) return;
+              setOtpError(null);
+              setIsLoading(true);
+              try {
+                await loginWithGoogleRef.current(response.credential);
+                onCloseRef.current();
+                if (onSuccessRef.current) onSuccessRef.current();
+              } catch (err: any) {
+                setOtpError(err?.message || 'Google Sign-In failed. Please try again.');
+              } finally {
+                setIsLoading(false);
+              }
+            },
+          });
+          (window as any).__evalniumGsiInitClientId = googleClientId;
+        }
         googleBtnRef.current.innerHTML = '';
         const parentWidth = googleBtnRef.current.parentElement?.clientWidth || 320;
-        const btnWidth = Math.min(300, Math.max(240, Math.floor(parentWidth - 16)));
+        const btnWidth = Math.min(280, Math.max(220, Math.floor(parentWidth - 16)));
         g.accounts.id.renderButton(googleBtnRef.current, {
           theme: 'outline',
           size: 'large',
@@ -594,13 +597,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
 
                 {googleClientId && (
                   <div className="space-y-2.5 pt-1">
-                    <div className="w-full text-center overflow-visible">
-                      <div
-                        ref={googleBtnRef}
-                        className="gsi-btn-host inline-block align-middle"
-                        style={{ width: 300, minHeight: 44, maxWidth: '100%' }}
-                      />
-                    </div>
+                    <div ref={googleBtnRef} className="gsi-btn-host w-full flex justify-center min-h-[40px]" />
                     <p className="text-[10.5px] text-center text-slate-500 leading-snug px-2">
                       By continuing with Google, you agree to Evalnium&apos;s{' '}
                       <button

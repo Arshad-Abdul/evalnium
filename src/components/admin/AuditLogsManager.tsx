@@ -114,7 +114,12 @@ export const AuditLogsManager: React.FC = () => {
     return 'http://localhost:5050/api';
   };
 
+  const isFetchingLogsRef = useRef(false);
+  const didMountSearchRef = useRef(false);
+
   const fetchLogs = async (pageOverride?: number) => {
+    if (isFetchingLogsRef.current) return;
+    isFetchingLogsRef.current = true;
     try {
       setLoading(true);
       const pageToFetch = pageOverride !== undefined ? pageOverride : currentPage;
@@ -144,6 +149,7 @@ export const AuditLogsManager: React.FC = () => {
     } catch (err) {
       console.error('Error fetching audit logs:', err);
     } finally {
+      isFetchingLogsRef.current = false;
       setLoading(false);
     }
   };
@@ -153,8 +159,12 @@ export const AuditLogsManager: React.FC = () => {
     fetchLogs();
   }, [currentPage, pageSize, eventTypeFilter, severityFilter, dateRangeFilter, yearFilter]);
 
-  // Handle Search Debounce
+  // Handle Search Debounce (skip initial mount since filter effect already fetches)
   useEffect(() => {
+    if (!didMountSearchRef.current) {
+      didMountSearchRef.current = true;
+      return;
+    }
     const handler = setTimeout(() => {
       setCurrentPage(1);
       fetchLogs(1);
@@ -162,12 +172,12 @@ export const AuditLogsManager: React.FC = () => {
     return () => clearTimeout(handler);
   }, [searchQuery]);
 
-  // Auto-refresh interval
+  // Auto-refresh interval (15s to prevent saturating DB during live exams)
   useEffect(() => {
     if (!autoRefresh) return;
     const interval = setInterval(() => {
       fetchLogs();
-    }, 5000);
+    }, 15000);
     return () => clearInterval(interval);
   }, [autoRefresh, currentPage, pageSize, eventTypeFilter, severityFilter, dateRangeFilter, yearFilter, searchQuery]);
 

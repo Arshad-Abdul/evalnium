@@ -101,7 +101,17 @@ function MainAppContent() {
   useEffect(() => {
     const onCompleteProfile = () => setShowCompleteProfileModal(true);
     window.addEventListener('evalnium:complete-profile', onCompleteProfile);
-    return () => window.removeEventListener('evalnium:complete-profile', onCompleteProfile);
+    // Warm secondary tab chunks in background so Rankings, Doubts, Resources, and Jobs open instantly
+    const preloadTimer = window.setTimeout(() => {
+      import('./components/user/LeaderboardView').catch(() => {});
+      import('./components/user/DoubtsHubView').catch(() => {});
+      import('./components/user/LisResourcesPage').catch(() => {});
+      import('./components/user/LisJobsPage').catch(() => {});
+    }, 2000);
+    return () => {
+      window.removeEventListener('evalnium:complete-profile', onCompleteProfile);
+      window.clearTimeout(preloadTimer);
+    };
   }, []);
   const [portalNotice, setPortalNotice] = useState<string | null>(null);
   const [legalDoc, setLegalDoc] = useState<'terms' | 'privacy' | null>(null);

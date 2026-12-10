@@ -143,13 +143,10 @@
   user-select: none !important;
 }
 
-/* Prevent Google Identity Services renderButton iframe from clipping inside modals */
-.gsi-btn-host,
-.gsi-btn-host > div,
-.gsi-btn-host iframe {
-  min-width: 240px !important;
-  min-height: 40px !important;
-  height: auto !important;
-  overflow: visible !important;
+/* Keep Google Identity Services renderButton container clean without stretching iframe height */
+.gsi-btn-host {
+  min-height: 40px;
+  max-width: 100%;
+  overflow: visible;
 }
 

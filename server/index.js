@@ -4146,9 +4146,22 @@ app.post('/api/site/heartbeat', async (req, res) => {
 });
 
 // Visitor Intelligence Logs & Real-Time Radar with Comprehensive Historical Analytics
+const adminVisitorsCache = new Map();
+const ADMIN_VISITORS_CACHE_TTL_MS = 15 * 1000;
+
 app.get('/api/admin/visitors', async (req, res) => {
   try {
     const range = req.query.range || 'all';
+    const trendRange = req.query.trend || req.query.trendDays || 'all';
+    const cacheKey = `${range}:${trendRange}`;
+    const cached = adminVisitorsCache.get(cacheKey);
+    if (cached && (Date.now() - cached.ts) < ADMIN_VISITORS_CACHE_TTL_MS) {
+      const nowMs = Date.now();
+      const activeList = Array.from(activeVisitors.entries())
+        .filter(([_, v]) => v.role !== 'admin' && nowMs - v.lastSeen < 45000)
+        .map(([id, v]) => ({ sessionId: id, ...v }));
+      return res.json({ ...cached.payload, activeVisitors: activeList });
+    }
     const now = new Date();
 
     // Start of today in local/UTC
@@ -4226,7 +4239,6 @@ app.get('/api/admin/visitors', async (req, res) => {
     `, [todayStart, yesterdayStart, yesterdayEnd, sevenDaysAgo, thirtyDaysAgo]);
 
     // Daily traffic trend with customizable historical range (default: all time)
-    const trendRange = req.query.trend || req.query.trendDays || 'all';
     let trendWhere = '';
     let trendParams = [];
 
@@ -4286,7 +4298,7 @@ app.get('/api/admin/visitors', async (req, res) => {
         ...v
       }));
 
-    res.json({
+    const payload = {
       activeVisitors: activeList,
       recentVisitorLogs: rows.map(r => ({
         id: r.id,
@@ -4322,7 +4334,9 @@ app.get('/api/admin/visitors', async (req, res) => {
       dailyTrend,
       topPages,
       topCountries
-    });
+    };
+    adminVisitorsCache.set(cacheKey, { ts: Date.now(), payload });
+    res.json(payload);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
