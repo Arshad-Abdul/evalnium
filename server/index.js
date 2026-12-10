@@ -3955,7 +3955,6 @@ app.post('/api/site/visit', async (req, res) => {
       `INSERT IGNORE INTO site_visits (ip_address, visited_date) VALUES (?, ?)`,
       [ip, today]
     );
-    publicBannersCache.clear();
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });

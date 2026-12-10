@@ -170,7 +170,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
       .then((data) => {
         if (data?.clientId) setGoogleClientId(data.clientId);
       })
-      .catch(() => {});
+      .catch(() => { });
   }, [googleClientId]);
 
   useEffect(() => {
@@ -204,11 +204,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
           },
         });
         googleBtnRef.current.innerHTML = '';
+        const parentWidth = googleBtnRef.current.parentElement?.clientWidth || 320;
+        const btnWidth = Math.min(320, Math.max(240, Math.floor(parentWidth - 8)));
         g.accounts.id.renderButton(googleBtnRef.current, {
           theme: 'outline',
           size: 'large',
           shape: 'rectangular',
-          width: Math.min(340, Math.max(240, googleBtnRef.current.clientWidth || 320)),
+          width: btnWidth,
           text: tab === 'register' ? 'signup_with' : 'continue_with',
         });
         return;
@@ -513,7 +515,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
   return (
     <div className="fixed inset-0 z-[70] bg-slate-900/60 backdrop-blur-[2px] flex items-center justify-center p-2.5 sm:p-4">
       <div className="bg-white max-w-lg w-full max-h-[92vh] overflow-y-auto p-4 sm:p-6 rounded-xl border border-slate-200 shadow-xl space-y-4 sm:space-y-5 animate-in fade-in duration-200 my-auto">
-        
+
         {/* Header */}
         <div className="flex items-center justify-between gap-2.5 border-b border-slate-100 pb-3 sm:pb-4">
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -543,7 +545,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
               </p>
             </div>
           </div>
-          
+
           <button
             type="button"
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 shrink-0 cursor-pointer"
@@ -561,67 +563,67 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
           <>
             {tab !== 'forgot_password' ? (
               <>
-              <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTab('signin');
-                    setOtpError(null);
-                  }}
-                  className={`w-1/2 py-2 rounded-md text-xs font-bold transition-all cursor-pointer ${
-                    tab === 'signin'
-                      ? 'bg-white text-slate-900 shadow-2xs border border-slate-200'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Sign In
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTab('register');
-                    setOtpError(null);
-                  }}
-                  className={`w-1/2 py-2 rounded-md text-xs font-bold transition-all cursor-pointer ${
-                    tab === 'register'
-                      ? 'bg-white text-slate-900 shadow-2xs border border-slate-200'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Create Account
-                </button>
-              </div>
-
-              {googleClientId && (
-                <div className="space-y-2.5 pt-1">
-                  <div ref={googleBtnRef} className="w-full flex justify-center min-h-[40px]" />
-                  <p className="text-[10.5px] text-center text-slate-500 leading-snug px-2">
-                    By continuing with Google, you agree to Evalnium&apos;s{' '}
-                    <button
-                      type="button"
-                      onClick={() => setLegalDoc('terms')}
-                      className="text-indigo-600 hover:underline font-semibold cursor-pointer"
-                    >
-                      Terms &amp; Conditions
-                    </button>{' '}
-                    and{' '}
-                    <button
-                      type="button"
-                      onClick={() => setLegalDoc('privacy')}
-                      className="text-indigo-600 hover:underline font-semibold cursor-pointer"
-                    >
-                      Privacy Policy
-                    </button>.
-                  </p>
-                  <div className="relative flex items-center pt-0.5">
-                    <div className="flex-grow border-t border-slate-200" />
-                    <span className="px-2.5 text-[11px] font-medium text-slate-400 bg-white">
-                      or continue with email
-                    </span>
-                    <div className="flex-grow border-t border-slate-200" />
-                  </div>
+                <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTab('signin');
+                      setOtpError(null);
+                    }}
+                    className={`w-1/2 py-2 rounded-md text-xs font-bold transition-all cursor-pointer ${tab === 'signin'
+                        ? 'bg-white text-slate-900 shadow-2xs border border-slate-200'
+                        : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                  >
+                    Sign In
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTab('register');
+                      setOtpError(null);
+                    }}
+                    className={`w-1/2 py-2 rounded-md text-xs font-bold transition-all cursor-pointer ${tab === 'register'
+                        ? 'bg-white text-slate-900 shadow-2xs border border-slate-200'
+                        : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                  >
+                    Create Account
+                  </button>
                 </div>
-              )}
+
+                {googleClientId && (
+                  <div className="space-y-2.5 pt-1">
+                    <div className="w-full flex justify-center overflow-visible">
+                      <div ref={googleBtnRef} className="min-h-[44px] flex items-center justify-center shrink-0" />
+                    </div>
+                    <p className="text-[10.5px] text-center text-slate-500 leading-snug px-2">
+                      By continuing with Google, you agree to Evalnium&apos;s{' '}
+                      <button
+                        type="button"
+                        onClick={() => setLegalDoc('terms')}
+                        className="text-indigo-600 hover:underline font-semibold cursor-pointer"
+                      >
+                        Terms &amp; Conditions
+                      </button>{' '}
+                      and{' '}
+                      <button
+                        type="button"
+                        onClick={() => setLegalDoc('privacy')}
+                        className="text-indigo-600 hover:underline font-semibold cursor-pointer"
+                      >
+                        Privacy Policy
+                      </button>.
+                    </p>
+                    <div className="relative flex items-center pt-0.5">
+                      <div className="flex-grow border-t border-slate-200" />
+                      <span className="px-2.5 text-[11px] font-medium text-slate-400 bg-white">
+                        or continue with email
+                      </span>
+                      <div className="flex-grow border-t border-slate-200" />
+                    </div>
+                  </div>
+                )}
               </>
             ) : (
               <div className="flex items-center">
@@ -640,10 +642,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
               onSubmit={async (e) => {
                 e.preventDefault();
                 setOtpError(null);
-                
+
                 if (tab === 'signin') {
                   if (!email || !password) return;
-                  
+
                   setIsLoading(true);
                   try {
                     await loginCandidate(email, password);
@@ -956,7 +958,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
                 {isLoading ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Sending Verification OTP...</span>
+                    <span>
+                      {tab === 'signin'
+                        ? 'Signing in...'
+                        : tab === 'forgot_password'
+                          ? 'Sending Reset OTP...'
+                          : 'Sending Verification OTP...'}
+                    </span>
                   </>
                 ) : tab === 'signin' ? (
                   <>
@@ -1043,7 +1051,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
                   </p>
                 </div>
               </div>
-              
+
               <div className="flex flex-wrap items-center gap-2 pt-0.5">
                 {email.toLowerCase().includes('gmail') && (
                   <>
