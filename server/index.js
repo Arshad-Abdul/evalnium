@@ -156,12 +156,25 @@ const pool = mysql.createPool({
   ...DB_CONFIG,
   database: DB_NAME,
   waitForConnections: true,
-  connectionLimit: 10,
+  connectionLimit: 25,
   queueLimit: 0,
+  connectTimeout: 10000,
   enableKeepAlive: true,
   keepAliveInitialDelay: 10000,
 });
 let dbInitialized = false;
+
+function safeJsonParse(raw, fallback) {
+  if (raw === null || raw === undefined || raw === '') return fallback;
+  if (typeof raw !== 'string') return raw;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return fallback;
+  }
+}
+
+const activeResultSubmissions = new Set();
 
 // In-Memory OTP Store: email -> { otp, expiresAt, attempts }
 const otpStore = new Map();
@@ -1527,6 +1540,9 @@ function isCandidateSessionExpiredOrInvalid(session, dbRow, allowExamGrace = fal
 }
 
 app.use(async (req, res, next) => {
+  if (!req.path.startsWith('/api/')) {
+    return next();
+  }
   const sessionCookie = req.signedCookies?.evalnium_session;
   if (sessionCookie) {
     try {
@@ -1711,7 +1727,11 @@ app.post('/api/telemetry/client-error', clientTelemetryLimiter, (req, res) => {
 const otpIpLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   maxRequests: 15,
-  message: 'Too many OTP requests from this network. Please wait 15 minutes before requesting another verification code.'
+  keyGenerator: (req, ip) => {
+    const email = String(req.body?.email || '').toLowerCase().trim();
+    return email ? `${ip}:${email}` : ip;
+  },
+  message: 'Too many OTP requests for this account. Please wait 15 minutes before requesting another verification code.'
 });
 
 app.post('/api/auth/send-otp', otpIpLimiter, async (req, res) => {
@@ -1995,11 +2015,15 @@ function validateAndFormatPhone(phone) {
   return { valid: true, formatted: `+${digits}` };
 }
 
-// Rate Limiter: Maximum 5 account registrations per 15 minutes per IP (CWE-307)
+// Rate Limiter: Per-IP+email registration guard (avoids blocking multiple students on shared college/library WiFi)
 const candidateRegistrationLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
-  maxRequests: 5,
-  message: 'Too many account registrations from this network. Please wait 15 minutes before creating another account.'
+  maxRequests: 15,
+  keyGenerator: (req, ip) => {
+    const email = String(req.body?.email || '').toLowerCase().trim();
+    return email ? `${ip}:${email}` : ip;
+  },
+  message: 'Too many registration attempts. Please wait 15 minutes before trying again.'
 });
 
 app.post('/api/users/register', candidateRegistrationLimiter, async (req, res) => {
@@ -2203,11 +2227,21 @@ app.post('/api/users/register', candidateRegistrationLimiter, async (req, res) =
   }
 });
 
-// Rate Limiter: Maximum 10 candidate login attempts per 15 minutes per IP (CWE-307)
+// Rate Limiter: Per-IP+email login guard (prevents brute force without blocking shared campus/hostel WiFi)
 const candidateLoginLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
-  maxRequests: 10,
-  message: 'Too many candidate login attempts from this network. Please wait 15 minutes before retrying.'
+  maxRequests: 15,
+  keyGenerator: (req, ip) => {
+    const email = String(req.body?.email || '').toLowerCase().trim();
+    return email ? `${ip}:${email}` : ip;
+  },
+  message: 'Too many login attempts for this account. Please wait 15 minutes before retrying.'
+});
+
+const googleLoginLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 80,
+  message: 'Too many Google sign-in requests from this network. Please wait a few minutes and try again.'
 });
 
 app.post('/api/users/login', candidateLoginLimiter, async (req, res) => {
@@ -2320,7 +2354,7 @@ app.get('/api/auth/google-config', (req, res) => {
   res.json({ clientId });
 });
 
-app.post('/api/auth/google', candidateLoginLimiter, async (req, res) => {
+app.post('/api/auth/google', googleLoginLimiter, async (req, res) => {
   try {
     const { credential } = req.body || {};
     if (!credential || typeof credential !== 'string') {
@@ -3279,7 +3313,7 @@ app.get('/api/quizzes', async (req, res) => {
         enableAntiCheating: Boolean(q.enable_anti_cheating),
         enableCameraProctoring: Boolean(q.enable_camera_proctoring),
         timingMode: q.timing_mode || 'quiz',
-        sectionalConfig: JSON.parse(q.sectional_config_json || '[]'),
+        sectionalConfig: safeJsonParse(q.sectional_config_json, []),
         questionTimeLimitSeconds: q.question_time_limit_seconds || 60,
         preventPreviousSectionReturn: Boolean(q.prevent_prev_section),
         preventEarlyNextSection: Boolean(q.prevent_early_next_section),
@@ -3338,13 +3372,13 @@ function formatQuestionRow(quest, optRows, stripAnswers = false) {
     marks: quest.marks,
     questionType: quest.question_type || 'mcq',
     imageUrl: quest.image_url || undefined,
-    listI: JSON.parse(quest.list_i_json || '[]'),
-    listII: JSON.parse(quest.list_ii_json || '[]'),
+    listI: safeJsonParse(quest.list_i_json, []),
+    listII: safeJsonParse(quest.list_ii_json, []),
     listITitle: quest.list_i_title || undefined,
     listIITitle: quest.list_ii_title || undefined,
     listIOrder: quest.list_i_order || undefined,
     listIIOrder: quest.list_ii_order || undefined,
-    correctOptionIds: stripAnswers ? undefined : JSON.parse(quest.correct_option_ids_json || '[]'),
+    correctOptionIds: stripAnswers ? undefined : safeJsonParse(quest.correct_option_ids_json, []),
     options: optRows.map(o => ({ id: o.id, text: o.text, imageUrl: o.imageUrl || undefined })),
   };
 }
@@ -3490,7 +3524,8 @@ app.get('/api/quizzes/:id/review', async (req, res) => {
 
 const quizAccessLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
-  maxRequests: 15,
+  maxRequests: 60,
+  keyGenerator: (req, ip) => `${ip}:${req.params?.id || ''}`,
   message: 'Too many exam passcode attempts. Please wait 15 minutes before retrying.'
 });
 
@@ -4555,7 +4590,7 @@ app.get('/api/results', async (req, res) => {
         skippedQuestions: r.skipped_questions,
         totalQuestions: (r.correct_answers || 0) + (r.wrong_answers || 0) + (r.skipped_questions || 0),
         attemptedQuestions: (r.correct_answers || 0) + (r.wrong_answers || 0),
-        userAnswers: (isAdmin || isRowOwner) ? (r.user_answers_json ? JSON.parse(r.user_answers_json) : {}) : undefined,
+        userAnswers: (isAdmin || isRowOwner) ? safeJsonParse(r.user_answers_json, {}) : undefined,
         attemptedAt: r.attempted_at,
       };
     });
@@ -4567,6 +4602,7 @@ app.get('/api/results', async (req, res) => {
 });
 
 app.post('/api/results', async (req, res) => {
+  let submissionLockKey = null;
   try {
     const isAdmin = isAdminAuthenticatedRequest(req);
     const authenticatedCandidate = getAuthenticatedCandidate(req);
@@ -4575,7 +4611,7 @@ app.post('/api/results', async (req, res) => {
       return res.status(401).json({ error: 'Authentication required to submit examination results.' });
     }
 
-    const r = req.body;
+    const r = req.body || {};
     let effectiveCandidateName = r.candidateName || 'Candidate';
     let effectiveCandidateEmail = r.candidateEmail || null;
 
@@ -4587,6 +4623,15 @@ app.post('/api/results', async (req, res) => {
       }
       effectiveCandidateEmail = userRows[0].email;
       effectiveCandidateName = userRows[0].name || effectiveCandidateName;
+    }
+
+    const lockIdentity = String(effectiveCandidateEmail || authenticatedCandidate?.uid || r.id || '').toLowerCase().trim();
+    if (!isAdmin && r.quizId && lockIdentity) {
+      submissionLockKey = `${r.quizId}:${lockIdentity}`;
+      if (activeResultSubmissions.has(submissionLockKey)) {
+        return res.status(409).json({ error: 'Submission is already being processed. Please wait a moment.' });
+      }
+      activeResultSubmissions.add(submissionLockKey);
     }
 
     let finalScore = Number(r.score || 0);
@@ -4778,6 +4823,9 @@ app.post('/api/results', async (req, res) => {
       return res.status(409).json({ error: 'This examination attempt has already been finalized.' });
     }
 
+    const safeTimeSpent = Math.max(0, Math.round(Number(r.timeSpentSeconds) || 0));
+    const safeAttemptedAt = (typeof r.attemptedAt === 'string' && r.attemptedAt.trim()) ? r.attemptedAt.trim() : new Date().toISOString();
+
     await pool.query(
       `INSERT INTO results (
         id, quiz_id, quiz_title, candidate_name, candidate_email, topic, score, max_score, percentage,
@@ -4787,8 +4835,8 @@ app.post('/api/results', async (req, res) => {
         score=?, percentage=?, passed=?, time_spent_seconds=?, correct_answers=?, wrong_answers=?, skipped_questions=?, user_answers_json=?`,
       [
         safeResultId, r.quizId, r.quizTitle, effectiveCandidateName, effectiveCandidateEmail || null, r.topic, finalScore, finalMaxScore, finalPercentage,
-        finalPassed ? 1 : 0, r.timeSpentSeconds, finalCorrectAnswers, finalWrongAnswers, finalSkippedQuestions, JSON.stringify(r.userAnswers || {}), r.attemptedAt,
-        finalScore, finalPercentage, finalPassed ? 1 : 0, r.timeSpentSeconds, finalCorrectAnswers, finalWrongAnswers, finalSkippedQuestions, JSON.stringify(r.userAnswers || {})
+        finalPassed ? 1 : 0, safeTimeSpent, finalCorrectAnswers, finalWrongAnswers, finalSkippedQuestions, JSON.stringify(r.userAnswers || {}), safeAttemptedAt,
+        finalScore, finalPercentage, finalPassed ? 1 : 0, safeTimeSpent, finalCorrectAnswers, finalWrongAnswers, finalSkippedQuestions, JSON.stringify(r.userAnswers || {})
       ]
     );
 
@@ -4825,6 +4873,8 @@ app.post('/api/results', async (req, res) => {
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
+  } finally {
+    if (submissionLockKey) activeResultSubmissions.delete(submissionLockKey);
   }
 });
 
@@ -5981,7 +6031,7 @@ app.post('/api/discussions/:quizId/:questionId', discussionCommentLimiter, async
 // Rate Limiter: Maximum 30 proctoring telemetry submissions per minute per IP to prevent flood DoS (CWE-400)
 const proctoringLogLimiter = createRateLimiter({
   windowMs: 60 * 1000,
-  maxRequests: 30,
+  maxRequests: 120,
   message: 'Excessive proctoring telemetry events submitted. Throttled to prevent service degradation.'
 });
 
@@ -8133,6 +8183,10 @@ if (fs.existsSync(distPath)) {
     maxAge: '1y',
     immutable: true,
   }));
+  // Never serve index.html for missing /assets/* files (prevents MIME-type errors on stale chunks)
+  app.use('/assets', (_req, res) => {
+    res.status(404).type('text/plain').send('Asset not found');
+  });
   app.use(express.static(distPath));
   app.use((req, res, next) => {
     if (req.method === 'GET' && !req.path.startsWith('/api')) {
@@ -8141,6 +8195,11 @@ if (fs.existsSync(distPath)) {
     next();
   });
 }
+
+// JSON 404 fallback for unmatched /api/* routes
+app.use('/api', (_req, res) => {
+  res.status(404).json({ success: false, error: 'API endpoint not found.' });
+});
 
 // Global Zero-Trust Error Sanitization Middleware (CWE-209)
 app.use((err, req, res, next) => {

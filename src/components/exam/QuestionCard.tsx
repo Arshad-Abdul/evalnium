@@ -53,7 +53,7 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
         });
       }
 
-      question.options.forEach((opt) => {
+      (question.options || []).forEach((opt) => {
         if (opt.text && opt.text.trim()) {
           translateToHindi(opt.text).then((translated) => {
             if (isMounted && translated) {

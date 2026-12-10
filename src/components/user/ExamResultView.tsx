@@ -788,7 +788,7 @@ export const ExamResultView: React.FC<ExamResultViewProps> = ({
 
                 {/* Option Choices Status Grid */}
                 {(() => {
-                  const orderedOptions = [...q.options].sort((a, b) => String(a.id).localeCompare(String(b.id)));
+                  const orderedOptions = [...(q.options || [])].sort((a, b) => String(a.id).localeCompare(String(b.id)));
                   return (
                     <div className="grid grid-cols-1 gap-2.5 pt-1">
                       {orderedOptions.map((opt) => {
@@ -858,7 +858,7 @@ export const ExamResultView: React.FC<ExamResultViewProps> = ({
                   <div className="text-slate-700 leading-relaxed space-y-1">
                     {(() => {
                       const effectiveCorrectId = q.correctOptionId || q.correctOptionIds?.[0] || '';
-                      const matchedOpt = effectiveCorrectId ? q.options.find(o => o.id === effectiveCorrectId) : null;
+                      const matchedOpt = effectiveCorrectId ? (q.options || []).find(o => o.id === effectiveCorrectId) : null;
                       const defaultExp = matchedOpt
                         ? `Option (${effectiveCorrectId}): "${matchedOpt.text}" is the correct answer according to standard key.`
                         : effectiveCorrectId

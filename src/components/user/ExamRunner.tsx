@@ -11,7 +11,7 @@ import { ForensicWatermark } from '../common/AntiPiracyGuard';
 interface ExamRunnerProps {
   quiz: Quiz;
   candidateName: string;
-  onFinishExam: (result: QuizAttemptResult) => void;
+  onFinishExam: (result: QuizAttemptResult) => void | boolean | Promise<boolean | void>;
   onExitExam?: () => void;
   isPreview?: boolean;
 }
@@ -201,9 +201,15 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
   const handleForceSubmit = useCallback(() => {
     if (isSubmittingRef.current) return;
     isSubmittingRef.current = true;
-    clearSession();
     const result = calculateResultsRef.current?.();
-    if (result) onFinishExam(result);
+    if (result) {
+      Promise.resolve(onFinishExam(result)).then((ok) => {
+        if (ok !== false) clearSession();
+        else isSubmittingRef.current = false;
+      });
+    } else {
+      isSubmittingRef.current = false;
+    }
   }, [clearSession, onFinishExam]);
 
   // Keep handleForceSubmitRef in sync after it's defined
@@ -235,21 +241,21 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
     if (!quiz.enableAntiCheating || isPreview) return;
     const maxViolations = quiz.maxTabSwitches || 3;
     const originalWidth = window.innerWidth;
+    const originalHeight = window.innerHeight;
+    let violationCount = 0;
 
     const triggerViolation = (type: string, details: string) => {
       if (type === 'WINDOW_BLUR' && (Date.now() < graceUntilRef.current || isCameraPromptPendingRef.current)) {
         return;
       }
-      setTabSwitchCount((prev) => {
-        const nextCount = prev + 1;
-        setShowAntiCheatWarning(true);
-        setLastViolationEvent({ id: Date.now() + Math.random(), type, details });
-        if (nextCount >= maxViolations) {
-          alert(`🚨 ANTI-CHEATING VIOLATION: ${maxViolations} violation${maxViolations > 1 ? 's' : ''} detected. Exam is being automatically submitted now.`);
-          handleForceSubmit();
-        }
-        return nextCount;
-      });
+      violationCount += 1;
+      setTabSwitchCount(violationCount);
+      setShowAntiCheatWarning(true);
+      setLastViolationEvent({ id: Date.now() + Math.random(), type, details });
+      if (violationCount >= maxViolations) {
+        alert(`🚨 ANTI-CHEATING VIOLATION: ${maxViolations} violation${maxViolations > 1 ? 's' : ''} detected. Exam is being automatically submitted now.`);
+        handleForceSubmit();
+      }
     };
 
     // Tab switch / window minimize
@@ -264,10 +270,11 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
         triggerViolation('WINDOW_BLUR', 'Candidate navigated outside the examination window.');
       }
     };
-    // Significant resize = probable split-screen; use a flag to avoid counting every drag tick
+    // Significant resize = probable split-screen on desktop; ignore mobile/tablet orientation flips
     let resizeFired = false;
     const handleWindowResize = () => {
-      if (!resizeFired && window.innerWidth < originalWidth * 0.70) {
+      const isOrientationSwap = Math.abs(window.innerWidth - originalHeight) < 80 && Math.abs(window.innerHeight - originalWidth) < 80;
+      if (originalWidth >= 900 && !isOrientationSwap && !resizeFired && window.innerWidth < originalWidth * 0.70) {
         resizeFired = true;
         triggerViolation('WINDOW_RESIZE', 'Significant window resize / split-screen detected during examination.');
         setTimeout(() => { resizeFired = false; }, 10000);
@@ -510,17 +517,19 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
 
   // Per-question timer
   useEffect(() => {
+    const qId = currentQuestion?.id;
+    if (!qId) return;
     const qTimer = setInterval(() => {
       setUserAnswers((prev) => {
-        const existing = prev[currentQuestion.id] || {
-          questionId: currentQuestion.id,
+        const existing = prev[qId] || {
+          questionId: qId,
           selectedOptionId: null,
           isMarkedForReview: false,
           timeSpentSeconds: 0,
         };
         return {
           ...prev,
-          [currentQuestion.id]: {
+          [qId]: {
             ...existing,
             timeSpentSeconds: existing.timeSpentSeconds + 1,
           },
@@ -529,7 +538,7 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
     }, 1000);
 
     return () => clearInterval(qTimer);
-  }, [currentQuestion.id]);
+  }, [currentQuestion?.id]);
 
   // Per-question countdown: only re-runs when the question index or timing settings change
   useEffect(() => {
@@ -839,7 +848,6 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
   const handleConfirmSubmit = useCallback(() => {
     if (isSubmittingRef.current) return;
     isSubmittingRef.current = true;
-    clearSession();
     if (!isPreview) {
       fetch('/api/sessions/end', {
         method: 'POST',
@@ -856,7 +864,10 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
     setShowSubmitModal(false);
     setShowExitPromptModal(false);
     const result = calculateResults();
-    onFinishExam(result);
+    Promise.resolve(onFinishExam(result)).then((ok) => {
+      if (ok !== false) clearSession();
+      else isSubmittingRef.current = false;
+    });
   }, [calculateResults, clearSession, onFinishExam, isPreview, quiz.id, candidateName, currentUser?.name, currentUser?.email]);
 
   const answeredCount = Object.values(userAnswers).filter((a) => {

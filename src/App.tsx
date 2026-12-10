@@ -938,25 +938,26 @@ function MainAppContent() {
     }
   };
 
-  const handleFinishExam = async (clientResult: QuizAttemptResult) => {
+  const handleFinishExam = async (clientResult: QuizAttemptResult): Promise<boolean> => {
     // Get the official server-graded score first. During non-practice exams the browser has no
     // answer key, so its own score is 0 and must never be shown to the candidate.
     const { result, synced, error } = await submitResultToServer(clientResult);
     if (!synced && clientResult.clientScoreUnavailable) {
       setPortalNotice(
-        error || 'Unable to submit your exam to the server. Please check your internet connection or sign in again.'
+        error || 'Unable to submit your exam to the server. Your answers are safely saved — please check your internet connection or sign in again and re-submit.'
       );
-      examPhaseRef.current = 'catalog';
-      setExamPhase('catalog');
-      return;
+      return false;
     }
+    try {
+      localStorage.removeItem(`evalnium_live_exam_${clientResult.quizId}`);
+    } catch { }
     const updatedHistory = saveResult(result, { skipCloudSync: synced });
     setAttemptsHistory(updatedHistory);
     setLastResult(result);
     examPhaseRef.current = 'results';
     setExamPhase('results');
     if (selectedQuiz) {
-      syncUrl(`/exam/${encodeURIComponent(selectedQuiz.id)}`);
+      syncUrl(`/exam/${encodeURIComponent(selectedQuiz.slug || selectedQuiz.id)}`);
       if (!selectedQuiz.enablePracticeMode && !selectedQuiz.hideResultQuestions) {
         const { questions } = await fetchQuizReviewFromCloud(selectedQuiz.id);
         if (questions && questions.length > 0) {
@@ -964,6 +965,7 @@ function MainAppContent() {
         }
       }
     }
+    return true;
   };
 
   const handleRetakeExam = () => {

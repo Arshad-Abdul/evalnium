@@ -372,10 +372,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
       }
     } catch {
       setIsLoading(false);
-      // Fallback for offline mode
-      setOtpDigits(['', '', '', '', '', '']);
-      setResendTimer(30);
-      setStep('otp_verify');
+      setOtpError('Unable to reach the server to send your verification code. Please check your connection and try again.');
     }
   };
 
