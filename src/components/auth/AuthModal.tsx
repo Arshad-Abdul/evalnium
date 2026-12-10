@@ -205,7 +205,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
         });
         googleBtnRef.current.innerHTML = '';
         const parentWidth = googleBtnRef.current.parentElement?.clientWidth || 320;
-        const btnWidth = Math.min(320, Math.max(240, Math.floor(parentWidth - 8)));
+        const btnWidth = Math.min(300, Math.max(240, Math.floor(parentWidth - 16)));
         g.accounts.id.renderButton(googleBtnRef.current, {
           theme: 'outline',
           size: 'large',
@@ -221,8 +221,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
       }
     };
 
-    tryInitGoogle();
-    return () => { cancelled = true; };
+    const initTimer = setTimeout(tryInitGoogle, 60);
+    return () => {
+      cancelled = true;
+      clearTimeout(initTimer);
+    };
   }, [isOpen, step, tab, googleClientId]);
 
   const getApiUrl = () => {
@@ -594,8 +597,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
 
                 {googleClientId && (
                   <div className="space-y-2.5 pt-1">
-                    <div className="w-full flex justify-center overflow-visible">
-                      <div ref={googleBtnRef} className="min-h-[44px] flex items-center justify-center shrink-0" />
+                    <div className="w-full text-center overflow-visible">
+                      <div
+                        ref={googleBtnRef}
+                        className="gsi-btn-host inline-block align-middle"
+                        style={{ width: 300, minHeight: 44, maxWidth: '100%' }}
+                      />
                     </div>
                     <p className="text-[10.5px] text-center text-slate-500 leading-snug px-2">
                       By continuing with Google, you agree to Evalnium&apos;s{' '}

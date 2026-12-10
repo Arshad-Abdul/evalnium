@@ -335,16 +335,7 @@ export async function submitResultToServer(result: QuizAttemptResult): Promise<{
 export function getStoredAnnouncements(): Announcement[] {
   try {
     const data = localStorage.getItem(ANNOUNCEMENTS_KEY);
-    return data ? JSON.parse(data) : [
-      {
-        id: 'ann_default_1',
-        title: 'UGC NET 2026 Bilingual Mock Series Live Now!',
-        message: 'Practice 100+ LIS metric science questions with negative marking & instant explanations.',
-        scheduledDateTime: new Date().toISOString(),
-        isActive: true,
-        createdAt: new Date().toISOString()
-      }
-    ];
+    return data ? JSON.parse(data) : [];
   } catch {
     return [];
   }
