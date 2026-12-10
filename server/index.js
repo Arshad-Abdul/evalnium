@@ -176,6 +176,34 @@ function safeJsonParse(raw, fallback) {
 
 const activeResultSubmissions = new Set();
 
+// Cross-process advisory lock (MySQL GET_LOCK) so concurrent submissions / the auto-finalize worker can never
+// both pass the attempt-limit check and insert duplicate result rows for the same candidate + quiz.
+function buildSubmissionLockName(quizId, identity) {
+  const raw = `evalnium_submit:${String(quizId || '')}:${String(identity || '').toLowerCase().trim()}`;
+  // MySQL lock names are limited to 64 chars
+  return raw.length <= 64 ? raw : `evalnium_submit:${crypto.createHash('sha1').update(raw).digest('hex')}`;
+}
+
+async function acquireSubmissionDbLock(lockName, timeoutSeconds = 5) {
+  if (!pool) return null;
+  const conn = await pool.getConnection();
+  try {
+    const [[row]] = await conn.query('SELECT GET_LOCK(?, ?) AS acquired', [lockName, timeoutSeconds]);
+    if (Number(row?.acquired) === 1) return conn;
+    conn.release();
+    return null;
+  } catch (err) {
+    conn.release();
+    throw err;
+  }
+}
+
+async function releaseSubmissionDbLock(conn, lockName) {
+  if (!conn) return;
+  try { await conn.query('SELECT RELEASE_LOCK(?)', [lockName]); } catch { }
+  conn.release();
+}
+
 // In-Memory OTP Store: email -> { otp, expiresAt, attempts }
 const otpStore = new Map();
 // Server-Issued Verified Email Tokens (proof of OTP verification for register / password reset)
@@ -190,6 +218,18 @@ function issueVerifiedEmailToken(email) {
     expiresAt: Date.now() + 10 * 60 * 1000, // 10 minutes
   });
   return token;
+}
+
+// Validate a verification token WITHOUT consuming it (so a failed/duplicate registration doesn't burn the user's OTP proof)
+function isVerifiedEmailTokenValid(token, email) {
+  if (typeof token !== 'string' || !token) return false;
+  const record = verifiedEmailTokens.get(token);
+  if (!record) return false;
+  if (Date.now() > record.expiresAt) {
+    verifiedEmailTokens.delete(token);
+    return false;
+  }
+  return record.email === String(email).toLowerCase().trim();
 }
 
 function consumeVerifiedEmailToken(token, email) {
@@ -302,6 +342,9 @@ function logActivityEvent(type, message) {
 }
 
 
+// Reuse SMTP transporters across sends (one TLS handshake / pooled connections instead of per-recipient)
+const mailTransporterCache = new Map();
+
 function createMailTransporter(useFallback = false) {
   const user = useFallback
     ? (process.env.SMTP_FALLBACK_USER || process.env.SMTP_SECONDARY_USER)
@@ -318,13 +361,41 @@ function createMailTransporter(useFallback = false) {
       : 'SMTP credentials (SMTP_USER and SMTP_PASS) are not configured in environment.');
   }
 
-  return nodemailer.createTransport({
+  const cacheKey = `${useFallback ? 'fallback' : 'primary'}:${user}:${pass.length}`;
+  const cached = mailTransporterCache.get(cacheKey);
+  if (cached) return cached;
+
+  const transporter = nodemailer.createTransport({
     service: 'gmail',
+    pool: true,
+    maxConnections: 3,
+    maxMessages: 100,
     auth: {
       user: user,
       pass: pass,
     },
   });
+  mailTransporterCache.set(cacheKey, transporter);
+  return transporter;
+}
+
+// Short-lived email template cache so bulk sends don't re-query the same template per recipient
+const emailTemplateCache = new Map();
+const EMAIL_TEMPLATE_CACHE_TTL_MS = 60 * 1000;
+
+function invalidateEmailTemplateCache(templateId) {
+  if (templateId) emailTemplateCache.delete(templateId);
+  else emailTemplateCache.clear();
+}
+
+async function getEmailTemplateCached(templateId) {
+  if (!pool || !templateId) return null;
+  const hit = emailTemplateCache.get(templateId);
+  if (hit && Date.now() - hit.at < EMAIL_TEMPLATE_CACHE_TTL_MS) return hit.tpl;
+  const [rows] = await pool.query('SELECT * FROM email_templates WHERE id = ?', [templateId]);
+  const tpl = rows && rows.length > 0 ? rows[0] : null;
+  emailTemplateCache.set(templateId, { tpl, at: Date.now() });
+  return tpl;
 }
 
 async function sendTemplatedEmail({
@@ -333,21 +404,22 @@ async function sendTemplatedEmail({
   templateData = {},
   fallbackSubject = 'Evalnium Notification',
   fallbackHeading = 'Notice from Evalnium',
-  fallbackBody = 'You have a new update from Evalnium.'
+  fallbackBody = 'You have a new update from Evalnium.',
+  fallbackCtaText = 'Open Evalnium Portal',
+  fallbackCtaUrl = '/'
 }) {
   let finalSubject = fallbackSubject;
   try {
     let subject = fallbackSubject;
     let heading = fallbackHeading;
     let bodyText = fallbackBody;
-    let ctaText = 'Open Evalnium Portal';
-    let ctaUrl = '/';
+    let ctaText = fallbackCtaText;
+    let ctaUrl = fallbackCtaUrl;
 
-    // 1. Fetch live template from MySQL database if pool is ready
+    // 1. Fetch live template from MySQL database (cached briefly) if pool is ready
     if (pool && templateId) {
-      const [rows] = await pool.query('SELECT * FROM email_templates WHERE id = ?', [templateId]);
-      if (rows && rows.length > 0) {
-        const tpl = rows[0];
+      const tpl = await getEmailTemplateCached(templateId);
+      if (tpl) {
         subject = tpl.subject || subject;
         heading = tpl.heading || heading;
         bodyText = tpl.body_text || bodyText;
@@ -809,6 +881,7 @@ async function initDatabase(retryCount = 0) {
     } catch {
       // Indexes already exist
     }
+
     try {
       await pool.query(`CREATE UNIQUE INDEX idx_users_email ON users(email);`);
     } catch {
@@ -1395,6 +1468,47 @@ async function initDatabase(retryCount = 0) {
       console.warn('LIS resources starter seed skipped:', seedErr.message);
     }
 
+    // Additional performance indexes (each created independently so one existing index never blocks the rest)
+    const performanceIndexes = [
+      ['idx_results_candidate_email', 'results', '(candidate_email)'],
+      ['idx_results_quiz_email', 'results', '(quiz_id, candidate_email)'],
+      ['idx_results_rank', 'results', '(percentage, time_spent_seconds)'],
+      ['idx_results_attempted_at', 'results', '(attempted_at)'],
+      ['idx_quizzes_pub_created', 'quizzes', '(is_published, created_at)'],
+      ['idx_questions_quiz_id', 'questions', '(quiz_id)'],
+      ['idx_options_question_id', 'options', '(question_id)'],
+      ['idx_announcements_created', 'announcements', '(created_at)'],
+      ['idx_audit_type_created', 'activity_audit_logs', '(event_type, created_at)'],
+      ['idx_audit_severity_created', 'activity_audit_logs', '(severity, created_at)'],
+      ['idx_visitor_email', 'visitor_logs', '(candidate_email)'],
+      ['idx_proctoring_quiz_email', 'proctoring_logs', '(quiz_id, candidate_email, id)'],
+    ];
+    for (const [indexName, tableName, columns] of performanceIndexes) {
+      try {
+        const [existingIdx] = await pool.query(
+          'SELECT 1 FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ? LIMIT 1',
+          [tableName, indexName]
+        );
+        if (existingIdx.length === 0) {
+          await pool.query(`CREATE INDEX ${indexName} ON ${tableName}${columns}`);
+          console.log(`✅ Created performance index ${indexName} on ${tableName}${columns}`);
+        }
+      } catch (idxErr) {
+        // Table may not exist yet on very first boot (it is created further below); retried on next start
+        if (idxErr?.code !== 'ER_NO_SUCH_TABLE') {
+          console.warn(`⚠️ Could not create index ${indexName}: ${idxErr.message}`);
+        }
+      }
+    }
+
+    // Normalize stored candidate emails once so equality lookups can use idx_results_candidate_email
+    // (the column collation is case-insensitive, so only stray whitespace/case needs cleanup).
+    try {
+      await pool.query(
+        `UPDATE results SET candidate_email = LOWER(TRIM(candidate_email))
+         WHERE candidate_email IS NOT NULL AND BINARY candidate_email <> BINARY LOWER(TRIM(candidate_email))`
+      );
+    } catch { }
     console.log(`✅ All MySQL Database Tables & Indexes (Banners, Discussions, Proctoring, Audit Logs, LIS Resources) Verified & Ready!`);
 
     // Ensure existing submissions for No-Cutoff (0%) Practice quizzes are never marked failed
@@ -1539,6 +1653,49 @@ function isCandidateSessionExpiredOrInvalid(session, dbRow, allowExamGrace = fal
   return false;
 }
 
+// Short-lived per-uid session row cache: avoids a users-table round-trip on every /api/* request.
+// A cache hit is only trusted when the cookie's sessionToken matches the cached token, so a fresh
+// login on a new device always re-validates against MySQL immediately.
+const sessionUserCache = new Map();
+const SESSION_USER_CACHE_TTL_MS = 10 * 1000;
+const SESSION_USER_CACHE_MAX = 5000;
+
+function invalidateSessionUserCache(uid) {
+  if (uid) sessionUserCache.delete(uid);
+  else sessionUserCache.clear();
+}
+
+async function loadSessionUserRow(session) {
+  const hit = sessionUserCache.get(session.uid);
+  if (
+    hit &&
+    Date.now() - hit.at < SESSION_USER_CACHE_TTL_MS &&
+    hit.row &&
+    hit.row.active_session_token === session.sessionToken
+  ) {
+    return hit.row;
+  }
+  const [rows] = await pool.query('SELECT uid, name, email, role, active_session_token FROM users WHERE uid = ?', [session.uid]);
+  const row = rows.length > 0 ? rows[0] : null;
+  if (row) {
+    if (sessionUserCache.size >= SESSION_USER_CACHE_MAX) {
+      const oldestKey = sessionUserCache.keys().next().value;
+      if (oldestKey) sessionUserCache.delete(oldestKey);
+    }
+    sessionUserCache.set(session.uid, { row, at: Date.now() });
+  } else {
+    sessionUserCache.delete(session.uid);
+  }
+  return row;
+}
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [uid, entry] of sessionUserCache.entries()) {
+    if (now - entry.at > SESSION_USER_CACHE_TTL_MS) sessionUserCache.delete(uid);
+  }
+}, 60 * 1000).unref();
+
 app.use(async (req, res, next) => {
   if (!req.path.startsWith('/api/')) {
     return next();
@@ -1548,8 +1705,15 @@ app.use(async (req, res, next) => {
     try {
       const session = JSON.parse(sessionCookie);
       if (session?.uid && pool) {
-        const [rows] = await pool.query('SELECT uid, name, email, role, active_session_token FROM users WHERE uid = ?', [session.uid]);
-        if (rows.length > 0) {
+        const dbRow = await loadSessionUserRow(session);
+        const rows = dbRow ? [dbRow] : [];
+        if (rows.length === 0) {
+          // Account no longer exists (deleted by admin) -> revoke the orphaned session cookie
+          delete req.signedCookies.evalnium_session;
+          if (req.cookies) delete req.cookies.evalnium_session;
+          res.clearCookie('evalnium_session', { path: '/' });
+          req.sessionRevoked = true;
+        } else {
           const allowExamGrace =
             req.path === '/api/results' ||
             req.path === '/api/sessions/heartbeat' ||
@@ -1573,8 +1737,13 @@ app.use(async (req, res, next) => {
             }
           }
         }
+      } else if (session?.uid && !pool) {
+        // Database not ready yet: fall back to signed-cookie trust (prior behaviour) instead of logging users out
+        req.sessionCheckFailed = true;
       }
     } catch {
+      // Transient DB failure (or malformed cookie). Do not force-logout on transient errors.
+      req.sessionCheckFailed = true;
       if (req.signedCookies?.evalnium_admin_session) {
         delete req.signedCookies.evalnium_admin_session;
         if (req.cookies) delete req.cookies.evalnium_admin_session;
@@ -2076,7 +2245,7 @@ app.post('/api/users/register', candidateRegistrationLimiter, async (req, res) =
     const normalizedEmail = email.toLowerCase().trim();
 
     // Require cryptographic server-side proof of Email OTP verification before creating or updating any account
-    if (!consumeVerifiedEmailToken(verificationToken, normalizedEmail)) {
+    if (!isVerifiedEmailTokenValid(verificationToken, normalizedEmail)) {
       recordAuditLog({
         eventType: 'security_alert',
         severity: 'warning',
@@ -2118,6 +2287,13 @@ app.post('/api/users/register', candidateRegistrationLimiter, async (req, res) =
 
     // Hash the password securely
     const passwordHash = await bcrypt.hash(password, 10);
+
+    // Single-use: consume the verification proof only now that validation & duplicate checks have passed
+    if (!consumeVerifiedEmailToken(verificationToken, normalizedEmail)) {
+      return res.status(403).json({
+        error: 'Email verification expired. Please verify your Email OTP again.'
+      });
+    }
 
     const safeOccupation = occupation_status || 'Student';
     const safeGender = gender || 'Prefer not to say';
@@ -2223,6 +2399,9 @@ app.post('/api/users/register', candidateRegistrationLimiter, async (req, res) =
       }
     });
   } catch (err) {
+    if (err?.code === 'ER_DUP_ENTRY') {
+      return res.status(409).json({ error: 'An account with this email already exists. Please sign in or use Forgot Password.' });
+    }
     res.status(500).json({ error: err.message });
   }
 });
@@ -2387,7 +2566,7 @@ app.post('/api/auth/google', googleLoginLimiter, async (req, res) => {
     const displayName = String(payload.name || normalizedEmail.split('@')[0] || 'Candidate').trim().slice(0, 120);
     const pictureUrl = typeof payload.picture === 'string' ? payload.picture : null;
 
-    const [existingRows] = await pool.query('SELECT * FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1', [normalizedEmail]);
+    const [existingRows] = await pool.query('SELECT * FROM users WHERE email = ? LIMIT 1', [normalizedEmail]);
     let user = existingRows[0];
     let isNewUser = false;
 
@@ -2535,9 +2714,12 @@ app.post('/api/users/reset-password', resetPasswordLimiter, async (req, res) => 
       otpStore.delete(normalizedEmail);
     }
 
-    // Verification succeeded! Hash new password, save, and invalidate any previous session token
+    // Verification succeeded! Hash new password, save, and revoke ALL previous sessions.
+    // (A NULL token would disable the single-device check entirely, so rotate to a fresh random value instead.)
     const passwordHash = await bcrypt.hash(newPassword, 10);
-    await pool.query('UPDATE users SET password_hash = ?, active_session_token = NULL WHERE email = ?', [passwordHash, normalizedEmail]);
+    const revokedToken = crypto.randomBytes(24).toString('hex');
+    await pool.query('UPDATE users SET password_hash = ?, active_session_token = ? WHERE email = ?', [passwordHash, revokedToken, normalizedEmail]);
+    if (rows[0]?.uid) invalidateSessionUserCache(rows[0].uid); else invalidateSessionUserCache();
 
     recordAuditLog({
       eventType: 'password_reset',
@@ -2675,6 +2857,9 @@ app.get('/api/users/me', async (req, res) => {
               res.clearCookie('evalnium_admin_session', { path: '/' });
             }
           }
+        } else {
+          // Account was deleted: drop the orphaned candidate session
+          res.clearCookie('evalnium_session', { path: '/' });
         }
       } catch (parseErr) {
         console.error('Failed to parse session cookie:', parseErr.message);
@@ -2859,12 +3044,20 @@ app.put('/api/users/profile', async (req, res) => {
 // List all users (for admin only - CWE-200 / CWE-306)
 app.get('/api/users', authenticateAdmin, async (req, res) => {
   try {
+    // Optional pagination (?limit=&offset=) and avatar exclusion (?avatars=0) for large candidate bases.
+    // Default response shape (full array) is unchanged for existing admin UI consumers.
+    const limitParam = parseInt(req.query.limit, 10);
+    const offsetParam = Math.max(0, parseInt(req.query.offset, 10) || 0);
+    const hasLimit = Number.isFinite(limitParam) && limitParam > 0;
+    const includeAvatars = req.query.avatars !== '0' && req.query.avatars !== 'false';
     const [rows] = await pool.query(`
       SELECT 
         uid, name, email, role, target_exam, phone, institution,
-        gender, occupation_status, designation, university_institute, city, address, avatar as avatarUrl, created_at, terms_accepted_at 
+        gender, occupation_status, designation, university_institute, city, address,
+        ${includeAvatars ? 'avatar' : 'NULL'} as avatarUrl, created_at, terms_accepted_at 
       FROM users ORDER BY created_at DESC
-    `);
+      ${hasLimit ? 'LIMIT ? OFFSET ?' : ''}
+    `, hasLimit ? [Math.min(limitParam, 1000), offsetParam] : []);
     res.json(rows.map(u => ({
       uid: u.uid,
       name: u.name,
@@ -2896,8 +3089,9 @@ app.delete('/api/users/:uid', authenticateAdmin, async (req, res) => {
     if (rows.length > 0) {
       const { name, email, role } = rows[0];
       await pool.query('DELETE FROM users WHERE uid = ?', [req.params.uid]);
+      invalidateSessionUserCache(req.params.uid);
       if (email) {
-        const [rDel] = await pool.query('DELETE FROM results WHERE LOWER(TRIM(candidate_email)) = ?', [String(email).toLowerCase().trim()]);
+        const [rDel] = await pool.query('DELETE FROM results WHERE candidate_email = ?', [String(email).toLowerCase().trim()]);
         deletedResultsCount += Number(rDel?.affectedRows || 0);
       } else if (name) {
         const [rDel] = await pool.query('DELETE FROM results WHERE candidate_email IS NULL AND candidate_name = ?', [name]);
@@ -3017,7 +3211,7 @@ async function autoFinalizeExpiredSession(session) {
       ON DUPLICATE KEY UPDATE
         score=?, percentage=?, passed=?, time_spent_seconds=?, correct_answers=?, wrong_answers=?, skipped_questions=?, user_answers_json=?`,
       [
-        safeResultId, quiz.id, quiz.title, session.candidateName, session.candidateEmail || null, quiz.topic || session.topic || '',
+        safeResultId, quiz.id, quiz.title, session.candidateName, session.candidateEmail ? String(session.candidateEmail).toLowerCase().trim() : null, quiz.topic || session.topic || '',
         finalScore, calculatedMaxScore, computedPercentage, passed ? 1 : 0, timeSpent, calculatedCorrect, calculatedWrong, calculatedSkipped,
         JSON.stringify(session.userAnswers || {}), attemptedAt,
         finalScore, computedPercentage, passed ? 1 : 0, timeSpent, calculatedCorrect, calculatedWrong, calculatedSkipped, JSON.stringify(session.userAnswers || {})
@@ -3042,7 +3236,12 @@ async function autoFinalizeExpiredSession(session) {
 }
 
 // Monitor active exam sessions & auto-finalize expired abandoned attempts every 20 seconds
+let activeSessionsWorkerRunning = false;
 setInterval(async () => {
+  // Overlap guard: if a previous tick is still waiting on MySQL, skip this tick instead of piling up
+  if (activeSessionsWorkerRunning) return;
+  activeSessionsWorkerRunning = true;
+  try {
   const now = Date.now();
 
   for (const [key, session] of activeSessions.entries()) {
@@ -3067,12 +3266,25 @@ setInterval(async () => {
         activeSessions.delete(key);
 
         if (pool) {
+          const workerIdentity = String(session.candidateEmail || session.candidateName || '').toLowerCase().trim();
+          const workerLockKey = `${session.quizId}:${workerIdentity}`;
+          if (activeResultSubmissions.has(workerLockKey)) {
+            // Candidate's own submission is in flight right now; it takes precedence
+            continue;
+          }
+          activeResultSubmissions.add(workerLockKey);
+          const workerDbLockName = buildSubmissionLockName(session.quizId, workerIdentity);
+          let workerDbLockConn = null;
           try {
+            workerDbLockConn = await acquireSubmissionDbLock(workerDbLockName, 0);
+            if (!workerDbLockConn) {
+              continue;
+            }
             // Check if already submitted by the client
             const [existing] = await pool.query(
               `SELECT id FROM results 
                WHERE quiz_id = ? 
-                 AND (LOWER(candidate_email) = LOWER(?) OR LOWER(candidate_name) = LOWER(?))
+                 AND (candidate_email = ? OR candidate_name = ?)
                  AND attempted_at >= ?
                LIMIT 1`,
               [
@@ -3088,6 +3300,9 @@ setInterval(async () => {
             }
           } catch (err) {
             console.error('[ActiveSessions Worker]: Error checking existing results:', err.message);
+          } finally {
+            await releaseSubmissionDbLock(workerDbLockConn, workerDbLockName);
+            activeResultSubmissions.delete(workerLockKey);
           }
         }
       }
@@ -3105,6 +3320,9 @@ setInterval(async () => {
       activeVisitors.delete(key);
     }
   }
+  } finally {
+    activeSessionsWorkerRunning = false;
+  }
 }, 20 * 1000);
 
 function getAuthenticatedCandidate(req) {
@@ -3112,7 +3330,15 @@ function getAuthenticatedCandidate(req) {
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw);
-    if (parsed && parsed.uid && parsed.email) return parsed;
+    if (!parsed || !parsed.uid || !parsed.email) return null;
+    // Only trust the cookie if the session middleware verified it against the users table
+    // (prevents deleted / revoked accounts from passing auth with a still-signed cookie).
+    if (req.candidateUser && req.candidateUser.uid === parsed.uid) {
+      return { ...parsed, name: parsed.name || req.candidateUser.name };
+    }
+    if (req.sessionCheckFailed && !req.sessionRevoked) {
+      return parsed;
+    }
   } catch { }
   return null;
 }
@@ -3211,9 +3437,21 @@ app.get('/api/quizzes/taxonomies', async (req, res) => {
 });
 
 // 1. Quizzes (with Granular Admin Settings & Rules)
+// Cache of the formatted admin question bank + public question counts. Invalidated on every quiz write,
+// so repeated admin catalog polls no longer re-scan and re-parse the entire questions/options tables.
+let questionBankCache = null; // { at, adminQuestionsByQuiz, questionCountMap }
+let questionCountCache = null; // { at, questionCountMap }
+const QUESTION_BANK_CACHE_TTL_MS = 5 * 60 * 1000;
+function invalidateQuestionBankCache() {
+  questionBankCache = null;
+  questionCountCache = null;
+}
+
 app.get('/api/quizzes', async (req, res) => {
   try {
     const isAdmin = isAdminAuthenticatedRequest(req);
+    // Optional lightweight mode for admin dashboards that only need catalog metadata
+    const metaOnly = req.query.meta === '1' || req.query.meta === 'true';
     const authenticatedCandidate = getAuthenticatedCandidate(req);
 
     // Non-admin candidates can only see published quizzes; admins see drafts and published quizzes
@@ -3227,7 +3465,10 @@ app.get('/api/quizzes', async (req, res) => {
     let questionCountMap;
     let adminQuestionsByQuiz = null;
 
-    if (isAdmin) {
+    if (isAdmin && !metaOnly && questionBankCache && Date.now() - questionBankCache.at < QUESTION_BANK_CACHE_TTL_MS) {
+      adminQuestionsByQuiz = questionBankCache.adminQuestionsByQuiz;
+      questionCountMap = questionBankCache.questionCountMap;
+    } else if (isAdmin && !metaOnly) {
       const [[allQuestionRows], [allOptionRows]] = await Promise.all([
         pool.query('SELECT * FROM questions'),
         pool.query('SELECT question_id, option_letter as id, option_text as text, image_url as imageUrl FROM options ORDER BY option_letter ASC')
@@ -3253,9 +3494,13 @@ app.get('/api/quizzes', async (req, res) => {
         qList.push(formatted);
         questionCountMap.set(quest.quiz_id, qList.length);
       }
+      questionBankCache = { at: Date.now(), adminQuestionsByQuiz, questionCountMap };
+    } else if (questionCountCache && Date.now() - questionCountCache.at < 60 * 1000) {
+      questionCountMap = questionCountCache.questionCountMap;
     } else {
       const [countRowsAll] = await pool.query('SELECT quiz_id, COUNT(*) AS total FROM questions GROUP BY quiz_id');
       questionCountMap = new Map(countRowsAll.map((row) => [row.quiz_id, Number(row.total || 0)]));
+      questionCountCache = { at: Date.now(), questionCountMap };
     }
 
     const quizzes = [];
@@ -3287,7 +3532,7 @@ app.get('/api/quizzes', async (req, res) => {
       const questionCount = questionCountMap.get(q.id) || 0;
       // Anti-scraping protection: catalog endpoint only returns full question arrays to authenticated Admins.
       // Candidates fetch questions on demand via GET /api/quizzes/:id/paper when starting an exam.
-      const questions = isAdmin
+      const questions = isAdmin && adminQuestionsByQuiz
         ? (adminQuestionsByQuiz.get(q.id) || [])
         : [];
 
@@ -3464,7 +3709,7 @@ app.get('/api/quizzes/:id/paper', async (req, res) => {
       const caller = getAuthenticatedCandidate(req);
       if (maxAllowed > 0 && caller?.email) {
         const [[{ used }]] = await pool.query(
-          'SELECT COUNT(*) as used FROM results WHERE quiz_id = ? AND LOWER(candidate_email) = LOWER(?)',
+          'SELECT COUNT(*) as used FROM results WHERE quiz_id = ? AND candidate_email = ?',
           [q.id, caller.email]
         );
         if (Number(used) >= maxAllowed) {
@@ -3505,7 +3750,7 @@ app.get('/api/quizzes/:id/review', async (req, res) => {
     if (!isAdmin) {
       const callerEmail = String(authenticatedCandidate?.email || '').toLowerCase().trim();
       const [attemptCheck] = await pool.query(
-        'SELECT 1 FROM results WHERE quiz_id = ? AND LOWER(candidate_email) = ? LIMIT 1',
+        'SELECT 1 FROM results WHERE quiz_id = ? AND candidate_email = ? LIMIT 1',
         [q.id, callerEmail]
       );
       if (attemptCheck.length === 0) {
@@ -3533,7 +3778,7 @@ app.post('/api/quizzes/:id/verify-access', quizAccessLimiter, async (req, res) =
   try {
     const { id } = req.params;
     const { passcode } = req.body || {};
-    const [rows] = await pool.query('SELECT id, access_code, is_published FROM quizzes WHERE id = ?', [id]);
+    const [rows] = await pool.query('SELECT id, access_code, is_published FROM quizzes WHERE id = ? OR slug = ? LIMIT 1', [id, id]);
     if (rows.length === 0) {
       return res.status(404).json({ error: 'Exam not found.' });
     }
@@ -3548,8 +3793,10 @@ app.post('/api/quizzes/:id/verify-access', quizAccessLimiter, async (req, res) =
       return res.status(403).json({ error: 'Incorrect Passcode. Please try again.' });
     }
 
-    const existingUnlocked = getUnlockedQuizIds(req).filter((qid) => qid !== id);
-    const updatedUnlocked = [...existingUnlocked, id].slice(-50);
+    // Always store the canonical quiz id (never the slug) so /paper and /results checks match
+    const canonicalId = String(quiz.id);
+    const existingUnlocked = getUnlockedQuizIds(req).filter((qid) => qid !== canonicalId);
+    const updatedUnlocked = [...existingUnlocked, canonicalId].slice(-50);
     res.cookie('evalnium_unlocked_quizzes', JSON.stringify(updatedUnlocked), {
       httpOnly: true,
       secure: isHttpsRequest(req),
@@ -3578,6 +3825,7 @@ app.patch('/api/quizzes/:id/publish', authenticateAdmin, async (req, res) => {
     if (result.affectedRows === 0) {
       return res.status(404).json({ error: 'Quiz not found' });
     }
+    invalidateSeoQuizzesCache();
     recordAuditLog({
       eventType: 'admin_action',
       severity: pubVal ? 'success' : 'warning',
@@ -3649,29 +3897,41 @@ app.post('/api/quizzes', authenticateAdmin, async (req, res) => {
     await upsertTaxonomySetting(connection, 'custom_topics', normalizedTopic);
     await upsertTaxonomySetting(connection, 'custom_categories', q.category);
 
-    // Replace questions
+    // Replace questions (batched multi-row INSERTs instead of one round-trip per question/option)
     await connection.query('DELETE FROM questions WHERE quiz_id = ?', [q.id]);
-    for (const quest of q.questions) {
+    const questionList = Array.isArray(q.questions) ? q.questions : [];
+    const questionRowsToInsert = questionList.map((quest) => [
+      quest.id, q.id, quest.questionText, quest.passage || null, quest.questionEnglish || null, quest.questionHindi || null, quest.correctOptionId || null, quest.explanation || null, quest.explanationEnglish || null, quest.explanationHindi || null, quest.topic || q.topic, quest.marks || 1,
+      quest.questionType || 'mcq', quest.imageUrl || null, JSON.stringify(quest.listI || []), JSON.stringify(quest.listII || []), quest.listITitle || null, quest.listIITitle || null, quest.listIOrder || 'alpha_upper', quest.listIIOrder || 'roman_upper', JSON.stringify(quest.correctOptionIds || [quest.correctOptionId || 'A'])
+    ]);
+    const optionRowsToInsert = [];
+    for (const quest of questionList) {
+      for (const opt of (Array.isArray(quest.options) ? quest.options : [])) {
+        optionRowsToInsert.push([quest.id, opt.id, opt.text, opt.imageUrl || null]);
+      }
+    }
+    // Chunk to stay well under max_allowed_packet when questions embed base64 images
+    const QUESTION_INSERT_CHUNK = 50;
+    for (let i = 0; i < questionRowsToInsert.length; i += QUESTION_INSERT_CHUNK) {
       await connection.query(
         `INSERT INTO questions (
           id, quiz_id, question_text, passage, question_english, question_hindi, correct_option_id, explanation, explanation_english, explanation_hindi, topic, marks,
           question_type, image_url, list_i_json, list_ii_json, list_i_title, list_ii_title, list_i_order, list_ii_order, correct_option_ids_json
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          quest.id, q.id, quest.questionText, quest.passage || null, quest.questionEnglish || null, quest.questionHindi || null, quest.correctOptionId || null, quest.explanation || null, quest.explanationEnglish || null, quest.explanationHindi || null, quest.topic || q.topic, quest.marks || 1,
-          quest.questionType || 'mcq', quest.imageUrl || null, JSON.stringify(quest.listI || []), JSON.stringify(quest.listII || []), quest.listITitle || null, quest.listIITitle || null, quest.listIOrder || 'alpha_upper', quest.listIIOrder || 'roman_upper', JSON.stringify(quest.correctOptionIds || [quest.correctOptionId || 'A'])
-        ]
+         ) VALUES ?`,
+        [questionRowsToInsert.slice(i, i + QUESTION_INSERT_CHUNK)]
       );
-
-      for (const opt of quest.options) {
-        await connection.query(
-          `INSERT INTO options (question_id, option_letter, option_text, image_url) VALUES (?, ?, ?, ?)`,
-          [quest.id, opt.id, opt.text, opt.imageUrl || null]
-        );
-      }
+    }
+    const OPTION_INSERT_CHUNK = 400;
+    for (let i = 0; i < optionRowsToInsert.length; i += OPTION_INSERT_CHUNK) {
+      await connection.query(
+        `INSERT INTO options (question_id, option_letter, option_text, image_url) VALUES ?`,
+        [optionRowsToInsert.slice(i, i + OPTION_INSERT_CHUNK)]
+      );
     }
 
     await connection.commit();
+    invalidateSeoQuizzesCache();
+    invalidateQuestionBankCache();
 
     const newQCount = q.questions?.length || 0;
     let diffSummary = `Category: ${q.category || 'General'}, Topic: ${normalizedTopic}, Time: ${q.timeLimitMinutes}m, Pass: ${q.passingPercentage}%, Published: ${q.isPublished ? 'Yes' : 'No'}`;
@@ -3834,6 +4094,8 @@ app.delete('/api/quizzes/:id', authenticateAdmin, async (req, res) => {
       [req.params.id]
     );
     await pool.query('DELETE FROM quizzes WHERE id = ?', [req.params.id]);
+    invalidateSeoQuizzesCache();
+    invalidateQuestionBankCache();
 
     recordAuditLog({
       eventType: 'admin_action',
@@ -4022,8 +4284,10 @@ app.post('/api/site/heartbeat', async (req, res) => {
     const { clientId, name, email, role, isRegistered, currentPage, clientCountry } = req.body;
     if (!clientId) return res.status(400).json({ error: 'clientId required' });
 
+    // Never trust a client-supplied role: only a verified admin session may skip visitor tracking
+    const isVerifiedAdmin = isAdminAuthenticatedRequest(req);
     const isPureAdminBrowser =
-      role === 'admin' ||
+      (role === 'admin' && isVerifiedAdmin) ||
       (req.signedCookies?.evalnium_admin_session === 'true' && !req.signedCookies?.evalnium_session);
 
     const nowMs = Date.now();
@@ -4122,7 +4386,7 @@ app.post('/api/site/heartbeat', async (req, res) => {
         duration_seconds = GREATEST(0, IFNULL(TIMESTAMPDIFF(SECOND, STR_TO_DATE(SUBSTRING(visitor_logs.first_seen, 1, 19), '%Y-%m-%dT%T'), STR_TO_DATE(SUBSTRING(VALUES(last_seen), 1, 19), '%Y-%m-%dT%T')), 0))`,
       [
         clientId, rawIp, country, verifiedName, verifiedEmail, verifiedRegistered ? 1 : 0,
-        browser, os, deviceType, currentPage || 'Exam Portal', nowIso, nowIso
+        browser, os, deviceType, nextPage, nowIso, nowIso
       ]
     );
 
@@ -4137,6 +4401,7 @@ app.post('/api/site/heartbeat', async (req, res) => {
       sessionExpired
     });
   } catch (err) {
+    console.warn('[site/heartbeat] failed:', err?.message || err);
     res.json({
       success: true,
       totalVisitors: 0,
@@ -4153,7 +4418,7 @@ app.get('/api/admin/visitors', async (req, res) => {
   try {
     const range = req.query.range || 'all';
     const trendRange = req.query.trend || req.query.trendDays || 'all';
-    const cacheKey = `${range}:${trendRange}`;
+    const cacheKey = `${String(range).slice(0, 32)}:${String(trendRange).slice(0, 32)}`;
     const cached = adminVisitorsCache.get(cacheKey);
     if (cached && (Date.now() - cached.ts) < ADMIN_VISITORS_CACHE_TTL_MS) {
       const nowMs = Date.now();
@@ -4200,44 +4465,6 @@ app.get('/api/admin/visitors', async (req, res) => {
       logWhereClause = 'WHERE v.last_seen >= ?';
     }
 
-    const [rows] = await pool.query(`
-      SELECT 
-        v.*,
-        COALESCE(ip_counts.ip_total_visits, 1) AS ip_total_visits,
-        COALESCE(user_counts.user_total_visits, 0) AS user_total_visits
-      FROM visitor_logs v
-      LEFT JOIN (
-        SELECT ip_address, COUNT(*) AS ip_total_visits 
-        FROM visitor_logs 
-        GROUP BY ip_address
-      ) ip_counts ON v.ip_address = ip_counts.ip_address
-      LEFT JOIN (
-        SELECT candidate_email, COUNT(*) AS user_total_visits 
-        FROM visitor_logs 
-        WHERE candidate_email IS NOT NULL AND candidate_email != ''
-        GROUP BY candidate_email
-      ) user_counts ON v.candidate_email = user_counts.candidate_email
-      ${logWhereClause}
-      ORDER BY v.last_seen DESC 
-      LIMIT 500
-    `, whereParams);
-
-    // Summary KPIs
-    const [[summaryCounts]] = await pool.query(`
-      SELECT 
-        COUNT(*) as totalStoredSessions,
-        SUM(IF(last_seen >= ?, 1, 0)) as todayCount,
-        SUM(IF(last_seen >= ? AND last_seen < ?, 1, 0)) as yesterdayCount,
-        SUM(IF(last_seen >= ?, 1, 0)) as last7DaysCount,
-        SUM(IF(last_seen >= ?, 1, 0)) as last30DaysCount,
-        SUM(IF(is_registered = 1, 1, 0)) as registeredTotal,
-        SUM(IF(is_registered = 0, 1, 0)) as guestTotal,
-        SUM(IF(device_type = 'Desktop', 1, 0)) as desktopTotal,
-        SUM(IF(device_type IN ('Mobile', 'Tablet'), 1, 0)) as mobileTotal,
-        AVG(duration_seconds) as avgDurationSeconds
-      FROM visitor_logs
-    `, [todayStart, yesterdayStart, yesterdayEnd, sevenDaysAgo, thirtyDaysAgo]);
-
     // Daily traffic trend with customizable historical range (default: all time)
     let trendWhere = '';
     let trendParams = [];
@@ -4258,37 +4485,83 @@ app.get('/api/admin/visitors', async (req, res) => {
     }
     // If 'all', trendWhere is empty, returning all historical days from day 1
 
-    const [dailyTrend] = await pool.query(`
-      SELECT 
-        SUBSTRING(last_seen, 1, 10) as date,
-        COUNT(*) as total,
-        SUM(IF(is_registered = 1, 1, 0)) as registered,
-        SUM(IF(is_registered = 0, 1, 0)) as guests
-      FROM visitor_logs
-      ${trendWhere}
-      GROUP BY SUBSTRING(last_seen, 1, 10)
-      ORDER BY date ASC
-    `, trendParams);
+    // All independent analytics queries run in parallel (previously 5 sequential round-trips)
+    const [
+      [baseRows],
+      [[summaryCounts]],
+      [dailyTrend],
+      [topPages],
+      [topCountries],
+    ] = await Promise.all([
+      // Latest 500 sessions only (uses idx_visitor_last_seen). Per-IP / per-user visit totals are computed
+      // afterwards for just these rows instead of GROUP BY over the whole table.
+      pool.query(`
+        SELECT v.*
+        FROM visitor_logs v
+        ${logWhereClause}
+        ORDER BY v.last_seen DESC 
+        LIMIT 500
+      `, whereParams),
+      pool.query(`
+        SELECT 
+          COUNT(*) as totalStoredSessions,
+          SUM(IF(last_seen >= ?, 1, 0)) as todayCount,
+          SUM(IF(last_seen >= ? AND last_seen < ?, 1, 0)) as yesterdayCount,
+          SUM(IF(last_seen >= ?, 1, 0)) as last7DaysCount,
+          SUM(IF(last_seen >= ?, 1, 0)) as last30DaysCount,
+          SUM(IF(is_registered = 1, 1, 0)) as registeredTotal,
+          SUM(IF(is_registered = 0, 1, 0)) as guestTotal,
+          SUM(IF(device_type = 'Desktop', 1, 0)) as desktopTotal,
+          SUM(IF(device_type IN ('Mobile', 'Tablet'), 1, 0)) as mobileTotal,
+          AVG(duration_seconds) as avgDurationSeconds
+        FROM visitor_logs
+      `, [todayStart, yesterdayStart, yesterdayEnd, sevenDaysAgo, thirtyDaysAgo]),
+      pool.query(`
+        SELECT 
+          LEFT(last_seen, 10) as date,
+          COUNT(*) as total,
+          SUM(IF(is_registered = 1, 1, 0)) as registered,
+          SUM(IF(is_registered = 0, 1, 0)) as guests
+        FROM visitor_logs
+        ${trendWhere}
+        GROUP BY LEFT(last_seen, 10)
+        ORDER BY date ASC
+      `, trendParams),
+      pool.query(`
+        SELECT current_page as page, COUNT(*) as count 
+        FROM visitor_logs 
+        ${whereClause}
+        GROUP BY current_page 
+        ORDER BY count DESC 
+        LIMIT 8
+      `, whereParams),
+      pool.query(`
+        SELECT country, COUNT(*) as count 
+        FROM visitor_logs 
+        ${whereClause}
+        GROUP BY country 
+        ORDER BY count DESC 
+        LIMIT 8
+      `, whereParams),
+    ]);
 
-    // Top Pages visited
-    const [topPages] = await pool.query(`
-      SELECT current_page as page, COUNT(*) as count 
-      FROM visitor_logs 
-      ${whereClause}
-      GROUP BY current_page 
-      ORDER BY count DESC 
-      LIMIT 8
-    `, whereParams);
-
-    // Top Countries / Geographies
-    const [topCountries] = await pool.query(`
-      SELECT country, COUNT(*) as count 
-      FROM visitor_logs 
-      ${whereClause}
-      GROUP BY country 
-      ORDER BY count DESC 
-      LIMIT 8
-    `, whereParams);
+    const uniqueIps = [...new Set(baseRows.map((r) => r.ip_address).filter(Boolean))];
+    const uniqueEmails = [...new Set(baseRows.map((r) => r.candidate_email).filter((e) => e && String(e).trim() !== ''))];
+    const [ipCountRows, userCountRows] = await Promise.all([
+      uniqueIps.length > 0
+        ? pool.query('SELECT ip_address, COUNT(*) AS c FROM visitor_logs WHERE ip_address IN (?) GROUP BY ip_address', [uniqueIps]).then(([r]) => r)
+        : Promise.resolve([]),
+      uniqueEmails.length > 0
+        ? pool.query('SELECT candidate_email, COUNT(*) AS c FROM visitor_logs WHERE candidate_email IN (?) GROUP BY candidate_email', [uniqueEmails]).then(([r]) => r)
+        : Promise.resolve([]),
+    ]);
+    const ipCountMap = new Map(ipCountRows.map((r) => [r.ip_address, Number(r.c || 0)]));
+    const userCountMap = new Map(userCountRows.map((r) => [String(r.candidate_email).toLowerCase(), Number(r.c || 0)]));
+    const rows = baseRows.map((r) => ({
+      ...r,
+      ip_total_visits: ipCountMap.get(r.ip_address) || 1,
+      user_total_visits: r.candidate_email ? (userCountMap.get(String(r.candidate_email).toLowerCase()) || 0) : 0,
+    }));
 
     const nowMs = Date.now();
     const activeList = Array.from(activeVisitors.entries())
@@ -4335,6 +4608,14 @@ app.get('/api/admin/visitors', async (req, res) => {
       topPages,
       topCountries
     };
+    // Bounded cache: evict expired entries and cap total keys
+    for (const [k, v] of adminVisitorsCache.entries()) {
+      if (Date.now() - v.ts > ADMIN_VISITORS_CACHE_TTL_MS) adminVisitorsCache.delete(k);
+    }
+    if (adminVisitorsCache.size >= 50) {
+      const oldestKey = adminVisitorsCache.keys().next().value;
+      if (oldestKey) adminVisitorsCache.delete(oldestKey);
+    }
     adminVisitorsCache.set(cacheKey, { ts: Date.now(), payload });
     res.json(payload);
   } catch (err) {
@@ -4346,11 +4627,12 @@ app.get('/api/admin/visitors', async (req, res) => {
 app.delete('/api/admin/visitors/purge', authenticateAdmin, async (req, res) => {
   try {
     const { days } = req.query;
+    adminVisitorsCache.clear();
     if (days === 'all') {
       await pool.query('TRUNCATE TABLE visitor_logs');
       return res.json({ success: true, message: 'All visitor telemetry logs have been cleared successfully.' });
     }
-    const daysNum = parseInt(days || '30', 10);
+    const daysNum = Math.max(0, parseInt(days || '30', 10) || 30);
     const cutoffDate = new Date(Date.now() - daysNum * 24 * 60 * 60 * 1000).toISOString();
     const [result] = await pool.query('DELETE FROM visitor_logs WHERE last_seen < ?', [cutoffDate]);
     res.json({ success: true, deletedCount: result.affectedRows, message: `Purged logs older than ${daysNum} days.` });
@@ -4397,8 +4679,12 @@ app.get('/api/admin/audit-logs', async (req, res) => {
 
     // Filter by Calendar Year (e.g. 2026, 2025, 2024)
     if (year && year !== 'all') {
-      whereConditions.push('YEAR(created_at) = ?');
-      queryParams.push(parseInt(year, 10));
+      // created_at is an ISO-8601 string, so a lexical range keeps idx_audit_created_at usable (YEAR() forced a full scan)
+      const yearNum = parseInt(year, 10);
+      if (Number.isFinite(yearNum)) {
+        whereConditions.push('created_at >= ? AND created_at < ?');
+        queryParams.push(`${yearNum}-01-01`, `${yearNum + 1}-01-01`);
+      }
     }
 
     // Filter by Date Range Preset
@@ -4426,7 +4712,7 @@ app.get('/api/admin/audit-logs', async (req, res) => {
     // Keyword Search
     if (search && search.trim()) {
       const q = `%${search.trim().toLowerCase()}%`;
-      whereConditions.push('(LOWER(actor_name) LIKE ? OR LOWER(actor_email) LIKE ? OR LOWER(action_title) LIKE ? OR LOWER(details_text) LIKE ? OR ip_address LIKE ?)');
+      whereConditions.push('(actor_name LIKE ? OR actor_email LIKE ? OR action_title LIKE ? OR details_text LIKE ? OR ip_address LIKE ?)');
       queryParams.push(q, q, q, q, q);
     }
 
@@ -4446,12 +4732,12 @@ app.get('/api/admin/audit-logs', async (req, res) => {
 
     // Available Distinct Years in Vault
     const [yearRows] = await pool.query(`
-      SELECT DISTINCT YEAR(created_at) as yr 
+      SELECT DISTINCT LEFT(created_at, 4) as yr 
       FROM activity_audit_logs 
       WHERE created_at IS NOT NULL 
       ORDER BY yr DESC
     `);
-    const availableYears = yearRows.map(r => r.yr).filter(Boolean);
+    const availableYears = yearRows.map(r => parseInt(r.yr, 10)).filter((y) => Number.isFinite(y) && y > 2000);
 
     // Global Summary Counts across all logs
     const [[summaryCounts]] = await pool.query(`
@@ -4563,26 +4849,39 @@ app.get('/api/results', async (req, res) => {
     if (onlyMine) {
       // Caller's own attempts only (used for personal history / dashboard / attempt counting)
       if (!callerEmail) return res.json([]);
-      whereClause = 'WHERE LOWER(r.candidate_email) = ?';
+      whereClause = 'WHERE r.candidate_email = ?';
       queryParams.push(callerEmail);
     } else if (!isAdmin) {
       // Admin sees ALL submissions (including practice & untimed tests).
       // For non-admins, exclude unranked practice tests from public lists, but allow candidates to see their own attempts.
       if (callerEmail) {
-        whereClause = `WHERE (q.quiz_type IS NULL OR q.quiz_type != 'unranked_practice' OR LOWER(r.candidate_email) = ?)`;
+        whereClause = `WHERE (q.quiz_type IS NULL OR q.quiz_type != 'unranked_practice' OR r.candidate_email = ?)`;
         queryParams.push(callerEmail);
       } else {
         whereClause = `WHERE (q.quiz_type IS NULL OR q.quiz_type != 'unranked_practice')`;
       }
     }
 
+    // Only pull the heavy user_answers_json LONGTEXT for rows the caller is actually allowed to see
+    let answersSelect = 'NULL AS user_answers_json';
+    const answersParams = [];
+    if (isAdmin || onlyMine) {
+      answersSelect = 'r.user_answers_json';
+    } else if (callerEmail) {
+      answersSelect = 'IF(r.candidate_email = ?, r.user_answers_json, NULL) AS user_answers_json';
+      answersParams.push(callerEmail);
+    }
+
     const [rows] = await pool.query(
-      `SELECT r.*, COALESCE(q.title, r.quiz_title) AS current_quiz_title 
+      `SELECT r.id, r.quiz_id, r.quiz_title, r.candidate_name, r.candidate_email, r.topic, r.score, r.max_score,
+              r.percentage, r.passed, r.time_spent_seconds, r.correct_answers, r.wrong_answers, r.skipped_questions,
+              r.attempted_at, ${answersSelect},
+              COALESCE(q.title, r.quiz_title) AS current_quiz_title 
        FROM results r 
        LEFT JOIN quizzes q ON r.quiz_id = q.id 
        ${whereClause}
        ORDER BY r.percentage DESC, r.time_spent_seconds ASC LIMIT ? OFFSET ?`,
-      [...queryParams, limit, offset]
+      [...answersParams, ...queryParams, limit, offset]
     );
 
     const results = rows.map(r => {
@@ -4617,6 +4916,8 @@ app.get('/api/results', async (req, res) => {
 
 app.post('/api/results', async (req, res) => {
   let submissionLockKey = null;
+  let submissionDbLockName = null;
+  let submissionDbLockConn = null;
   try {
     const isAdmin = isAdminAuthenticatedRequest(req);
     const authenticatedCandidate = getAuthenticatedCandidate(req);
@@ -4646,6 +4947,11 @@ app.post('/api/results', async (req, res) => {
         return res.status(409).json({ error: 'Submission is already being processed. Please wait a moment.' });
       }
       activeResultSubmissions.add(submissionLockKey);
+      submissionDbLockName = buildSubmissionLockName(r.quizId, lockIdentity);
+      submissionDbLockConn = await acquireSubmissionDbLock(submissionDbLockName, 5);
+      if (!submissionDbLockConn) {
+        return res.status(409).json({ error: 'Submission is already being processed. Please wait a moment.' });
+      }
     }
 
     let finalScore = Number(r.score || 0);
@@ -4719,7 +5025,7 @@ app.post('/api/results', async (req, res) => {
 
         if (effectiveLimit > 0 && effectiveCandidateEmail) {
           const [attemptRows] = await pool.query(
-            'SELECT COUNT(*) AS cnt FROM results WHERE quiz_id = ? AND LOWER(candidate_email) = LOWER(?)',
+            'SELECT COUNT(*) AS cnt FROM results WHERE quiz_id = ? AND candidate_email = ?',
             [quiz.id, effectiveCandidateEmail]
           );
           const previousCount = Number(attemptRows[0]?.cnt || 0);
@@ -4848,7 +5154,7 @@ app.post('/api/results', async (req, res) => {
       ON DUPLICATE KEY UPDATE
         score=?, percentage=?, passed=?, time_spent_seconds=?, correct_answers=?, wrong_answers=?, skipped_questions=?, user_answers_json=?`,
       [
-        safeResultId, r.quizId, r.quizTitle, effectiveCandidateName, effectiveCandidateEmail || null, r.topic, finalScore, finalMaxScore, finalPercentage,
+        safeResultId, r.quizId, r.quizTitle, effectiveCandidateName, effectiveCandidateEmail ? String(effectiveCandidateEmail).toLowerCase().trim() : null, r.topic, finalScore, finalMaxScore, finalPercentage,
         finalPassed ? 1 : 0, safeTimeSpent, finalCorrectAnswers, finalWrongAnswers, finalSkippedQuestions, JSON.stringify(r.userAnswers || {}), safeAttemptedAt,
         finalScore, finalPercentage, finalPassed ? 1 : 0, safeTimeSpent, finalCorrectAnswers, finalWrongAnswers, finalSkippedQuestions, JSON.stringify(r.userAnswers || {})
       ]
@@ -4888,6 +5194,7 @@ app.post('/api/results', async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: err.message });
   } finally {
+    if (submissionDbLockConn) await releaseSubmissionDbLock(submissionDbLockConn, submissionDbLockName);
     if (submissionLockKey) activeResultSubmissions.delete(submissionLockKey);
   }
 });
@@ -4895,41 +5202,49 @@ app.post('/api/results', async (req, res) => {
 // 3. Admin Executive Stats Endpoint
 app.get('/api/admin/stats', async (req, res) => {
   try {
-    const [[{ totalUsers }]] = await pool.query('SELECT COUNT(*) as totalUsers FROM users');
-    const [[{ totalQuizzes }]] = await pool.query('SELECT COUNT(*) as totalQuizzes FROM quizzes');
-    const [[{ totalAttempts }]] = await pool.query('SELECT COUNT(*) as totalAttempts FROM results');
-    const [[{ avgScore }]] = await pool.query('SELECT IFNULL(AVG(percentage), 0) as avgScore FROM results');
-    const [[{ passedAttempts }]] = await pool.query('SELECT COUNT(*) as passedAttempts FROM results WHERE passed = 1');
-    const [recentResults] = await pool.query('SELECT * FROM results ORDER BY attempted_at DESC LIMIT 10');
+    // Run all independent aggregate queries in parallel (previously 10 sequential round-trips)
+    const [
+      [[{ totalUsers }]],
+      [[{ totalQuizzes }]],
+      [[resultAgg]],
+      [recentResults],
+      [[{ totalVisitors }]],
+      [topPerformers],
+      [[weekAgg]],
+    ] = await Promise.all([
+      pool.query('SELECT COUNT(*) as totalUsers FROM users'),
+      pool.query('SELECT COUNT(*) as totalQuizzes FROM quizzes'),
+      pool.query('SELECT COUNT(*) AS totalAttempts, IFNULL(AVG(percentage), 0) AS avgScore, IFNULL(SUM(passed = 1), 0) AS passedAttempts FROM results'),
+      pool.query('SELECT id, candidate_name, quiz_title, score, max_score, percentage, passed, attempted_at FROM results ORDER BY attempted_at DESC LIMIT 10'),
+      pool.query('SELECT COUNT(*) as totalVisitors FROM site_visits'),
+      pool.query(`
+        SELECT candidate_name as candidateName, candidate_email as candidateEmail, COUNT(*) as attemptsCount, AVG(percentage) as avgScore 
+        FROM results 
+        GROUP BY candidate_name, candidate_email 
+        ORDER BY avgScore DESC, attemptsCount DESC 
+        LIMIT 5
+      `),
+      pool.query(`
+        SELECT
+          IFNULL(SUM(attempted_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)), 0) AS attemptsThisWeek,
+          IFNULL(SUM(attempted_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 14 DAY) AND attempted_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)), 0) AS attemptsLastWeek
+        FROM results
+        WHERE attempted_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 14 DAY)
+      `),
+    ]);
+    const totalAttempts = Number(resultAgg?.totalAttempts || 0);
+    const avgScore = Number(resultAgg?.avgScore || 0);
+    const passedAttempts = Number(resultAgg?.passedAttempts || 0);
+    const attemptsThisWeek = Number(weekAgg?.attemptsThisWeek || 0);
+    const attemptsLastWeek = Number(weekAgg?.attemptsLastWeek || 0);
 
     // 1. Visitor Counts
-    const [[{ totalVisitors }]] = await pool.query('SELECT COUNT(*) as totalVisitors FROM site_visits');
     const nowMs = Date.now();
     const activeVisitorsCount = Array.from(activeVisitors.values()).filter(
       v => v.role !== 'admin' && (nowMs - v.lastSeen < 45000)
     ).length;
     const activeExamsCount = Array.from(activeSessions.values()).filter(s => (nowMs - s.lastSeen) <= 3 * 60 * 1000).length;
 
-    // 2. Top Performers (Top 5 average scores)
-    const [topPerformers] = await pool.query(`
-      SELECT candidate_name as candidateName, candidate_email as candidateEmail, COUNT(*) as attemptsCount, AVG(percentage) as avgScore 
-      FROM results 
-      GROUP BY candidate_name, candidate_email 
-      ORDER BY avgScore DESC, attemptsCount DESC 
-      LIMIT 5
-    `);
-
-    // 3. Weekly Trends Comparison (using UTC_TIMESTAMP to align with client ISO strings)
-    const [[{ attemptsThisWeek }]] = await pool.query(`
-      SELECT COUNT(*) as attemptsThisWeek 
-      FROM results 
-      WHERE attempted_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)
-    `);
-    const [[{ attemptsLastWeek }]] = await pool.query(`
-      SELECT COUNT(*) as attemptsLastWeek 
-      FROM results 
-      WHERE attempted_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 14 DAY) AND attempted_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)
-    `);
 
     // 4. Live Activity Feed (Persistent MySQL Audit Logs + Active Exam Sessions + Recent Submissions)
     const liveSessionsList = Array.from(activeSessions.values()).map(s => ({
@@ -5136,7 +5451,7 @@ app.delete('/api/results/candidate/:email', authenticateAdmin, async (req, res) 
       return res.status(400).json({ error: 'Valid candidate email or identifier required' });
     }
     const [result] = await pool.query(
-      'DELETE FROM results WHERE LOWER(TRIM(candidate_email)) = ? OR (candidate_email IS NULL AND candidate_name = ?)',
+      'DELETE FROM results WHERE candidate_email = ? OR (candidate_email IS NULL AND candidate_name = ?)',
       [rawEmail.toLowerCase(), rawEmail]
     );
 
@@ -5364,13 +5679,14 @@ app.delete('/api/bookmarks/:questionId', bookmarksLimiter, async (req, res) => {
 
   try {
     const [[existingBm]] = safeQuizId
-      ? await pool.query('SELECT quiz_title, question_data_json FROM bookmarks WHERE uid = ? AND quiz_id = ? AND question_id = ? LIMIT 1', [effectiveUid, safeQuizId, safeQuestionId])
-      : await pool.query('SELECT quiz_title, question_data_json FROM bookmarks WHERE uid = ? AND question_id = ? LIMIT 1', [effectiveUid, safeQuestionId]);
+      ? await pool.query('SELECT quiz_title, question_json FROM bookmarks WHERE uid = ? AND quiz_id = ? AND question_id = ? LIMIT 1', [effectiveUid, safeQuizId, safeQuestionId])
+      : await pool.query('SELECT quiz_title, question_json FROM bookmarks WHERE uid = ? AND question_id = ? LIMIT 1', [effectiveUid, safeQuestionId]);
 
     let qSnippet = '';
     try {
-      const parsed = existingBm?.question_data_json ? JSON.parse(existingBm.question_data_json) : null;
-      qSnippet = parsed?.text ? String(parsed.text).replace(/\s+/g, ' ').trim().slice(0, 100) : '';
+      const parsed = existingBm?.question_json ? JSON.parse(existingBm.question_json) : null;
+      const rawText = parsed?.text || parsed?.questionText || parsed?.questionEnglish || '';
+      qSnippet = rawText ? String(rawText).replace(/\s+/g, ' ').trim().slice(0, 100) : '';
     } catch { }
 
     if (safeQuizId) {
@@ -5401,12 +5717,67 @@ app.delete('/api/bookmarks/:questionId', bookmarksLimiter, async (req, res) => {
 // 1. PROMOTIONAL BANNERS & SPOTLIGHT API
 // ==========================================
 let publicBannersCache = new Map();
+const bannerImageCache = new Map(); // id -> { contentType, buffer, version }
+
+function toBannerPublicImageUrl(id, rawImageUrl) {
+  if (typeof rawImageUrl === 'string' && rawImageUrl.startsWith('data:image/')) {
+    const version = crypto.createHash('sha1').update(rawImageUrl).digest('hex').slice(0, 10);
+    return `/api/banners/${id}/image?v=${version}`;
+  }
+  return rawImageUrl;
+}
+
+app.get('/api/banners/:id/image', async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isFinite(id) || id <= 0) {
+      return res.status(400).end();
+    }
+
+    let cached = bannerImageCache.get(id);
+    if (!cached) {
+      const [[row]] = await pool.query('SELECT image_url FROM banners WHERE id = ? LIMIT 1', [id]);
+      if (!row || !row.image_url) {
+        return res.status(404).end();
+      }
+      const raw = String(row.image_url).trim();
+      const match = /^data:(image\/(?:png|jpeg|jpg|webp|gif));base64,(.+)$/i.exec(raw);
+      if (!match) {
+        if (raw.startsWith('https://') || raw.startsWith('http://') || (raw.startsWith('/') && !raw.startsWith('//'))) {
+          return res.redirect(302, raw);
+        }
+        return res.status(404).end();
+      }
+      const contentType = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
+      const buffer = Buffer.from(match[2], 'base64');
+      const version = crypto.createHash('sha1').update(raw).digest('hex').slice(0, 10);
+      if (bannerImageCache.size >= 50) {
+        const oldestKey = bannerImageCache.keys().next().value;
+        if (oldestKey !== undefined) bannerImageCache.delete(oldestKey);
+      }
+      cached = { contentType, buffer, version };
+      bannerImageCache.set(id, cached);
+    }
+
+    res.setHeader('Content-Type', cached.contentType);
+    res.setHeader('Content-Length', cached.buffer.length);
+    res.setHeader('ETag', `"banner-${id}-${cached.version}"`);
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    if (req.headers['if-none-match'] === `"banner-${id}-${cached.version}"`) {
+      return res.status(304).end();
+    }
+    return res.send(cached.buffer);
+  } catch (err) {
+    console.error('[GET /api/banners/:id/image] error:', err.message);
+    return res.status(500).end();
+  }
+});
 
 app.get('/api/banners', async (req, res) => {
   try {
     const showAll = req.query.all === 'true' && isAdminAuthenticatedRequest(req);
     const slot = req.query.slot; // 'hero' | 'header_ad' | 'catalog_ad' | 'header_ad,catalog_ad'
-    const cacheKey = showAll ? null : String(slot || '__all__');
+    const cacheKey = showAll ? null : String(slot || '__all__').slice(0, 80);
 
     if (cacheKey && publicBannersCache.has(cacheKey)) {
       const cached = publicBannersCache.get(cacheKey);
@@ -5440,7 +5811,7 @@ app.get('/api/banners', async (req, res) => {
       id: r.id,
       title: r.title,
       subtitle: r.subtitle,
-      imageUrl: r.image_url,
+      imageUrl: toBannerPublicImageUrl(r.id, r.image_url),
       badgeText: r.badge_text,
       ctaText: r.cta_text,
       ctaLink: r.cta_link,
@@ -5454,6 +5825,14 @@ app.get('/api/banners', async (req, res) => {
     }));
 
     if (cacheKey) {
+      // Bounded cache: arbitrary ?slot= values must never grow memory without limit
+      for (const [k, v] of publicBannersCache.entries()) {
+        if (Date.now() - v.ts > 60000) publicBannersCache.delete(k);
+      }
+      if (publicBannersCache.size >= 50) {
+        const oldestKey = publicBannersCache.keys().next().value;
+        if (oldestKey) publicBannersCache.delete(oldestKey);
+      }
       publicBannersCache.set(cacheKey, { ts: Date.now(), data: payload });
       res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
     }
@@ -5514,7 +5893,7 @@ app.post('/api/banners', authenticateAdmin, async (req, res) => {
         imageOnly ? 1 : 0,
       ]
     );
-    publicBannersCache.clear();
+    publicBannersCache.clear(); bannerImageCache.clear();
     res.json({ success: true, id: result.insertId });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -5537,6 +5916,16 @@ app.put('/api/banners/:id', authenticateAdmin, async (req, res) => {
     const cleanCta = typeof ctaText === 'string' ? ctaText.trim() : '';
     const safeCtaLink = ctaLink && isSafeNavUrl(ctaLink) ? String(ctaLink).trim() : '/';
 
+    // If admin edited metadata without replacing the image, keep the stored image_url intact
+    const isSelfImageProxy = typeof imageUrl === 'string' && imageUrl.trim().startsWith(`/api/banners/${id}/image`);
+    let finalImageUrl = imageUrl || '';
+    if (isSelfImageProxy) {
+      const [[existing]] = await pool.query('SELECT image_url FROM banners WHERE id = ? LIMIT 1', [id]);
+      if (existing?.image_url) {
+        finalImageUrl = existing.image_url;
+      }
+    }
+
     await pool.query(
       `UPDATE banners 
        SET title = ?,
@@ -5555,7 +5944,7 @@ app.put('/api/banners/:id', authenticateAdmin, async (req, res) => {
       [
         cleanTitle,
         cleanSubtitle,
-        imageUrl || '',
+        finalImageUrl,
         cleanBadge,
         cleanCta,
         safeCtaLink,
@@ -5568,7 +5957,7 @@ app.put('/api/banners/:id', authenticateAdmin, async (req, res) => {
         id,
       ]
     );
-    publicBannersCache.clear();
+    publicBannersCache.clear(); bannerImageCache.clear();
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -5580,7 +5969,7 @@ app.patch('/api/banners/:id/toggle', authenticateAdmin, async (req, res) => {
   try {
     const [[bRow]] = await pool.query('SELECT title, is_active FROM banners WHERE id = ? LIMIT 1', [id]);
     await pool.query('UPDATE banners SET is_active = NOT is_active WHERE id = ?', [id]);
-    publicBannersCache.clear();
+    publicBannersCache.clear(); bannerImageCache.clear();
     const nowActive = bRow ? !Boolean(bRow.is_active) : true;
     recordAuditLog({
       eventType: 'admin_action',
@@ -5602,7 +5991,7 @@ app.delete('/api/banners/:id', authenticateAdmin, async (req, res) => {
   try {
     const [[bRow]] = await pool.query('SELECT title FROM banners WHERE id = ? LIMIT 1', [id]);
     await pool.query('DELETE FROM banners WHERE id = ?', [id]);
-    publicBannersCache.clear();
+    publicBannersCache.clear(); bannerImageCache.clear();
     recordAuditLog({
       eventType: 'admin_action',
       severity: 'warning',
@@ -5643,7 +6032,7 @@ app.get('/api/discussions', async (req, res) => {
       params.push(quizId);
     }
     if (userEmail) {
-      conditions.push('LOWER(d.user_email) = LOWER(?)');
+      conditions.push('d.user_email = ?');
       params.push(userEmail);
     }
 
@@ -5741,9 +6130,11 @@ app.get('/api/admin/discussions', authenticateAdmin, async (req, res) => {
   try {
     const limit = Math.min(200, Math.max(1, parseInt(req.query.limit || '100', 10)));
     const [rows] = await pool.query(
-      `SELECT d.*, q.title AS quiz_title
+      `SELECT d.*, q.title AS quiz_title,
+              qs.question_text, qs.question_english, qs.question_hindi
        FROM question_discussions d
        LEFT JOIN quizzes q ON d.quiz_id = q.id
+       LEFT JOIN questions qs ON qs.id = d.question_id AND qs.quiz_id = d.quiz_id
        ORDER BY d.created_at DESC LIMIT ?`,
       [limit]
     );
@@ -5837,7 +6228,7 @@ app.delete('/api/discussions/:id', authenticateAdmin, async (req, res) => {
       actorName: req.adminUser?.name || 'Evalnium Admin',
       actorRole: 'admin',
       actionTitle: `🗑️ Discussion Deleted: "${commentPreview.slice(0, 60)}" (Author: ${existingRow?.user_name || 'Unknown'})`,
-      detailsText: `Comment ID: ${id} | Full Text: "${commentPreview}" | Author: ${existingRow?.user_name || 'Unknown'} (${existingRow?.user_email || 'N/A'}) | Quiz: "${existingRow?.quiz_title || existingRow?.quiz_id || 'N/A'}" | Q.${existingRow?.question_id || 'N/A'} | Likes: ${existingRow?.likes || 0} | Device: ${describeDevice(req)}`,
+      detailsText: `Comment ID: ${id} | Full Text: "${commentPreview}" | Author: ${existingRow?.user_name || 'Unknown'} (${existingRow?.user_email || 'N/A'}) | Quiz: "${existingRow?.quiz_title || existingRow?.quiz_id || 'N/A'}" | Q.${existingRow?.question_id || 'N/A'} | Likes: ${existingRow?.likes_count || 0} | Device: ${describeDevice(req)}`,
       ipAddress: req.ip || '127.0.0.1',
       metadata: existingRow ? {
         commentId: Number(id),
@@ -5847,7 +6238,7 @@ app.delete('/api/discussions/:id', authenticateAdmin, async (req, res) => {
         quizId: existingRow.quiz_id,
         quizTitle: existingRow.quiz_title || null,
         questionId: existingRow.question_id,
-        likes: existingRow.likes || 0,
+        likes: existingRow.likes_count || 0,
         deletedComment: existingRow.comment
       } : { commentId: Number(id) }
     });
@@ -6342,6 +6733,8 @@ app.put('/api/admin/email/templates/:id', authenticateAdmin, async (req, res) =>
         String(id).slice(0, 50)
       ]
     );
+
+    invalidateEmailTemplateCache(String(id).slice(0, 50));
 
     if (result.affectedRows === 0) {
       return res.status(404).json({ success: false, error: 'Email template not found.' });
@@ -7726,6 +8119,9 @@ function getIndexHtmlPath() {
 
 let cachedIndexHtml = { path: null, mtimeMs: 0, content: null };
 let seoQuizzesCache = { fetchedAt: 0, rows: [] };
+function invalidateSeoQuizzesCache() {
+  seoQuizzesCache = { fetchedAt: 0, rows: [] };
+}
 
 function readIndexHtmlCached() {
   const indexPath = getIndexHtmlPath();
@@ -7842,7 +8238,7 @@ app.get(['/', '/exams', '/rankings', '/doubts', '/about', '/resources', '/books'
 
     if (reqPath === '/resources' || reqPath === '/books') {
       let publishedRes = seoResourcesCache.rows;
-      if (Date.now() - seoResourcesCache.fetchedAt > 60000 || publishedRes.length === 0) {
+      if (Date.now() - seoResourcesCache.fetchedAt > 60000) {
         const [rows] = await pool.query(
           'SELECT id, resource_type, title, subtitle, exam_tag, description FROM lis_resources WHERE is_published = 1 ORDER BY is_featured DESC, sort_order ASC LIMIT 60'
         );
@@ -7869,7 +8265,7 @@ app.get(['/', '/exams', '/rankings', '/doubts', '/about', '/resources', '/books'
       }
     } else if (reqPath === '/' || reqPath === '/exams') {
       let publishedQuizzes = seoQuizzesCache.rows;
-      if (Date.now() - seoQuizzesCache.fetchedAt > 60000 || publishedQuizzes.length === 0) {
+      if (Date.now() - seoQuizzesCache.fetchedAt > 60000) {
         const [rows] = await pool.query(
           'SELECT id, slug, title, topic, time_limit_minutes FROM quizzes WHERE is_published = 1 ORDER BY updated_at DESC LIMIT 25'
         );
@@ -7898,7 +8294,7 @@ app.get(['/', '/exams', '/rankings', '/doubts', '/about', '/resources', '/books'
       }
     } else if (reqPath === '/jobs') {
       let publishedJobs = seoJobsCache.rows;
-      if (Date.now() - seoJobsCache.fetchedAt > 60000 || publishedJobs.length === 0) {
+      if (Date.now() - seoJobsCache.fetchedAt > 60000) {
         const [rows] = await pool.query(
           'SELECT id, slug, category, title, organization, location, state, qualification, pay_scale, last_date, event_date FROM lis_jobs WHERE is_published = 1 ORDER BY is_featured DESC, created_at DESC LIMIT 40'
         );
@@ -8045,6 +8441,7 @@ app.get('/jobs/:identifier', async (req, res, next) => {
         extraJsonLd,
         seoBodyHtml,
       });
+      if (!html) return next();
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       return res.send(html);
     }
@@ -8113,6 +8510,7 @@ app.get('/exam/:identifier', async (req, res, next) => {
         seoBodyHtml
       });
 
+      if (!html) return next();
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       return res.send(html);
     }

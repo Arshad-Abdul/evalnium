@@ -1,4 +1,4 @@
-import React, { useEffect, useState, lazy, Suspense } from 'react';
+import React, { useEffect, useMemo, useState, lazy, Suspense } from 'react';
 import type { Quiz, QuizAttemptResult } from '../../types/quiz';
 import { Search, BookOpen, Clock, Play, History, X, Lock, Award, AlertCircle, LayoutGrid, List, Calendar, Share2, Check, ArrowLeft, FolderOpen, ChevronRight, ChevronDown } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -54,6 +54,19 @@ interface TopicCatalogProps {
   onSelectQuiz: (quiz: Quiz) => void;
   onRequireAuth?: () => void;
 }
+
+const normalizeTopic = (value?: string) => (value || '').replace(/\s+/g, ' ').trim();
+const resolveCatalogCategory = (q: Quiz): string => {
+  const explicit = (q.category || '').replace(/\s+/g, ' ').trim();
+  if (explicit && explicit.toLowerCase() !== 'general' && explicit.toLowerCase() !== 'auto') {
+    return explicit;
+  }
+  const title = (q.title || '').toLowerCase();
+  if (q.quizType === 'live_contest') return 'Live Contest';
+  if (q.quizType === 'scheduled_unlock' || /daily\s*quiz|\bday[\s-]*\d+/i.test(title)) return 'Daily Quiz';
+  if (/\bpyq\b|previous\s*year|solved\s*paper|\b20\d\d\s*pyq\b/i.test(title)) return 'PYQ Archive';
+  return 'Topic & Practice Tests';
+};
 
 export const TopicCatalog: React.FC<TopicCatalogProps> = ({
   quizzes,
@@ -152,26 +165,17 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
     );
   };
 
-  const myAttempts = attemptsHistory.filter(attempt => {
+  const myAttempts = useMemo(() => attemptsHistory.filter(attempt => {
     if (!currentUser) return false;
     if (currentUser.email && attempt.candidateEmail) {
       return attempt.candidateEmail.toLowerCase().trim() === currentUser.email.toLowerCase().trim();
     }
     return Boolean(currentUser.name && attempt.candidateName.trim().toLowerCase() === currentUser.name.trim().toLowerCase());
-  });
+  }), [attemptsHistory, currentUser]);
 
-  const normalizeTopic = (value?: string) => (value || '').replace(/\s+/g, ' ').trim();
-  const resolveCatalogCategory = (q: Quiz): string => {
-    const explicit = (q.category || '').replace(/\s+/g, ' ').trim();
-    if (explicit && explicit.toLowerCase() !== 'general' && explicit.toLowerCase() !== 'auto') {
-      return explicit;
-    }
-    const title = (q.title || '').toLowerCase();
-    if (q.quizType === 'live_contest') return 'Live Contest';
-    if (q.quizType === 'scheduled_unlock' || /daily\s*quiz|\bday[\s-]*\d+/i.test(title)) return 'Daily Quiz';
-    if (/\bpyq\b|previous\s*year|solved\s*paper|\b20\d\d\s*pyq\b/i.test(title)) return 'PYQ Archive';
-    return 'Topic & Practice Tests';
-  };
+  // Coarse (1-minute) clock so time-based memoized values (publishAt / 48h "new" /
+  // live-contest windows) still refresh on later renders without recomputing per keystroke.
+  const minuteBucket = Math.floor(Date.now() / 60000);
 
   const getCategoryMeta = (catName: string) => {
     const lower = catName.toLowerCase();
@@ -203,7 +207,7 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
     };
   };
 
-  const publishedQuizzes = quizzes.filter(q => {
+  const publishedQuizzes = useMemo(() => quizzes.filter(q => {
     if (!q.isPublished) return false;
     if (q.publishAt) {
       const pubMs = parseISTDateMs(q.publishAt);
@@ -217,81 +221,88 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
       }
     }
     return true;
-  });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [quizzes, currentUser, minuteBucket]);
 
-  const categoryMap = publishedQuizzes.reduce<Record<string, Quiz[]>>((acc, q) => {
+  const categoryMap = useMemo(() => publishedQuizzes.reduce<Record<string, Quiz[]>>((acc, q) => {
     const cat = resolveCatalogCategory(q);
     if (!acc[cat]) acc[cat] = [];
     acc[cat].push(q);
     return acc;
-  }, {});
+  }, {}), [publishedQuizzes]);
 
-  const attemptedQuizIds = new Set(myAttempts.map((a) => a.quizId));
+  const attemptedQuizIds = useMemo(() => new Set(myAttempts.map((a) => a.quizId)), [myAttempts]);
   const nowMs = Date.now();
-  const FORTY_EIGHT_HOURS_MS = 48 * 60 * 60 * 1000;
 
-  const preferredOrder = ['Live Contest', 'Daily Quiz', 'PYQ Archive', 'Full Mock Test', 'Topic & Practice Tests'];
-  const categoryFolders = Object.entries(categoryMap)
-    .sort(([a], [b]) => {
-      const ia = preferredOrder.indexOf(a);
-      const ib = preferredOrder.indexOf(b);
-      if (ia !== -1 && ib !== -1) return ia - ib;
-      if (ia !== -1) return -1;
-      if (ib !== -1) return 1;
-      return a.localeCompare(b);
-    })
-    .map(([name, items]) => {
-      let newCount = 0;
-      let hasLiveContest = false;
-      let latestQuiz: Quiz | null = null;
-      let latestMs = 0;
+  const categoryFolders = useMemo(() => {
+    const FORTY_EIGHT_HOURS_MS = 48 * 60 * 60 * 1000;
+    const preferredOrder = ['Live Contest', 'Daily Quiz', 'PYQ Archive', 'Full Mock Test', 'Topic & Practice Tests'];
+    const folderNowMs = Date.now();
+    return Object.entries(categoryMap)
+      .sort(([a], [b]) => {
+        const ia = preferredOrder.indexOf(a);
+        const ib = preferredOrder.indexOf(b);
+        if (ia !== -1 && ib !== -1) return ia - ib;
+        if (ia !== -1) return -1;
+        if (ib !== -1) return 1;
+        return a.localeCompare(b);
+      })
+      .map(([name, items]) => {
+        let newCount = 0;
+        let hasLiveContest = false;
+        let latestQuiz: Quiz | null = null;
+        let latestMs = 0;
 
-      for (const item of items) {
-        const refMs = item.publishAt
-          ? parseISTDateMs(item.publishAt)
-          : (item.createdAt ? new Date(item.createdAt).getTime() : 0);
-        if (!isNaN(refMs) && refMs > 0) {
-          if (nowMs >= refMs && nowMs - refMs <= FORTY_EIGHT_HOURS_MS) {
-            newCount++;
+        for (const item of items) {
+          const refMs = item.publishAt
+            ? parseISTDateMs(item.publishAt)
+            : (item.createdAt ? new Date(item.createdAt).getTime() : 0);
+          if (!isNaN(refMs) && refMs > 0) {
+            if (folderNowMs >= refMs && folderNowMs - refMs <= FORTY_EIGHT_HOURS_MS) {
+              newCount++;
+            }
+            if (refMs > latestMs) {
+              latestMs = refMs;
+              latestQuiz = item;
+            }
           }
-          if (refMs > latestMs) {
-            latestMs = refMs;
-            latestQuiz = item;
+          if (item.quizType === 'live_contest' && item.scheduledStartDateTime && item.scheduledEndDateTime) {
+            const sMs = parseISTDateMs(item.scheduledStartDateTime);
+            const eMs = parseISTDateMs(item.scheduledEndDateTime);
+            if (!isNaN(sMs) && !isNaN(eMs) && folderNowMs >= sMs && folderNowMs < eMs) {
+              hasLiveContest = true;
+            }
           }
         }
-        if (item.quizType === 'live_contest' && item.scheduledStartDateTime && item.scheduledEndDateTime) {
-          const sMs = parseISTDateMs(item.scheduledStartDateTime);
-          const eMs = parseISTDateMs(item.scheduledEndDateTime);
-          if (!isNaN(sMs) && !isNaN(eMs) && nowMs >= sMs && nowMs < eMs) {
-            hasLiveContest = true;
-          }
-        }
-      }
 
-      const unattemptedCount = currentUser
-        ? items.filter((item) => !attemptedQuizIds.has(item.id)).length
-        : null;
+        const unattemptedCount = currentUser
+          ? items.filter((item) => !attemptedQuizIds.has(item.id)).length
+          : null;
 
-      return {
-        name,
-        count: items.length,
-        items,
-        newCount,
-        hasLiveContest,
-        unattemptedCount,
-        latestQuiz,
-        latestMs,
-      };
-    });
+        return {
+          name,
+          count: items.length,
+          items,
+          newCount,
+          hasLiveContest,
+          unattemptedCount,
+          latestQuiz,
+          latestMs,
+        };
+      });
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [categoryMap, attemptedQuizIds, currentUser, minuteBucket]);
 
   const isSearching = searchTerm.trim().length > 0;
   const isInsideFolder = selectedCategory !== null || isSearching;
-  const activeFolderQuizzes =
-    selectedCategory && selectedCategory !== '__all__' && !isSearching
+  const activeFolderQuizzes = useMemo(
+    () => selectedCategory && selectedCategory !== '__all__' && !isSearching
       ? (categoryMap[selectedCategory] || [])
-      : publishedQuizzes;
+      : publishedQuizzes,
+    [selectedCategory, isSearching, categoryMap, publishedQuizzes]
+  );
 
-  const subjectItems = Object.entries(
+  const subjectItems = useMemo(() => Object.entries(
     activeFolderQuizzes.reduce<Record<string, number>>((acc, q) => {
       const name = normalizeTopic(q.topic);
       if (name) {
@@ -299,9 +310,9 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
       }
       return acc;
     }, {})
-  ).map(([name, count]) => ({ name, count }));
+  ).map(([name, count]) => ({ name, count })), [activeFolderQuizzes]);
 
-  const filteredQuizzes = activeFolderQuizzes.filter(quiz => {
+  const filteredQuizzes = useMemo(() => activeFolderQuizzes.filter(quiz => {
     const matchesSearch = quiz.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
       quiz.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
       normalizeTopic(quiz.topic).toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -311,7 +322,7 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
     const matchesDifficulty = selectedDifficulty === 'All' || effectiveDifficulty === selectedDifficulty;
 
     return matchesSearch && matchesTopic && matchesDifficulty;
-  });
+  }), [activeFolderQuizzes, searchTerm, selectedTopic, selectedDifficulty]);
 
   const folderCompletedCount = currentUser
     ? activeFolderQuizzes.filter((q) => attemptedQuizIds.has(q.id)).length

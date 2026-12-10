@@ -456,11 +456,19 @@ function MainAppContent() {
     return id;
   };
 
+  // Direct :5050 fallback is only allowed for plain-HTTP local development (avoids mixed content on HTTPS).
+  const getLocalDevApiFallback = (path: string): string | null => {
+    if (typeof window === 'undefined') return null;
+    const { protocol, hostname } = window.location;
+    if (protocol !== 'http:' || (hostname !== 'localhost' && hostname !== '127.0.0.1')) return null;
+    return `http://${hostname}:5050${path}`;
+  };
+
   const logPageVisit = async () => {
     try {
       await fetch('/api/site/visit', { method: 'POST' }).catch(() => {
-        const host = typeof window !== 'undefined' ? window.location.hostname || 'localhost' : 'localhost';
-        return fetch(`http://${host}:5050/api/site/visit`, { method: 'POST' });
+        const devUrl = getLocalDevApiFallback('/api/site/visit');
+        return devUrl ? fetch(devUrl, { method: 'POST' }) : undefined;
       });
     } catch { }
   };
@@ -498,8 +506,9 @@ function MainAppContent() {
         credentials: 'include',
         body
       }).catch(() => {
-        const host = typeof window !== 'undefined' ? window.location.hostname || 'localhost' : 'localhost';
-        return fetch(`http://${host}:5050/api/site/heartbeat`, {
+        const devUrl = getLocalDevApiFallback('/api/site/heartbeat');
+        if (!devUrl) return undefined;
+        return fetch(devUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'include',
@@ -965,6 +974,9 @@ function MainAppContent() {
       return false;
     }
     try {
+      // Must match ExamRunner's sessionKey: evalnium_live_exam_${email || candidateName || 'guest'}_${quizId}
+      localStorage.removeItem(`evalnium_live_exam_${currentUser?.email || candidateName || 'guest'}_${clientResult.quizId}`);
+      // Legacy (pre user-scoped) key
       localStorage.removeItem(`evalnium_live_exam_${clientResult.quizId}`);
     } catch { }
     const updatedHistory = saveResult(result, { skipCloudSync: synced });

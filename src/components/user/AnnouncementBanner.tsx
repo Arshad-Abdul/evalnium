@@ -18,13 +18,29 @@ export const AnnouncementBanner: React.FC<AnnouncementBannerProps> = ({
   const [currentIndex, setCurrentIndex] = useState(0);
   const [now, setNow] = useState<number>(Date.now());
 
-  // 1-second live heartbeat for real-time countdown clocks
+  // Only tick while some active announcement is still scheduled in the future
+  // (countdown clocks / "Exam Notice" → "Exam Live" flip depend on `now`).
+  const needsTicker = activeAnnouncements.some(a => {
+    const t = new Date(a.scheduledDateTime).getTime();
+    return !isNaN(t) && t > now;
+  });
+
+  // 1-second live heartbeat for real-time countdown clocks (paused in background tabs)
   useEffect(() => {
+    if (!needsTicker) return;
     const timer = setInterval(() => {
+      if (document.hidden) return;
       setNow(Date.now());
     }, 1000);
-    return () => clearInterval(timer);
-  }, []);
+    const onVisibility = () => {
+      if (!document.hidden) setNow(Date.now());
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [needsTicker]);
 
   // Auto carousel cycling if multiple active bulletins exist
   useEffect(() => {

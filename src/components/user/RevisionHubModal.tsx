@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import type { Question } from '../../types/quiz';
 import { Bookmark, X, BookOpen, Trash2, HelpCircle } from 'lucide-react';
 import { AudioPlayerButton } from '../common/AudioPlayerButton';
-import { getItemPrefix, cleanItemText } from '../../utils/parsers';
+import { getItemPrefix, cleanItemText, isCorrectOptionId, formatCorrectOptionIds } from '../../utils/listFormat';
 import { FormattedQuestionStem } from '../common/FormattedQuestionStem';
 import { useAuth } from '../../context/AuthContext';
 import { useAntiPiracyGuard, ForensicWatermark } from '../common/AntiPiracyGuard';
@@ -323,13 +323,13 @@ export const RevisionHubModal: React.FC<RevisionHubModalProps> = ({ isOpen, onCl
                     <div
                       key={opt.id}
                       className={`p-2.5 rounded-lg border text-xs flex items-center space-x-2 ${
-                        opt.id === q.correctOptionId
+                        isCorrectOptionId(q, opt.id)
                           ? 'bg-emerald-50 border-emerald-300 text-emerald-950 font-bold'
                           : 'bg-slate-50 border-slate-200 text-slate-700'
                       }`}
                     >
                       <span className={`w-5 h-5 rounded text-[10px] font-mono font-bold flex items-center justify-center ${
-                        opt.id === q.correctOptionId ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-700'
+                        isCorrectOptionId(q, opt.id) ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-700'
                       }`}>
                         {opt.id}
                       </span>
@@ -343,7 +343,7 @@ export const RevisionHubModal: React.FC<RevisionHubModalProps> = ({ isOpen, onCl
                     <HelpCircle className="w-3.5 h-3.5 text-blue-600" />
                     <span>Explanation Rationale:</span>
                   </span>
-                  <p>{q.explanation || `Option (${q.correctOptionId}) is correct.`}</p>
+                  <p>{q.explanation || `Option (${formatCorrectOptionIds(q)}) ${Array.isArray(q.correctOptionIds) && q.correctOptionIds.length > 1 ? 'are' : 'is'} correct.`}</p>
                 </div>
               </div>
             );

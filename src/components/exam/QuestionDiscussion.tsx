@@ -70,25 +70,31 @@ export const QuestionDiscussion: React.FC<QuestionDiscussionProps> = ({
     return 'http://localhost:5050/api';
   };
 
-  const fetchDiscussions = async () => {
+  const fetchDiscussions = async (signal?: AbortSignal) => {
     setLoading(true);
     try {
       const res = await fetch(`${getApiBaseUrl()}/discussions/${encodeURIComponent(quizId)}/${encodeURIComponent(questionId)}`, {
         credentials: 'include',
+        signal,
       });
       if (res.ok) {
         const data = await res.json();
+        if (signal?.aborted) return;
         setDiscussions(data);
       }
     } catch (e) {
+      if (signal?.aborted || (e as any)?.name === 'AbortError') return;
       console.error('Failed to fetch discussions:', e);
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchDiscussions();
+    const controller = new AbortController();
+    fetchDiscussions(controller.signal);
+    return () => controller.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quizId, questionId]);
 
   const handleImageSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {

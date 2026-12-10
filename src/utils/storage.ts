@@ -21,9 +21,9 @@ export async function syncQuizzesFromMySQL(): Promise<Quiz[] | null> {
   if (shouldSkipApiCall()) return null;
 
   const attemptFetch = async () => {
-    const res = await fetch(`${getApiBaseUrl()}/quizzes`, {
+    const res = await fetch(`${getApiBaseUrl()}/quizzes?meta=1`, {
       credentials: 'include',
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(25000),
     });
     if (!res.ok) return null;
     const data = await res.json();

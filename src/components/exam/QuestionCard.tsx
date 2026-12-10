@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import type { Question, UserAnswer } from '../../types/quiz';
 import { translateToHindi } from '../../utils/translator';
-import { getItemPrefix, cleanItemText } from '../../utils/parsers';
+import { getItemPrefix, cleanItemText } from '../../utils/listFormat';
 import { Bookmark, Clock, CheckCircle2, XCircle, BookOpen, Lock } from 'lucide-react';
 import { AudioPlayerButton } from '../common/AudioPlayerButton';
 import { FormattedQuestionStem } from '../common/FormattedQuestionStem';

@@ -23,10 +23,8 @@ export const ProctoringMonitor: React.FC<ProctoringMonitorProps> = ({
   onCameraPromptPendingChange,
 }) => {
   // If anti-cheating / proctoring is disabled for this quiz, completely disable component and listeners
+  // NOTE: the early `return null` lives AFTER all hooks (Rules of Hooks); effects no-op when disabled.
   const isEnabled = Boolean(enabled);
-  if (!isEnabled) {
-    return null;
-  }
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -127,6 +125,10 @@ export const ProctoringMonitor: React.FC<ProctoringMonitorProps> = ({
       console.error('Failed to dispatch proctoring violation log:', e);
     });
   }, [isEnabled, lastViolation, quizId, candidateName, candidateEmail]);
+
+  if (!isEnabled) {
+    return null;
+  }
 
   return (
     <>

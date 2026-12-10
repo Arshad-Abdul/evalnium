@@ -1,12 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react';
 import type { QuizAttemptResult, Quiz, Question, UserAnswer } from '../../types/quiz';
 import { getStoredResults } from '../../utils/storage';
 import { translateToHindi } from '../../utils/translator';
-import { getItemPrefix, cleanItemText } from '../../utils/parsers';
-import { Trophy, AlertCircle, RotateCcw, Home, HelpCircle, BookOpen, Languages, Target, UserCheck, Clock, CheckCircle2, XCircle, Award, Bookmark } from 'lucide-react';
+import { getItemPrefix, cleanItemText } from '../../utils/listFormat';
+import { Trophy, AlertCircle, RotateCcw, Home, HelpCircle, BookOpen, Languages, Target, UserCheck, Clock, CheckCircle2, XCircle, Award, Bookmark, MessageSquare } from 'lucide-react';
 import { AudioPlayerButton } from '../common/AudioPlayerButton';
 import { FormattedQuestionStem } from '../common/FormattedQuestionStem';
-import { CertificateModal } from './CertificateModal';
 import { QuestionDiscussion } from '../exam/QuestionDiscussion';
 import { useAuth } from '../../context/AuthContext';
 import { getQuizTypeDescriptor } from '../../utils/badgeHelper';
@@ -17,6 +16,82 @@ import {
   removeBookmarkedQuestion,
   getStoredSavedEntries,
 } from './RevisionHubModal';
+
+const CertificateModal = lazy(() => import('./CertificateModal').then(m => ({ default: m.CertificateModal })));
+
+type AutoHindiEntry = {
+  questionText?: string;
+  options: Record<string, string>;
+  listI?: string[];
+  listII?: string[];
+  explanation?: string;
+};
+
+// Number of questions translated concurrently per batch (one setState per batch)
+const TRANSLATE_CHUNK_SIZE = 6;
+
+const isQuestionAnswered = (q: Question, uAns: UserAnswer | undefined): boolean => {
+  if (!uAns) return false;
+  if (q.questionType === 'multiple_select') return (uAns.selectedOptionIds?.length ?? 0) > 0;
+  return uAns.selectedOptionId !== null;
+};
+
+const isQuestionCorrect = (q: Question, uAns: UserAnswer | undefined): boolean => {
+  if (!uAns) return false;
+  const cleanId = (v: any) => String(v || '').trim().toUpperCase();
+  if (q.questionType === 'multiple_select') {
+    const selected = (uAns.selectedOptionIds || []).map(cleanId);
+    const rawCorrect = Array.isArray(q.correctOptionIds) && q.correctOptionIds.length > 0
+      ? q.correctOptionIds
+      : (q.correctOptionId ? [q.correctOptionId] : []);
+    const correct = rawCorrect.map(cleanId);
+    return selected.length === correct.length && selected.every((id: string) => correct.includes(id));
+  }
+  if (uAns.selectedOptionId === null || uAns.selectedOptionId === undefined) return false;
+  return cleanId(uAns.selectedOptionId) === cleanId(q.correctOptionId);
+};
+
+/** Translate every missing Hindi string of one question; resolves to null when nothing was produced. */
+const translateQuestion = async (q: Question): Promise<AutoHindiEntry | null> => {
+  const entry: AutoHindiEntry = { options: {} };
+  let any = false;
+  const tasks: Promise<void>[] = [];
+
+  const srcQ = q.questionEnglish || q.questionText;
+  if (srcQ && !q.questionHindi) {
+    tasks.push(translateToHindi(srcQ).then((t) => {
+      if (t) { entry.questionText = t; any = true; }
+    }));
+  }
+  (q.options || []).forEach((opt) => {
+    if (opt.text && opt.text.trim()) {
+      tasks.push(translateToHindi(opt.text).then((t) => {
+        if (t) { entry.options[opt.id] = t; any = true; }
+      }));
+    }
+  });
+  if (q.listI && q.listI.length > 0) {
+    const listI = q.listI;
+    tasks.push(Promise.all(listI.map(item => item ? translateToHindi(item) : Promise.resolve(''))).then((resList) => {
+      if (resList.some(Boolean)) { entry.listI = resList; any = true; }
+    }));
+  }
+  if (q.listII && q.listII.length > 0) {
+    const listII = q.listII;
+    tasks.push(Promise.all(listII.map(item => item ? translateToHindi(item) : Promise.resolve(''))).then((resList) => {
+      if (resList.some(Boolean)) { entry.listII = resList; any = true; }
+    }));
+  }
+  if (q.explanation && !q.explanationHindi) {
+    tasks.push(translateToHindi(q.explanation).then((t) => {
+      if (t) { entry.explanation = t; any = true; }
+    }));
+  }
+
+  // Individual failures must not sink the rest of the question
+  await Promise.all(tasks.map(p => p.catch(() => {})));
+  return any ? entry : null;
+};
 
 interface ExamResultViewProps {
   result: QuizAttemptResult;
@@ -65,123 +140,109 @@ export const ExamResultView: React.FC<ExamResultViewProps> = ({
       isMounted = false;
     };
   }, [currentUser?.uid, isPreview]);
-  const [autoHindiMap, setAutoHindiMap] = useState<Record<string, {
-    questionText?: string;
-    options: Record<string, string>;
-    listI?: string[];
-    listII?: string[];
-    explanation?: string;
-  }>>({});
+  const [autoHindiMap, setAutoHindiMap] = useState<Record<string, AutoHindiEntry>>({});
+  // Question ids whose auto-translation was already attempted (survives dual <-> hi switches)
+  const translatedIdsRef = useRef<Set<string>>(new Set());
+  // Question ids whose discussion forum has been expanded (mounted lazily)
+  const [openDiscussionIds, setOpenDiscussionIds] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
     const history = getStoredResults();
     setAllAttempts(history);
   }, []);
 
-  // Auto-translate questions to Hindi if not present
+  // Auto-translate questions to Hindi if not present.
+  // Processed in small sequential chunks with one setState per chunk to avoid
+  // flooding the network and re-rendering once per translated string.
   useEffect(() => {
-    let isMounted = true;
-    if (languageMode === 'hi' || languageMode === 'dual') {
-      quiz.questions.forEach((q) => {
-        const srcQ = q.questionEnglish || q.questionText;
-        if (srcQ && !q.questionHindi) {
-          translateToHindi(srcQ).then((translated) => {
-            if (isMounted && translated) {
-              setAutoHindiMap((prev) => ({
-                ...prev,
-                [q.id]: {
-                  ...(prev[q.id] || { options: {} }),
-                  questionText: translated,
-                }
-              }));
-            }
-          });
-        }
+    if (languageMode !== 'hi' && languageMode !== 'dual') return;
+    let cancelled = false;
+    const pending = quiz.questions.filter((q) => !translatedIdsRef.current.has(q.id));
+    if (pending.length === 0) return;
 
-        // Translate Options
-        if (q.options) {
-          q.options.forEach((opt) => {
-            if (opt.text && opt.text.trim()) {
-              translateToHindi(opt.text).then((translated) => {
-                if (isMounted && translated) {
-                  setAutoHindiMap((prev) => {
-                    const current = prev[q.id] || { options: {} };
-                    return {
-                      ...prev,
-                      [q.id]: {
-                        ...current,
-                        options: {
-                          ...current.options,
-                          [opt.id]: translated,
-                        }
-                      }
-                    };
-                  });
-                }
-              });
-            }
+    (async () => {
+      for (let i = 0; i < pending.length; i += TRANSLATE_CHUNK_SIZE) {
+        if (cancelled) return;
+        const chunk = pending.slice(i, i + TRANSLATE_CHUNK_SIZE);
+        const results = await Promise.all(chunk.map((q) => translateQuestion(q).catch(() => null)));
+        if (cancelled) return;
+        const batch: Record<string, AutoHindiEntry> = {};
+        chunk.forEach((q, idx) => {
+          translatedIdsRef.current.add(q.id);
+          const entry = results[idx];
+          if (entry) batch[q.id] = entry;
+        });
+        if (Object.keys(batch).length > 0) {
+          setAutoHindiMap((prev) => {
+            const next = { ...prev };
+            Object.entries(batch).forEach(([qid, entry]) => {
+              const current = prev[qid] || { options: {} };
+              next[qid] = {
+                ...current,
+                ...entry,
+                options: { ...current.options, ...entry.options },
+              };
+            });
+            return next;
           });
         }
-
-        // Translate List I & List II
-        if (q.listI && q.listI.length > 0) {
-          Promise.all(q.listI.map(item => item ? translateToHindi(item) : Promise.resolve(''))).then(resList => {
-            if (isMounted && resList.some(Boolean)) {
-              setAutoHindiMap((prev) => ({
-                ...prev,
-                [q.id]: {
-                  ...(prev[q.id] || { options: {} }),
-                  listI: resList,
-                }
-              }));
-            }
-          });
-        }
-
-        if (q.listII && q.listII.length > 0) {
-          Promise.all(q.listII.map(item => item ? translateToHindi(item) : Promise.resolve(''))).then(resList => {
-            if (isMounted && resList.some(Boolean)) {
-              setAutoHindiMap((prev) => ({
-                ...prev,
-                [q.id]: {
-                  ...(prev[q.id] || { options: {} }),
-                  listII: resList,
-                }
-              }));
-            }
-          });
-        }
-
-        // Translate Explanation
-        if (q.explanation && !q.explanationHindi) {
-          translateToHindi(q.explanation).then((translated) => {
-            if (isMounted && translated) {
-              setAutoHindiMap((prev) => ({
-                ...prev,
-                [q.id]: {
-                  ...(prev[q.id] || { options: {} }),
-                  explanation: translated,
-                }
-              }));
-            }
-          });
-        }
-      });
-    }
+      }
+    })();
 
     return () => {
-      isMounted = false;
+      cancelled = true;
     };
   }, [quiz.questions, languageMode]);
 
   // Calculate Percentile Rank & Benchmark
-  const quizAttempts = allAttempts.filter(a => a.quizId === quiz.id);
+  const quizAttempts = useMemo(
+    () => allAttempts.filter(a => a.quizId === quiz.id),
+    [allAttempts, quiz.id]
+  );
   const totalTakers = Math.max(1, quizAttempts.length);
   const lowerScoringTakers = quizAttempts.filter(a => a.percentage < result.percentage).length;
   const percentileRank = Math.min(99.9, Math.max(10, Math.round(((lowerScoringTakers + 1) / totalTakers) * 1000) / 10));
 
-  // Rank #1 Topper Benchmark
-  const topper = quizAttempts.sort((a, b) => b.percentage - a.percentage)[0] || result;
+  // Rank #1 Topper Benchmark (copy before sorting — never mutate state during render)
+  const topper = useMemo(
+    () => [...quizAttempts].sort((a, b) => b.percentage - a.percentage)[0],
+    [quizAttempts]
+  ) || result;
+
+  // Syllabus Breakdown for Weak-Topic Diagnosis
+  const topicStats = useMemo(() => {
+    const stats: Record<string, { total: number; correct: number }> = {};
+    quiz.questions.forEach((q) => {
+      const topicName = q.topic || quiz.topic || 'General Syllabus';
+      if (!stats[topicName]) {
+        stats[topicName] = { total: 0, correct: 0 };
+      }
+      stats[topicName].total++;
+      const uAns = result.userAnswers?.[q.id];
+      if (isQuestionCorrect(q, uAns)) {
+        stats[topicName].correct++;
+      }
+    });
+    return stats;
+  }, [quiz.questions, quiz.topic, result.userAnswers]);
+
+  const weakTopics = useMemo(
+    () => Object.entries(topicStats).filter(
+      ([, stat]) => Math.round((stat.correct / stat.total) * 100) < 60
+    ),
+    [topicStats]
+  );
+
+  const filteredQuestions = useMemo(() => quiz.questions.filter((q) => {
+    const uAns = result.userAnswers?.[q.id];
+    const answered = isQuestionAnswered(q, uAns);
+    const correct = answered && isQuestionCorrect(q, uAns);
+
+    if (filterType === 'correct') return correct;
+    if (filterType === 'wrong') return answered && !correct;
+    if (filterType === 'skipped') return !answered;
+    return true;
+  }), [quiz.questions, result.userAnswers, filterType]);
 
   // Gate results behind announcement date (parsed in IST to match backend)
   const announcementMs = quiz.resultAnnouncementDateTime ? parseISTDateMs(quiz.resultAnnouncementDateTime) : NaN;
@@ -213,56 +274,6 @@ export const ExamResultView: React.FC<ExamResultViewProps> = ({
       </div>
     );
   }
-
-  const isQuestionAnswered = (q: Question, uAns: UserAnswer | undefined): boolean => {
-    if (!uAns) return false;
-    if (q.questionType === 'multiple_select') return (uAns.selectedOptionIds?.length ?? 0) > 0;
-    return uAns.selectedOptionId !== null;
-  };
-
-  const isQuestionCorrect = (q: Question, uAns: UserAnswer | undefined): boolean => {
-    if (!uAns) return false;
-    const cleanId = (v: any) => String(v || '').trim().toUpperCase();
-    if (q.questionType === 'multiple_select') {
-      const selected = (uAns.selectedOptionIds || []).map(cleanId);
-      const rawCorrect = Array.isArray(q.correctOptionIds) && q.correctOptionIds.length > 0
-        ? q.correctOptionIds
-        : (q.correctOptionId ? [q.correctOptionId] : []);
-      const correct = rawCorrect.map(cleanId);
-      return selected.length === correct.length && selected.every((id: string) => correct.includes(id));
-    }
-    if (uAns.selectedOptionId === null || uAns.selectedOptionId === undefined) return false;
-    return cleanId(uAns.selectedOptionId) === cleanId(q.correctOptionId);
-  };
-
-  // Syllabus Breakdown for Weak-Topic Diagnosis
-  const topicStats: Record<string, { total: number; correct: number }> = {};
-  quiz.questions.forEach((q) => {
-    const topicName = q.topic || quiz.topic || 'General Syllabus';
-    if (!topicStats[topicName]) {
-      topicStats[topicName] = { total: 0, correct: 0 };
-    }
-    topicStats[topicName].total++;
-    const uAns = result.userAnswers?.[q.id];
-    if (isQuestionCorrect(q, uAns)) {
-      topicStats[topicName].correct++;
-    }
-  });
-
-  const weakTopics = Object.entries(topicStats).filter(
-    ([, stat]) => Math.round((stat.correct / stat.total) * 100) < 60
-  );
-
-  const filteredQuestions = quiz.questions.filter((q) => {
-    const uAns = result.userAnswers?.[q.id];
-    const answered = isQuestionAnswered(q, uAns);
-    const correct = answered && isQuestionCorrect(q, uAns);
-
-    if (filterType === 'correct') return correct;
-    if (filterType === 'wrong') return answered && !correct;
-    if (filterType === 'skipped') return !answered;
-    return true;
-  });
 
   const renderQuestionText = (q: Question) => {
     const hindiQ = q.questionHindi || autoHindiMap[q.id]?.questionText;
@@ -888,12 +899,37 @@ export const ExamResultView: React.FC<ExamResultViewProps> = ({
                   </div>
                 </div>
 
-                {/* 5. Question Discussion & Doubts Forum */}
-                <QuestionDiscussion
-                  quizId={quiz.id}
-                  questionId={q.id}
-                  questionNumber={idx + 1}
-                />
+                {/* 5. Question Discussion & Doubts Forum (mounted lazily on demand) */}
+                {openDiscussionIds.has(q.id) ? (
+                  <div className="space-y-2">
+                    <button
+                      type="button"
+                      onClick={() => setOpenDiscussionIds((prev) => {
+                        const next = new Set(prev);
+                        next.delete(q.id);
+                        return next;
+                      })}
+                      className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-[11px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5 text-blue-600" />
+                      <span>Hide Discussion</span>
+                    </button>
+                    <QuestionDiscussion
+                      quizId={quiz.id}
+                      questionId={q.id}
+                      questionNumber={idx + 1}
+                    />
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setOpenDiscussionIds((prev) => new Set([...prev, q.id]))}
+                    className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-[11px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5 text-blue-600" />
+                    <span>Show Discussion & Doubts</span>
+                  </button>
+                )}
               </div>
             );
           })}
@@ -903,10 +939,12 @@ export const ExamResultView: React.FC<ExamResultViewProps> = ({
 
       {/* Official Verifiable Certificate Modal */}
       {showCertModal && (
-        <CertificateModal
-          result={result}
-          onClose={() => setShowCertModal(false)}
-        />
+        <Suspense fallback={null}>
+          <CertificateModal
+            result={result}
+            onClose={() => setShowCertModal(false)}
+          />
+        </Suspense>
       )}
     </div>
   );

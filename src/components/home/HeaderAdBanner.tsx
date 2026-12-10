@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight, X, ExternalLink } from 'lucide-react';
 import type { Quiz } from '../../types/quiz';
 import type { BannerItem } from './HeroBannerCarousel';
+import { useBannerSlot } from '../../utils/bannerFeed';
 
 interface HeaderAdBannerProps {
   quizzes?: Quiz[];
@@ -20,61 +21,11 @@ export const HeaderAdBanner: React.FC<HeaderAdBannerProps> = ({
   className,
   containerClassName,
 }) => {
-  const getInitialAds = (): BannerItem[] => {
-    if (typeof window === 'undefined') return [];
-    try {
-      const cached = localStorage.getItem(`evalnium_ad_banners_${slotType}`);
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch {}
-    return [];
-  };
-
-  const [adBanners, setAdBanners] = useState<BannerItem[]>(getInitialAds);
+  const adBanners = useBannerSlot(slotType, `evalnium_ad_banners_${slotType}`, apiBaseUrl);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [dismissedMap, setDismissedMap] = useState<Record<number, boolean>>({});
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  const getBaseUrl = () => {
-    if (apiBaseUrl) return apiBaseUrl;
-    return '/api';
-  };
-
-  const fetchAdBanners = async () => {
-    try {
-      const res = await fetch(`${getBaseUrl()}/banners?slot=${slotType}`);
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data)) {
-          setAdBanners(data);
-          try {
-            localStorage.setItem(`evalnium_ad_banners_${slotType}`, JSON.stringify(data));
-          } catch {}
-          return;
-        }
-      }
-    } catch (err) {
-      console.error(`Failed to fetch banners for slot "${slotType}":`, err);
-    }
-  };
-
-  useEffect(() => {
-    fetchAdBanners();
-
-    const handleUpdate = () => fetchAdBanners();
-    window.addEventListener('evalnium_banners_updated', handleUpdate);
-    const pollTimer = setInterval(fetchAdBanners, 30000);
-    window.addEventListener('focus', handleUpdate);
-
-    return () => {
-      window.removeEventListener('evalnium_banners_updated', handleUpdate);
-      window.removeEventListener('focus', handleUpdate);
-      clearInterval(pollTimer);
-    };
-  }, [slotType]);
 
   const visibleAds = adBanners.filter((b) => !dismissedMap[b.id]);
 

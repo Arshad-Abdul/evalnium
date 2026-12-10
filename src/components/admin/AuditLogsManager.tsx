@@ -176,9 +176,11 @@ export const AuditLogsManager: React.FC = () => {
   useEffect(() => {
     if (!autoRefresh) return;
     const interval = setInterval(() => {
+      if (document.hidden) return; // don't poll from background tabs
       fetchLogs();
     }, 15000);
     return () => clearInterval(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoRefresh, currentPage, pageSize, eventTypeFilter, severityFilter, dateRangeFilter, yearFilter, searchQuery]);
 
   // Scroll terminal to bottom when in terminal view
@@ -398,7 +400,7 @@ export const AuditLogsManager: React.FC = () => {
               title="Toggle automatic 5-second polling"
             >
               <Radio className={`w-3.5 h-3.5 ${autoRefresh ? 'text-emerald-600 animate-pulse' : 'text-slate-400'}`} />
-              <span>{autoRefresh ? 'Auto (5s)' : 'Manual'}</span>
+              <span>{autoRefresh ? 'Auto (15s)' : 'Manual'}</span>
             </button>
 
             {/* Manual Refresh */}

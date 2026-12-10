@@ -290,165 +290,184 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
     });
   }, [title, quizType, customBadge, questions.length]);
 
-  const handleAutoExtractPassage = (qId?: string) => {
-    if (!qId) return;
-    const targetQ = questions.find(item => item.tempId === qId);
-    if (!targetQ) return;
-    const raw = targetQ.questionText || targetQ.questionEnglish || '';
-    const extracted = extractComprehensionPassage(raw);
-    if (extracted) {
-      setQuestions(prev => prev.map(item => item.tempId === qId ? {
-        ...item,
-        passage: extracted.passage,
-        questionText: extracted.question,
-        questionEnglish: extracted.question,
-      } : item));
-    } else {
-      alert('Could not automatically isolate a reading passage from the question text. You can click "+ Add Passage" to paste or enter the passage text manually.');
-    }
-  };
-
-  const handleAutoExtractMatchLists = (qId?: string) => {
-    if (!qId) return;
-    const targetQ = questions.find(item => item.tempId === qId);
-    if (!targetQ) return;
-    const raw = targetQ.questionText || targetQ.questionEnglish || '';
-    const extracted = detectAndExtractMatchFollowing(raw);
-    if (extracted) {
-      setQuestions(prev => prev.map(item => item.tempId === qId ? {
-        ...item,
-        questionType: 'match_following',
-        listI: extracted.listI,
-        listII: extracted.listII,
-        listITitle: extracted.listITitle || item.listITitle || 'List I',
-        listIITitle: extracted.listIITitle || item.listIITitle || 'List II',
-        listIOrder: extracted.listIOrder || item.listIOrder || 'alpha_upper',
-        listIIOrder: extracted.listIIOrder || item.listIIOrder || 'roman_upper',
-        questionText: extracted.cleanStem || item.questionText,
-        questionEnglish: extracted.cleanStem || item.questionEnglish,
-      } : item));
-    } else {
-      alert('Could not automatically detect List I & List II columns in the question text. Please fill in the items manually in the boxes below.');
-    }
-  };
-
-  const handleAddOptionToQuestion = (qId: string) => {
-    setQuestions(prev => prev.map(q => {
-      if (q.tempId !== qId) return q;
-      const nextChar = String.fromCharCode(65 + q.options.length); // e.g. E, F
-      return {
-        ...q,
-        options: [...q.options, { id: nextChar, text: '' }],
-      };
-    }));
-  };
-
-  const handleDeleteOptionFromQuestion = (qId: string, optId: string) => {
-    setQuestions(prev => prev.map(q => {
-      if (q.tempId !== qId) return q;
-      if (q.options.length <= 2) return q; // Minimum 2 options required
-      const filtered = q.options.filter(o => o.id !== optId);
-      const reindexed = filtered.map((o, idx) => ({
-        ...o,
-        id: String.fromCharCode(65 + idx),
-      }));
-      return {
-        ...q,
-        options: reindexed,
-        correctOptionId: reindexed.some(o => o.id === q.correctOptionId) ? q.correctOptionId : reindexed[0].id,
-      };
-    }));
-  };
-
-  const handleGenerateDefaultOptions = (qId: string) => {
-    setQuestions(prev => prev.map(q => {
-      if (q.tempId !== qId) return q;
-      return {
-        ...q,
-        options: [
-          { id: 'A', text: '' },
-          { id: 'B', text: '' },
-          { id: 'C', text: '' },
-          { id: 'D', text: '' },
-        ],
-        correctOptionId: 'A',
-      };
-    }));
-  };
-
-  const handleUpdateQuestionText = (id: string, text: string) => {
-    setQuestions(prev => prev.map(q => q.tempId === id ? {
-      ...q,
-      questionText: text,
-      questionEnglish: text,
-    } : q));
-  };
-
-  const handleUpdateQuestionHindi = (id: string, hindiText: string) => {
-    setQuestions(prev => prev.map(q => q.tempId === id ? { ...q, questionHindi: hindiText } : q));
-  };
-
-  const handleAutoTranslateQuestion = async (id: string) => {
-    const targetQ = questions.find(q => q.tempId === id);
-    if (!targetQ) return;
-    const srcText = targetQ.questionText || targetQ.questionEnglish;
-    if (!srcText) return;
-    try {
-      const translated = await translateToHindi(srcText);
-      if (translated) {
-        setQuestions(prev => prev.map(q => q.tempId === id ? { ...q, questionHindi: translated } : q));
-      }
-    } catch { }
-  };
-
-  const handleUpdateOptionText = (qId: string, optId: string, text: string) => {
-    setQuestions(prev => prev.map(q => {
-      if (q.tempId !== qId) return q;
-      const newOptions = q.options.map(o => o.id === optId ? { ...o, text } : o);
-      return { ...q, options: newOptions };
-    }));
-  };
-
-  const handleSetCorrectOption = (qId: string, correctOptionId: string) => {
-    setQuestions(prev => prev.map(q => q.tempId === qId ? { ...q, correctOptionId, correctOptionIds: [correctOptionId] } : q));
-  };
-
-  const handleToggleCorrectOptionMultiple = (qId: string, optId: string) => {
-    setQuestions(prev => prev.map(q => {
-      if (q.tempId !== qId) return q;
-      const currentIds = q.correctOptionIds || [q.correctOptionId || 'A'];
-      let updatedIds: string[];
-      if (currentIds.includes(optId)) {
-        updatedIds = currentIds.filter(id => id !== optId);
-        if (updatedIds.length === 0) updatedIds = [optId];
+  // Stable per-question edit actions (functional updates only) so that the memoized
+  // QuestionEditorCard for untouched questions doesn't re-render on every keystroke.
+  const questionActions = useMemo<QuestionEditorActions>(() => {
+    const handleAutoExtractPassage = (targetQ: ParsedQuestion) => {
+      const qId = targetQ.tempId;
+      if (!qId) return;
+      const raw = targetQ.questionText || targetQ.questionEnglish || '';
+      const extracted = extractComprehensionPassage(raw);
+      if (extracted) {
+        setQuestions(prev => prev.map(item => item.tempId === qId ? {
+          ...item,
+          passage: extracted.passage,
+          questionText: extracted.question,
+          questionEnglish: extracted.question,
+        } : item));
       } else {
-        updatedIds = [...currentIds, optId].sort();
+        alert('Could not automatically isolate a reading passage from the question text. You can click "+ Add Passage" to paste or enter the passage text manually.');
       }
-      return {
-        ...q,
-        correctOptionIds: updatedIds,
-        correctOptionId: updatedIds.join(', '),
-      };
-    }));
-  };
-
-  const handleUpdateExplanation = (qId: string, exp: string) => {
-    setQuestions(prev => prev.map(q => q.tempId === qId ? { ...q, explanation: exp } : q));
-  };
-
-  const handleImageFileUpload = (qId: string, file: File) => {
-    if (!file || !file.type.startsWith('image/')) return;
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const dataUrl = e.target?.result as string;
-      setQuestions(prev => prev.map(item => item.tempId === qId ? { ...item, imageUrl: dataUrl } : item));
     };
-    reader.readAsDataURL(file);
-  };
 
-  const handleDeleteQuestion = (id: string) => {
-    setQuestions(prev => prev.filter(q => q.tempId !== id));
-  };
+    const handleAutoExtractMatchLists = (targetQ: ParsedQuestion) => {
+      const qId = targetQ.tempId;
+      if (!qId) return;
+      const raw = targetQ.questionText || targetQ.questionEnglish || '';
+      const extracted = detectAndExtractMatchFollowing(raw);
+      if (extracted) {
+        setQuestions(prev => prev.map(item => item.tempId === qId ? {
+          ...item,
+          questionType: 'match_following',
+          listI: extracted.listI,
+          listII: extracted.listII,
+          listITitle: extracted.listITitle || item.listITitle || 'List I',
+          listIITitle: extracted.listIITitle || item.listIITitle || 'List II',
+          listIOrder: extracted.listIOrder || item.listIOrder || 'alpha_upper',
+          listIIOrder: extracted.listIIOrder || item.listIIOrder || 'roman_upper',
+          questionText: extracted.cleanStem || item.questionText,
+          questionEnglish: extracted.cleanStem || item.questionEnglish,
+        } : item));
+      } else {
+        alert('Could not automatically detect List I & List II columns in the question text. Please fill in the items manually in the boxes below.');
+      }
+    };
+
+    const handleAddOptionToQuestion = (qId: string) => {
+      setQuestions(prev => prev.map(q => {
+        if (q.tempId !== qId) return q;
+        const nextChar = String.fromCharCode(65 + q.options.length); // e.g. E, F
+        return {
+          ...q,
+          options: [...q.options, { id: nextChar, text: '' }],
+        };
+      }));
+    };
+
+    const handleDeleteOptionFromQuestion = (qId: string, optId: string) => {
+      setQuestions(prev => prev.map(q => {
+        if (q.tempId !== qId) return q;
+        if (q.options.length <= 2) return q; // Minimum 2 options required
+        const filtered = q.options.filter(o => o.id !== optId);
+        const reindexed = filtered.map((o, idx) => ({
+          ...o,
+          id: String.fromCharCode(65 + idx),
+        }));
+        return {
+          ...q,
+          options: reindexed,
+          correctOptionId: reindexed.some(o => o.id === q.correctOptionId) ? q.correctOptionId : reindexed[0].id,
+        };
+      }));
+    };
+
+    const handleGenerateDefaultOptions = (qId: string) => {
+      setQuestions(prev => prev.map(q => {
+        if (q.tempId !== qId) return q;
+        return {
+          ...q,
+          options: [
+            { id: 'A', text: '' },
+            { id: 'B', text: '' },
+            { id: 'C', text: '' },
+            { id: 'D', text: '' },
+          ],
+          correctOptionId: 'A',
+        };
+      }));
+    };
+
+    const handleUpdateQuestionText = (id: string, text: string) => {
+      setQuestions(prev => prev.map(q => q.tempId === id ? {
+        ...q,
+        questionText: text,
+        questionEnglish: text,
+      } : q));
+    };
+
+    const handleUpdateQuestionHindi = (id: string, hindiText: string) => {
+      setQuestions(prev => prev.map(q => q.tempId === id ? { ...q, questionHindi: hindiText } : q));
+    };
+
+    const handleAutoTranslateQuestion = async (targetQ: ParsedQuestion) => {
+      const id = targetQ.tempId || '';
+      const srcText = targetQ.questionText || targetQ.questionEnglish;
+      if (!srcText) return;
+      try {
+        const translated = await translateToHindi(srcText);
+        if (translated) {
+          setQuestions(prev => prev.map(q => q.tempId === id ? { ...q, questionHindi: translated } : q));
+        }
+      } catch { }
+    };
+
+    const handleUpdateOptionText = (qId: string, optId: string, text: string) => {
+      setQuestions(prev => prev.map(q => {
+        if (q.tempId !== qId) return q;
+        const newOptions = q.options.map(o => o.id === optId ? { ...o, text } : o);
+        return { ...q, options: newOptions };
+      }));
+    };
+
+    const handleSetCorrectOption = (qId: string, correctOptionId: string) => {
+      setQuestions(prev => prev.map(q => q.tempId === qId ? { ...q, correctOptionId, correctOptionIds: [correctOptionId] } : q));
+    };
+
+    const handleToggleCorrectOptionMultiple = (qId: string, optId: string) => {
+      setQuestions(prev => prev.map(q => {
+        if (q.tempId !== qId) return q;
+        const currentIds = q.correctOptionIds || [q.correctOptionId || 'A'];
+        let updatedIds: string[];
+        if (currentIds.includes(optId)) {
+          updatedIds = currentIds.filter(id => id !== optId);
+          if (updatedIds.length === 0) updatedIds = [optId];
+        } else {
+          updatedIds = [...currentIds, optId].sort();
+        }
+        return {
+          ...q,
+          correctOptionIds: updatedIds,
+          correctOptionId: updatedIds.join(', '),
+        };
+      }));
+    };
+
+    const handleUpdateExplanation = (qId: string, exp: string) => {
+      setQuestions(prev => prev.map(q => q.tempId === qId ? { ...q, explanation: exp } : q));
+    };
+
+    const handleImageFileUpload = (qId: string, file: File) => {
+      if (!file || !file.type.startsWith('image/')) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const dataUrl = e.target?.result as string;
+        setQuestions(prev => prev.map(item => item.tempId === qId ? { ...item, imageUrl: dataUrl } : item));
+      };
+      reader.readAsDataURL(file);
+    };
+
+    const handleDeleteQuestion = (id: string) => {
+      setQuestions(prev => prev.filter(q => q.tempId !== id));
+    };
+
+    return {
+      setQuestions,
+      handleAutoExtractPassage,
+      handleAutoExtractMatchLists,
+      handleAddOptionToQuestion,
+      handleDeleteOptionFromQuestion,
+      handleGenerateDefaultOptions,
+      handleUpdateQuestionText,
+      handleUpdateQuestionHindi,
+      handleAutoTranslateQuestion,
+      handleUpdateOptionText,
+      handleSetCorrectOption,
+      handleToggleCorrectOptionMultiple,
+      handleUpdateExplanation,
+      handleImageFileUpload,
+      handleDeleteQuestion,
+    };
+  }, []);
 
   const handleAddEmptyQuestion = () => {
     const newQ: ParsedQuestion = {
@@ -2476,476 +2495,12 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
         </div>
 
         {questions.map((q, qIndex) => (
-          <div
+          <QuestionEditorCard
             key={q.tempId}
-            className={`p-6 rounded-2xl space-y-4 border bg-white shadow-xs transition-all ${q.questionText && q.options.length >= 2
-              ? 'border-slate-200'
-              : 'border-amber-300 bg-amber-50/20'
-              }`}
-          >
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex items-center space-x-2">
-                <span className="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 flex items-center justify-center text-xs font-bold font-mono">
-                  {qIndex + 1}
-                </span>
-
-                {/* Question Type Selector */}
-                <select
-                  value={q.questionType || 'mcq'}
-                  onChange={(e) => {
-                    const newType = e.target.value as any;
-                    setQuestions(prev => prev.map(item => {
-                      if (item.tempId !== q.tempId) return item;
-                      let updated = { ...item, questionType: newType };
-                      // If switching to match_following and lists are empty, try auto-extracting from text
-                      if (newType === 'match_following' && (!item.listI || item.listI.every(x => !x))) {
-                        const extracted = detectAndExtractMatchFollowing(item.questionText || item.questionEnglish || '');
-                        if (extracted) {
-                          updated.listI = extracted.listI;
-                          updated.listII = extracted.listII;
-                          updated.questionText = extracted.cleanStem || item.questionText;
-                          updated.questionEnglish = extracted.cleanStem || item.questionEnglish;
-                        }
-                      }
-                      return updated;
-                    }));
-                  }}
-                  className="p-1.5 rounded-lg bg-slate-100 border border-slate-200 text-xs font-bold text-slate-800 focus:outline-none"
-                >
-                  <option value="mcq">🔘 Single Choice MCQ</option>
-                  <option value="multiple_select">☑️ Multiple Select (MSQ)</option>
-                  <option value="match_following">🧩 Match the Following</option>
-                </select>
-
-                {/* Marks Selector */}
-                <div className="flex items-center space-x-1.5 bg-emerald-50 border border-emerald-200 p-1.5 rounded-lg">
-                  <span className="text-[10px] font-extrabold text-emerald-800 uppercase">Marks:</span>
-                  <input
-                    type="number"
-                    min="1"
-                    max="100"
-                    value={q.marks || 1}
-                    onChange={(e) => {
-                      const val = parseInt(e.target.value) || 1;
-                      setQuestions(prev => prev.map(item => item.tempId === q.tempId ? { ...item, marks: val } : item));
-                    }}
-                    className="w-12 p-0.5 rounded bg-white border border-emerald-300 text-xs font-bold text-center text-emerald-900 focus:outline-none focus:border-emerald-500"
-                  />
-                </div>
-              </div>
-
-              <button
-                onClick={() => handleDeleteQuestion(q.tempId || '')}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
-                title="Delete question"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Reading Comprehension Passage (Optional / Case Study) */}
-            {q.passage !== undefined && (
-              <div className="p-3.5 bg-blue-50/70 border border-blue-200 rounded-xl space-y-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-blue-900">
-                    <BookOpen className="w-4 h-4 text-blue-600" />
-                    <span>📖 Reading Comprehension Passage / Case Study</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setQuestions(prev => prev.map(item => item.tempId === q.tempId ? { ...item, passage: undefined } : item));
-                    }}
-                    className="text-[11px] text-rose-600 hover:text-rose-800 font-semibold"
-                  >
-                    Remove Passage
-                  </button>
-                </div>
-                <textarea
-                  rows={4}
-                  value={q.passage}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setQuestions(prev => prev.map(item => item.tempId === q.tempId ? { ...item, passage: val } : item));
-                  }}
-                  placeholder="Paste or edit the comprehension passage / case study text here..."
-                  className="w-full p-2.5 rounded-lg bg-white border border-blue-200 text-slate-800 text-xs font-serif leading-relaxed focus:border-blue-500 focus:outline-none"
-                />
-                <p className="text-[10px] text-blue-600 font-medium">
-                  💡 This passage will be displayed in a dedicated, scrollable reading pane for the candidate during the CBT exam.
-                </p>
-              </div>
-            )}
-
-            {/* Question Text Field & Image Attachment URL */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between flex-wrap gap-2">
-                <span className="text-xs font-bold text-slate-700">Question Text (English / Primary):</span>
-                <div className="flex items-center gap-2">
-                  {q.passage === undefined && (
-                    <button
-                      type="button"
-                      onClick={() => handleAutoExtractPassage(q.tempId)}
-                      className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-semibold flex items-center space-x-1.5 transition-all"
-                      title="Auto-isolate reading passage from question statement"
-                    >
-                      <BookOpen className="w-3.5 h-3.5 text-slate-600" />
-                      <span>Extract Passage</span>
-                    </button>
-                  )}
-                  {q.passage === undefined && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setQuestions(prev => prev.map(item => item.tempId === q.tempId ? { ...item, passage: '' } : item));
-                      }}
-                      className="text-[11px] font-semibold text-slate-500 hover:text-indigo-600 flex items-center gap-1"
-                    >
-                      <Plus className="w-3 h-3" />
-                      <span>Add Passage</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => handleAutoTranslateQuestion(q.tempId || '')}
-                    className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-semibold flex items-center space-x-1.5 transition-all"
-                    title="Automatically generate Hindi translation"
-                  >
-                    <Languages className="w-3.5 h-3.5 text-slate-600" />
-                    <span>Translate to Hindi</span>
-                  </button>
-                </div>
-              </div>
-
-              <textarea
-                rows={4}
-                value={q.questionText}
-                onChange={(e) => handleUpdateQuestionText(q.tempId || '', e.target.value)}
-                placeholder="Enter Question Text..."
-                className="w-full p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 font-semibold text-sm leading-relaxed focus:border-indigo-500 focus:bg-white focus:outline-none"
-              />
-
-              {/* Hindi Question Field */}
-              <div className="space-y-1">
-                <span className="text-[11px] font-semibold text-slate-600 flex items-center space-x-1">
-                  <Languages className="w-3 h-3 text-slate-500" />
-                  <span>हिन्दी प्रश्न (Hindi Question Text - Optional):</span>
-                </span>
-                <textarea
-                  rows={2}
-                  value={q.questionHindi || ''}
-                  onChange={(e) => handleUpdateQuestionHindi(q.tempId || '', e.target.value)}
-                  placeholder="हिन्दी प्रश्न यहाँ दर्ज करें (या 'Translate to Hindi' पर क्लिक करें)..."
-                  className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-800 font-medium text-xs focus:border-indigo-500 focus:bg-white focus:outline-none"
-                />
-              </div>
-
-              <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2">
-                <span className="text-[11px] font-bold text-slate-500 flex items-center space-x-1 flex-shrink-0">
-                  <span>📷 Diagram / Image:</span>
-                </span>
-
-                <input
-                  type="text"
-                  value={q.imageUrl || ''}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setQuestions(prev => prev.map(item => item.tempId === q.tempId ? { ...item, imageUrl: val } : item));
-                  }}
-                  placeholder="Paste Image URL (https://...) OR click Upload File..."
-                  className="flex-1 p-2 rounded-lg border border-slate-200 bg-slate-50 text-xs font-medium focus:outline-none focus:border-indigo-500"
-                />
-
-                <label className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 flex-shrink-0 justify-center">
-                  <span>📁 Upload Image</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) handleImageFileUpload(q.tempId || '', file);
-                    }}
-                  />
-                </label>
-
-                {q.imageUrl && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setQuestions(prev => prev.map(item => item.tempId === q.tempId ? { ...item, imageUrl: '' } : item));
-                    }}
-                    className="px-2.5 py-1.5 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700 text-xs font-bold transition-all cursor-pointer flex-shrink-0"
-                  >
-                    ❌ Remove Image
-                  </button>
-                )}
-              </div>
-
-              {/* Image Preview Box if imageUrl present */}
-              {q.imageUrl && (
-                <div className="mt-2 p-2 rounded-xl bg-slate-100 border border-slate-200 flex items-center space-x-3">
-                  <img src={q.imageUrl} alt="Uploaded Diagram" className="w-16 h-16 object-contain rounded-lg bg-white border border-slate-200 flex-shrink-0" />
-                  <div className="text-xs">
-                    <span className="font-bold text-slate-800 block">Image Attached Successfully!</span>
-                    <span className="text-slate-500 font-mono text-[10px]">Will be displayed to candidates during live exam.</span>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Match the Following List I & List II Builder */}
-            {q.questionType === 'match_following' && (
-              <div className="p-4 rounded-xl bg-indigo-50/60 border border-indigo-200 space-y-3.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h5 className="text-xs font-extrabold text-indigo-950 flex items-center space-x-1.5">
-                    <span>🧩 Match the Following List Columns</span>
-                  </h5>
-                  <button
-                    type="button"
-                    onClick={() => handleAutoExtractMatchLists(q.tempId)}
-                    className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] flex items-center space-x-1 shadow-2xs transition-colors cursor-pointer"
-                    title="Automatically extract List I & List II columns from the question text above"
-                  >
-                    <ListChecks className="w-3.5 h-3.5" />
-                    <span>Auto-Extract Columns from Text</span>
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-                  {/* Column I */}
-                  <div className="space-y-2.5 p-3.5 rounded-xl bg-white border border-indigo-200 shadow-2xs">
-                    {/* Heading & Order Selector */}
-                    <div className="space-y-1.5 pb-2 border-b border-indigo-100">
-                      <div className="flex items-center justify-between gap-2">
-                        <label className="text-[11px] font-bold text-indigo-950 uppercase tracking-wide">
-                          Column I Heading:
-                        </label>
-                        <select
-                          value={q.listIOrder || 'alpha_upper'}
-                          onChange={(e) => {
-                            const newOrder = e.target.value as ListOrderStyle;
-                            setQuestions(prev => prev.map(item => item.tempId === q.tempId ? { ...item, listIOrder: newOrder } : item));
-                          }}
-                          className="p-1 rounded-md bg-indigo-50 border border-indigo-200 text-[11px] font-bold text-indigo-900 focus:outline-none"
-                          title="Prefix / Order style for List I"
-                        >
-                          <option value="alpha_upper">🔤 Capital (A, B, C, D)</option>
-                          <option value="roman_upper">🔢 Roman Upper (I, II, III, IV)</option>
-                          <option value="numeric">1️⃣ Numbers (1, 2, 3, 4)</option>
-                          <option value="alpha_lower">🔡 Small (a, b, c, d)</option>
-                          <option value="roman_lower">ⅰ Roman Lower (i, ii, iii, iv)</option>
-                          <option value="bullets">• Bullets</option>
-                          <option value="arrows">➜ Arrows</option>
-                          <option value="none">∅ None (No prefix)</option>
-                        </select>
-                      </div>
-                      <input
-                        type="text"
-                        value={q.listITitle ?? 'List I'}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setQuestions(prev => prev.map(item => item.tempId === q.tempId ? { ...item, listITitle: val } : item));
-                        }}
-                        placeholder="e.g. List I (Name of Canon) or Column A"
-                        className="w-full p-2 rounded-lg bg-indigo-50/50 border border-indigo-200 text-xs font-bold text-indigo-950 focus:bg-white focus:outline-none"
-                      />
-                    </div>
-
-                    {/* Column I Items */}
-                    <div className="space-y-2">
-                      {[0, 1, 2, 3].map(i => {
-                        const prefix = getItemPrefix(i, q.listIOrder || 'alpha_upper');
-                        return (
-                          <div key={i} className="flex items-center gap-1.5">
-                            {prefix && (
-                              <span className="w-8 py-1.5 rounded-md bg-indigo-100/90 text-indigo-900 font-mono font-bold text-xs text-center shrink-0 border border-indigo-200 select-none">
-                                {prefix}
-                              </span>
-                            )}
-                            <input
-                              type="text"
-                              value={q.listI?.[i] || ''}
-                              onChange={(e) => {
-                                const newListI = [...(q.listI || ['', '', '', ''])];
-                                newListI[i] = e.target.value;
-                                setQuestions(prev => prev.map(item => item.tempId === q.tempId ? { ...item, listI: newListI } : item));
-                              }}
-                              placeholder={`Item ${i + 1}...`}
-                              className="w-full p-2 rounded-lg bg-slate-50 hover:bg-white focus:bg-white border border-slate-200 focus:border-indigo-500 text-xs font-medium text-slate-800"
-                            />
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Column II */}
-                  <div className="space-y-2.5 p-3.5 rounded-xl bg-white border border-indigo-200 shadow-2xs">
-                    {/* Heading & Order Selector */}
-                    <div className="space-y-1.5 pb-2 border-b border-indigo-100">
-                      <div className="flex items-center justify-between gap-2">
-                        <label className="text-[11px] font-bold text-indigo-950 uppercase tracking-wide">
-                          Column II Heading:
-                        </label>
-                        <select
-                          value={q.listIIOrder || 'roman_upper'}
-                          onChange={(e) => {
-                            const newOrder = e.target.value as ListOrderStyle;
-                            setQuestions(prev => prev.map(item => item.tempId === q.tempId ? { ...item, listIIOrder: newOrder } : item));
-                          }}
-                          className="p-1 rounded-md bg-indigo-50 border border-indigo-200 text-[11px] font-bold text-indigo-900 focus:outline-none"
-                          title="Prefix / Order style for List II"
-                        >
-                          <option value="roman_upper">🔢 Roman Upper (I, II, III, IV)</option>
-                          <option value="alpha_upper">🔤 Capital (A, B, C, D)</option>
-                          <option value="numeric">1️⃣ Numbers (1, 2, 3, 4)</option>
-                          <option value="alpha_lower">🔡 Small (a, b, c, d)</option>
-                          <option value="roman_lower">ⅰ Roman Lower (i, ii, iii, iv)</option>
-                          <option value="bullets">• Bullets</option>
-                          <option value="arrows">➜ Arrows</option>
-                          <option value="none">∅ None (No prefix)</option>
-                        </select>
-                      </div>
-                      <input
-                        type="text"
-                        value={q.listIITitle ?? 'List II'}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setQuestions(prev => prev.map(item => item.tempId === q.tempId ? { ...item, listIITitle: val } : item));
-                        }}
-                        placeholder="e.g. List II (No. of Canons) or Column B"
-                        className="w-full p-2 rounded-lg bg-indigo-50/50 border border-indigo-200 text-xs font-bold text-indigo-950 focus:bg-white focus:outline-none"
-                      />
-                    </div>
-
-                    {/* Column II Items */}
-                    <div className="space-y-2">
-                      {[0, 1, 2, 3].map(i => {
-                        const prefix = getItemPrefix(i, q.listIIOrder || 'roman_upper');
-                        return (
-                          <div key={i} className="flex items-center gap-1.5">
-                            {prefix && (
-                              <span className="w-8 py-1.5 rounded-md bg-indigo-100/90 text-indigo-900 font-mono font-bold text-xs text-center shrink-0 border border-indigo-200 select-none">
-                                {prefix}
-                              </span>
-                            )}
-                            <input
-                              type="text"
-                              value={q.listII?.[i] || ''}
-                              onChange={(e) => {
-                                const newListII = [...(q.listII || ['', '', '', ''])];
-                                newListII[i] = e.target.value;
-                                setQuestions(prev => prev.map(item => item.tempId === q.tempId ? { ...item, listII: newListII } : item));
-                              }}
-                              placeholder={`Match ${i + 1}...`}
-                              className="w-full p-2 rounded-lg bg-slate-50 hover:bg-white focus:bg-white border border-slate-200 focus:border-indigo-500 text-xs font-medium text-slate-800"
-                            />
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Options List */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-              {q.options.map((opt) => {
-                const isMSQ = q.questionType === 'multiple_select';
-                const isCorrect = isMSQ
-                  ? (q.correctOptionIds || [q.correctOptionId]).includes(opt.id)
-                  : q.correctOptionId === opt.id;
-
-                return (
-                  <div
-                    key={opt.id}
-                    className={`p-2.5 rounded-xl border flex items-center space-x-3 transition-all ${isCorrect
-                      ? 'bg-emerald-50 border-emerald-300 text-emerald-950 font-bold shadow-2xs'
-                      : 'bg-slate-50 border-slate-200 text-slate-700'
-                      }`}
-                  >
-                    <label className="cursor-pointer flex items-center space-x-2 flex-shrink-0">
-                      <input
-                        type={isMSQ ? "checkbox" : "radio"}
-                        name={`correct_${q.tempId}`}
-                        checked={isCorrect}
-                        onChange={() => {
-                          if (isMSQ) {
-                            handleToggleCorrectOptionMultiple(q.tempId || '', opt.id);
-                          } else {
-                            handleSetCorrectOption(q.tempId || '', opt.id);
-                          }
-                        }}
-                        className="w-4 h-4 text-emerald-600 focus:ring-emerald-500 bg-white border-slate-300 rounded"
-                      />
-                      <span className={`w-6 h-6 rounded-md font-bold text-xs flex items-center justify-center ${isCorrect ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-700'
-                        }`}>
-                        {opt.id}
-                      </span>
-                    </label>
-
-                    <input
-                      type="text"
-                      value={opt.text}
-                      onChange={(e) => handleUpdateOptionText(q.tempId || '', opt.id, e.target.value)}
-                      placeholder={`Option ${opt.id} text...`}
-                      className="flex-1 bg-transparent text-sm text-slate-900 font-semibold focus:outline-none"
-                    />
-
-                    {q.options.length > 2 && (
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteOptionFromQuestion(q.tempId || '', opt.id)}
-                        className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-100 transition-colors cursor-pointer"
-                        title="Delete this option"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="flex items-center justify-between pt-1">
-              <div className="flex items-center space-x-2">
-                <button
-                  type="button"
-                  onClick={() => handleAddOptionToQuestion(q.tempId || '')}
-                  className="px-3 py-1 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-bold transition-all cursor-pointer"
-                >
-                  + Add Option ({String.fromCharCode(65 + q.options.length)})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleGenerateDefaultOptions(q.tempId || '')}
-                  className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-all cursor-pointer"
-                >
-                  Auto-Generate (A, B, C, D)
-                </button>
-              </div>
-              <span className="text-[10px] text-slate-500 font-medium">
-                Click radio button on option (A, B, C, D) to set Correct Answer Key
-              </span>
-            </div>
-
-            {/* Explanation Field */}
-            <div className="pt-2">
-              <label className="block text-[11px] font-bold text-slate-600 mb-1 flex items-center space-x-1">
-                <HelpCircle className="w-3.5 h-3.5 text-indigo-600" />
-                <span>Explanation / Answer Rationale (Shown to candidates after test submission)</span>
-              </label>
-              <textarea
-                rows={2}
-                value={q.explanation || ''}
-                onChange={(e) => handleUpdateExplanation(q.tempId || '', e.target.value)}
-                placeholder="Detailed explanation for the correct answer..."
-                className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900 placeholder-slate-400 font-medium focus:border-indigo-500 focus:bg-white focus:outline-none"
-              />
-            </div>
-          </div>
+            q={q}
+            qIndex={qIndex}
+            actions={questionActions}
+          />
         ))}
       </div>
       )}
@@ -2970,3 +2525,521 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
     </div>
   );
 };
+
+interface QuestionEditorActions {
+  setQuestions: React.Dispatch<React.SetStateAction<ParsedQuestion[]>>;
+  handleAutoExtractPassage: (q: ParsedQuestion) => void;
+  handleAutoExtractMatchLists: (q: ParsedQuestion) => void;
+  handleAddOptionToQuestion: (qId: string) => void;
+  handleDeleteOptionFromQuestion: (qId: string, optId: string) => void;
+  handleGenerateDefaultOptions: (qId: string) => void;
+  handleUpdateQuestionText: (id: string, text: string) => void;
+  handleUpdateQuestionHindi: (id: string, hindiText: string) => void;
+  handleAutoTranslateQuestion: (q: ParsedQuestion) => Promise<void>;
+  handleUpdateOptionText: (qId: string, optId: string, text: string) => void;
+  handleSetCorrectOption: (qId: string, correctOptionId: string) => void;
+  handleToggleCorrectOptionMultiple: (qId: string, optId: string) => void;
+  handleUpdateExplanation: (qId: string, exp: string) => void;
+  handleImageFileUpload: (qId: string, file: File) => void;
+  handleDeleteQuestion: (id: string) => void;
+}
+
+interface QuestionEditorCardProps {
+  q: ParsedQuestion;
+  qIndex: number;
+  actions: QuestionEditorActions;
+}
+
+/** One editable question card. Memoized: only re-renders when its own question object changes. */
+const QuestionEditorCard = React.memo<QuestionEditorCardProps>(({ q, qIndex, actions }) => {
+  const {
+    setQuestions,
+    handleAutoExtractPassage,
+    handleAutoExtractMatchLists,
+    handleAddOptionToQuestion,
+    handleDeleteOptionFromQuestion,
+    handleGenerateDefaultOptions,
+    handleUpdateQuestionText,
+    handleUpdateQuestionHindi,
+    handleAutoTranslateQuestion,
+    handleUpdateOptionText,
+    handleSetCorrectOption,
+    handleToggleCorrectOptionMultiple,
+    handleUpdateExplanation,
+    handleImageFileUpload,
+    handleDeleteQuestion,
+  } = actions;
+
+  return (
+    <div
+      className={`p-6 rounded-2xl space-y-4 border bg-white shadow-xs transition-all ${q.questionText && q.options.length >= 2
+        ? 'border-slate-200'
+        : 'border-amber-300 bg-amber-50/20'
+        }`}
+    >
+      <div className="flex items-start justify-between gap-4">
+        <div className="flex items-center space-x-2">
+          <span className="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 flex items-center justify-center text-xs font-bold font-mono">
+            {qIndex + 1}
+          </span>
+
+          {/* Question Type Selector */}
+          <select
+            value={q.questionType || 'mcq'}
+            onChange={(e) => {
+              const newType = e.target.value as any;
+              setQuestions(prev => prev.map(item => {
+                if (item.tempId !== q.tempId) return item;
+                let updated = { ...item, questionType: newType };
+                // If switching to match_following and lists are empty, try auto-extracting from text
+                if (newType === 'match_following' && (!item.listI || item.listI.every(x => !x))) {
+                  const extracted = detectAndExtractMatchFollowing(item.questionText || item.questionEnglish || '');
+                  if (extracted) {
+                    updated.listI = extracted.listI;
+                    updated.listII = extracted.listII;
+                    updated.questionText = extracted.cleanStem || item.questionText;
+                    updated.questionEnglish = extracted.cleanStem || item.questionEnglish;
+                  }
+                }
+                return updated;
+              }));
+            }}
+            className="p-1.5 rounded-lg bg-slate-100 border border-slate-200 text-xs font-bold text-slate-800 focus:outline-none"
+          >
+            <option value="mcq">🔘 Single Choice MCQ</option>
+            <option value="multiple_select">☑️ Multiple Select (MSQ)</option>
+            <option value="match_following">🧩 Match the Following</option>
+          </select>
+
+          {/* Marks Selector */}
+          <div className="flex items-center space-x-1.5 bg-emerald-50 border border-emerald-200 p-1.5 rounded-lg">
+            <span className="text-[10px] font-extrabold text-emerald-800 uppercase">Marks:</span>
+            <input
+              type="number"
+              min="1"
+              max="100"
+              value={q.marks || 1}
+              onChange={(e) => {
+                const val = parseInt(e.target.value) || 1;
+                setQuestions(prev => prev.map(item => item.tempId === q.tempId ? { ...item, marks: val } : item));
+              }}
+              className="w-12 p-0.5 rounded bg-white border border-emerald-300 text-xs font-bold text-center text-emerald-900 focus:outline-none focus:border-emerald-500"
+            />
+          </div>
+        </div>
+
+        <button
+          onClick={() => handleDeleteQuestion(q.tempId || '')}
+          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+          title="Delete question"
+        >
+          <Trash2 className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Reading Comprehension Passage (Optional / Case Study) */}
+      {q.passage !== undefined && (
+        <div className="p-3.5 bg-blue-50/70 border border-blue-200 rounded-xl space-y-2">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-blue-900">
+              <BookOpen className="w-4 h-4 text-blue-600" />
+              <span>📖 Reading Comprehension Passage / Case Study</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setQuestions(prev => prev.map(item => item.tempId === q.tempId ? { ...item, passage: undefined } : item));
+              }}
+              className="text-[11px] text-rose-600 hover:text-rose-800 font-semibold"
+            >
+              Remove Passage
+            </button>
+          </div>
+          <textarea
+            rows={4}
+            value={q.passage}
+            onChange={(e) => {
+              const val = e.target.value;
+              setQuestions(prev => prev.map(item => item.tempId === q.tempId ? { ...item, passage: val } : item));
+            }}
+            placeholder="Paste or edit the comprehension passage / case study text here..."
+            className="w-full p-2.5 rounded-lg bg-white border border-blue-200 text-slate-800 text-xs font-serif leading-relaxed focus:border-blue-500 focus:outline-none"
+          />
+          <p className="text-[10px] text-blue-600 font-medium">
+            💡 This passage will be displayed in a dedicated, scrollable reading pane for the candidate during the CBT exam.
+          </p>
+        </div>
+      )}
+
+      {/* Question Text Field & Image Attachment URL */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <span className="text-xs font-bold text-slate-700">Question Text (English / Primary):</span>
+          <div className="flex items-center gap-2">
+            {q.passage === undefined && (
+              <button
+                type="button"
+                onClick={() => handleAutoExtractPassage(q)}
+                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-semibold flex items-center space-x-1.5 transition-all"
+                title="Auto-isolate reading passage from question statement"
+              >
+                <BookOpen className="w-3.5 h-3.5 text-slate-600" />
+                <span>Extract Passage</span>
+              </button>
+            )}
+            {q.passage === undefined && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuestions(prev => prev.map(item => item.tempId === q.tempId ? { ...item, passage: '' } : item));
+                }}
+                className="text-[11px] font-semibold text-slate-500 hover:text-indigo-600 flex items-center gap-1"
+              >
+                <Plus className="w-3 h-3" />
+                <span>Add Passage</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => handleAutoTranslateQuestion(q)}
+              className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-semibold flex items-center space-x-1.5 transition-all"
+              title="Automatically generate Hindi translation"
+            >
+              <Languages className="w-3.5 h-3.5 text-slate-600" />
+              <span>Translate to Hindi</span>
+            </button>
+          </div>
+        </div>
+
+        <textarea
+          rows={4}
+          value={q.questionText}
+          onChange={(e) => handleUpdateQuestionText(q.tempId || '', e.target.value)}
+          placeholder="Enter Question Text..."
+          className="w-full p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 font-semibold text-sm leading-relaxed focus:border-indigo-500 focus:bg-white focus:outline-none"
+        />
+
+        {/* Hindi Question Field */}
+        <div className="space-y-1">
+          <span className="text-[11px] font-semibold text-slate-600 flex items-center space-x-1">
+            <Languages className="w-3 h-3 text-slate-500" />
+            <span>हिन्दी प्रश्न (Hindi Question Text - Optional):</span>
+          </span>
+          <textarea
+            rows={2}
+            value={q.questionHindi || ''}
+            onChange={(e) => handleUpdateQuestionHindi(q.tempId || '', e.target.value)}
+            placeholder="हिन्दी प्रश्न यहाँ दर्ज करें (या 'Translate to Hindi' पर क्लिक करें)..."
+            className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-800 font-medium text-xs focus:border-indigo-500 focus:bg-white focus:outline-none"
+          />
+        </div>
+
+        <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2">
+          <span className="text-[11px] font-bold text-slate-500 flex items-center space-x-1 flex-shrink-0">
+            <span>📷 Diagram / Image:</span>
+          </span>
+
+          <input
+            type="text"
+            value={q.imageUrl || ''}
+            onChange={(e) => {
+              const val = e.target.value;
+              setQuestions(prev => prev.map(item => item.tempId === q.tempId ? { ...item, imageUrl: val } : item));
+            }}
+            placeholder="Paste Image URL (https://...) OR click Upload File..."
+            className="flex-1 p-2 rounded-lg border border-slate-200 bg-slate-50 text-xs font-medium focus:outline-none focus:border-indigo-500"
+          />
+
+          <label className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 flex-shrink-0 justify-center">
+            <span>📁 Upload Image</span>
+            <input
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) handleImageFileUpload(q.tempId || '', file);
+              }}
+            />
+          </label>
+
+          {q.imageUrl && (
+            <button
+              type="button"
+              onClick={() => {
+                setQuestions(prev => prev.map(item => item.tempId === q.tempId ? { ...item, imageUrl: '' } : item));
+              }}
+              className="px-2.5 py-1.5 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700 text-xs font-bold transition-all cursor-pointer flex-shrink-0"
+            >
+              ❌ Remove Image
+            </button>
+          )}
+        </div>
+
+        {/* Image Preview Box if imageUrl present */}
+        {q.imageUrl && (
+          <div className="mt-2 p-2 rounded-xl bg-slate-100 border border-slate-200 flex items-center space-x-3">
+            <img src={q.imageUrl} alt="Uploaded Diagram" className="w-16 h-16 object-contain rounded-lg bg-white border border-slate-200 flex-shrink-0" />
+            <div className="text-xs">
+              <span className="font-bold text-slate-800 block">Image Attached Successfully!</span>
+              <span className="text-slate-500 font-mono text-[10px]">Will be displayed to candidates during live exam.</span>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Match the Following List I & List II Builder */}
+      {q.questionType === 'match_following' && (
+        <div className="p-4 rounded-xl bg-indigo-50/60 border border-indigo-200 space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h5 className="text-xs font-extrabold text-indigo-950 flex items-center space-x-1.5">
+              <span>🧩 Match the Following List Columns</span>
+            </h5>
+            <button
+              type="button"
+              onClick={() => handleAutoExtractMatchLists(q)}
+              className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] flex items-center space-x-1 shadow-2xs transition-colors cursor-pointer"
+              title="Automatically extract List I & List II columns from the question text above"
+            >
+              <ListChecks className="w-3.5 h-3.5" />
+              <span>Auto-Extract Columns from Text</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            {/* Column I */}
+            <div className="space-y-2.5 p-3.5 rounded-xl bg-white border border-indigo-200 shadow-2xs">
+              {/* Heading & Order Selector */}
+              <div className="space-y-1.5 pb-2 border-b border-indigo-100">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[11px] font-bold text-indigo-950 uppercase tracking-wide">
+                    Column I Heading:
+                  </label>
+                  <select
+                    value={q.listIOrder || 'alpha_upper'}
+                    onChange={(e) => {
+                      const newOrder = e.target.value as ListOrderStyle;
+                      setQuestions(prev => prev.map(item => item.tempId === q.tempId ? { ...item, listIOrder: newOrder } : item));
+                    }}
+                    className="p-1 rounded-md bg-indigo-50 border border-indigo-200 text-[11px] font-bold text-indigo-900 focus:outline-none"
+                    title="Prefix / Order style for List I"
+                  >
+                    <option value="alpha_upper">🔤 Capital (A, B, C, D)</option>
+                    <option value="roman_upper">🔢 Roman Upper (I, II, III, IV)</option>
+                    <option value="numeric">1️⃣ Numbers (1, 2, 3, 4)</option>
+                    <option value="alpha_lower">🔡 Small (a, b, c, d)</option>
+                    <option value="roman_lower">ⅰ Roman Lower (i, ii, iii, iv)</option>
+                    <option value="bullets">• Bullets</option>
+                    <option value="arrows">➜ Arrows</option>
+                    <option value="none">∅ None (No prefix)</option>
+                  </select>
+                </div>
+                <input
+                  type="text"
+                  value={q.listITitle ?? 'List I'}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setQuestions(prev => prev.map(item => item.tempId === q.tempId ? { ...item, listITitle: val } : item));
+                  }}
+                  placeholder="e.g. List I (Name of Canon) or Column A"
+                  className="w-full p-2 rounded-lg bg-indigo-50/50 border border-indigo-200 text-xs font-bold text-indigo-950 focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              {/* Column I Items */}
+              <div className="space-y-2">
+                {[0, 1, 2, 3].map(i => {
+                  const prefix = getItemPrefix(i, q.listIOrder || 'alpha_upper');
+                  return (
+                    <div key={i} className="flex items-center gap-1.5">
+                      {prefix && (
+                        <span className="w-8 py-1.5 rounded-md bg-indigo-100/90 text-indigo-900 font-mono font-bold text-xs text-center shrink-0 border border-indigo-200 select-none">
+                          {prefix}
+                        </span>
+                      )}
+                      <input
+                        type="text"
+                        value={q.listI?.[i] || ''}
+                        onChange={(e) => {
+                          const newListI = [...(q.listI || ['', '', '', ''])];
+                          newListI[i] = e.target.value;
+                          setQuestions(prev => prev.map(item => item.tempId === q.tempId ? { ...item, listI: newListI } : item));
+                        }}
+                        placeholder={`Item ${i + 1}...`}
+                        className="w-full p-2 rounded-lg bg-slate-50 hover:bg-white focus:bg-white border border-slate-200 focus:border-indigo-500 text-xs font-medium text-slate-800"
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Column II */}
+            <div className="space-y-2.5 p-3.5 rounded-xl bg-white border border-indigo-200 shadow-2xs">
+              {/* Heading & Order Selector */}
+              <div className="space-y-1.5 pb-2 border-b border-indigo-100">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[11px] font-bold text-indigo-950 uppercase tracking-wide">
+                    Column II Heading:
+                  </label>
+                  <select
+                    value={q.listIIOrder || 'roman_upper'}
+                    onChange={(e) => {
+                      const newOrder = e.target.value as ListOrderStyle;
+                      setQuestions(prev => prev.map(item => item.tempId === q.tempId ? { ...item, listIIOrder: newOrder } : item));
+                    }}
+                    className="p-1 rounded-md bg-indigo-50 border border-indigo-200 text-[11px] font-bold text-indigo-900 focus:outline-none"
+                    title="Prefix / Order style for List II"
+                  >
+                    <option value="roman_upper">🔢 Roman Upper (I, II, III, IV)</option>
+                    <option value="alpha_upper">🔤 Capital (A, B, C, D)</option>
+                    <option value="numeric">1️⃣ Numbers (1, 2, 3, 4)</option>
+                    <option value="alpha_lower">🔡 Small (a, b, c, d)</option>
+                    <option value="roman_lower">ⅰ Roman Lower (i, ii, iii, iv)</option>
+                    <option value="bullets">• Bullets</option>
+                    <option value="arrows">➜ Arrows</option>
+                    <option value="none">∅ None (No prefix)</option>
+                  </select>
+                </div>
+                <input
+                  type="text"
+                  value={q.listIITitle ?? 'List II'}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setQuestions(prev => prev.map(item => item.tempId === q.tempId ? { ...item, listIITitle: val } : item));
+                  }}
+                  placeholder="e.g. List II (No. of Canons) or Column B"
+                  className="w-full p-2 rounded-lg bg-indigo-50/50 border border-indigo-200 text-xs font-bold text-indigo-950 focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              {/* Column II Items */}
+              <div className="space-y-2">
+                {[0, 1, 2, 3].map(i => {
+                  const prefix = getItemPrefix(i, q.listIIOrder || 'roman_upper');
+                  return (
+                    <div key={i} className="flex items-center gap-1.5">
+                      {prefix && (
+                        <span className="w-8 py-1.5 rounded-md bg-indigo-100/90 text-indigo-900 font-mono font-bold text-xs text-center shrink-0 border border-indigo-200 select-none">
+                          {prefix}
+                        </span>
+                      )}
+                      <input
+                        type="text"
+                        value={q.listII?.[i] || ''}
+                        onChange={(e) => {
+                          const newListII = [...(q.listII || ['', '', '', ''])];
+                          newListII[i] = e.target.value;
+                          setQuestions(prev => prev.map(item => item.tempId === q.tempId ? { ...item, listII: newListII } : item));
+                        }}
+                        placeholder={`Match ${i + 1}...`}
+                        className="w-full p-2 rounded-lg bg-slate-50 hover:bg-white focus:bg-white border border-slate-200 focus:border-indigo-500 text-xs font-medium text-slate-800"
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Options List */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+        {q.options.map((opt) => {
+          const isMSQ = q.questionType === 'multiple_select';
+          const isCorrect = isMSQ
+            ? (q.correctOptionIds || [q.correctOptionId]).includes(opt.id)
+            : q.correctOptionId === opt.id;
+
+          return (
+            <div
+              key={opt.id}
+              className={`p-2.5 rounded-xl border flex items-center space-x-3 transition-all ${isCorrect
+                ? 'bg-emerald-50 border-emerald-300 text-emerald-950 font-bold shadow-2xs'
+                : 'bg-slate-50 border-slate-200 text-slate-700'
+                }`}
+            >
+              <label className="cursor-pointer flex items-center space-x-2 flex-shrink-0">
+                <input
+                  type={isMSQ ? "checkbox" : "radio"}
+                  name={`correct_${q.tempId}`}
+                  checked={isCorrect}
+                  onChange={() => {
+                    if (isMSQ) {
+                      handleToggleCorrectOptionMultiple(q.tempId || '', opt.id);
+                    } else {
+                      handleSetCorrectOption(q.tempId || '', opt.id);
+                    }
+                  }}
+                  className="w-4 h-4 text-emerald-600 focus:ring-emerald-500 bg-white border-slate-300 rounded"
+                />
+                <span className={`w-6 h-6 rounded-md font-bold text-xs flex items-center justify-center ${isCorrect ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-700'
+                  }`}>
+                  {opt.id}
+                </span>
+              </label>
+
+              <input
+                type="text"
+                value={opt.text}
+                onChange={(e) => handleUpdateOptionText(q.tempId || '', opt.id, e.target.value)}
+                placeholder={`Option ${opt.id} text...`}
+                className="flex-1 bg-transparent text-sm text-slate-900 font-semibold focus:outline-none"
+              />
+
+              {q.options.length > 2 && (
+                <button
+                  type="button"
+                  onClick={() => handleDeleteOptionFromQuestion(q.tempId || '', opt.id)}
+                  className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-100 transition-colors cursor-pointer"
+                  title="Delete this option"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="flex items-center justify-between pt-1">
+        <div className="flex items-center space-x-2">
+          <button
+            type="button"
+            onClick={() => handleAddOptionToQuestion(q.tempId || '')}
+            className="px-3 py-1 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-bold transition-all cursor-pointer"
+          >
+            + Add Option ({String.fromCharCode(65 + q.options.length)})
+          </button>
+          <button
+            type="button"
+            onClick={() => handleGenerateDefaultOptions(q.tempId || '')}
+            className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-all cursor-pointer"
+          >
+            Auto-Generate (A, B, C, D)
+          </button>
+        </div>
+        <span className="text-[10px] text-slate-500 font-medium">
+          Click radio button on option (A, B, C, D) to set Correct Answer Key
+        </span>
+      </div>
+
+      {/* Explanation Field */}
+      <div className="pt-2">
+        <label className="block text-[11px] font-bold text-slate-600 mb-1 flex items-center space-x-1">
+          <HelpCircle className="w-3.5 h-3.5 text-indigo-600" />
+          <span>Explanation / Answer Rationale (Shown to candidates after test submission)</span>
+        </label>
+        <textarea
+          rows={2}
+          value={q.explanation || ''}
+          onChange={(e) => handleUpdateExplanation(q.tempId || '', e.target.value)}
+          placeholder="Detailed explanation for the correct answer..."
+          className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900 placeholder-slate-400 font-medium focus:border-indigo-500 focus:bg-white focus:outline-none"
+        />
+      </div>
+    </div>
+  );
+});
+QuestionEditorCard.displayName = 'QuestionEditorCard';

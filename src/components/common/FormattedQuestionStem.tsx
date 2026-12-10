@@ -1,5 +1,5 @@
 import React from 'react';
-import { extractStatementsStructure } from '../../utils/parsers';
+import { extractStatementsStructure } from '../../utils/listFormat';
 
 interface FormattedQuestionStemProps {
   text: string;

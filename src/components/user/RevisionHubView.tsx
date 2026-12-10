@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { AudioPlayerButton } from '../common/AudioPlayerButton';
 import { FormattedQuestionStem } from '../common/FormattedQuestionStem';
+import { isCorrectOptionId, formatCorrectOptionIds, hasAnswerKey } from '../../utils/listFormat';
 import { useAuth } from '../../context/AuthContext';
 import { useAntiPiracyGuard, ForensicWatermark, ScreenshotBlurShield } from '../common/AntiPiracyGuard';
 import {
@@ -347,7 +348,7 @@ export const RevisionHubView: React.FC<RevisionHubViewProps> = ({
               (quiz) => quiz.id === entry.quizId || quiz.title === entry.quizTitle
             );
             const liveQuestion = matchedQuiz?.questions?.find((lq) => lq.id === entry.question.id);
-            const q = liveQuestion && liveQuestion.correctOptionId
+            const q = liveQuestion && hasAnswerKey(liveQuestion)
               ? { ...entry.question, ...liveQuestion }
               : entry.question;
 
@@ -423,7 +424,7 @@ export const RevisionHubView: React.FC<RevisionHubViewProps> = ({
                 {/* Options List */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                   {q.options.map((opt) => {
-                    const isCorrect = opt.id === q.correctOptionId;
+                    const isCorrect = isCorrectOptionId(q, opt.id);
                     return (
                       <div
                         key={opt.id}
@@ -458,7 +459,7 @@ export const RevisionHubView: React.FC<RevisionHubViewProps> = ({
                     <span>Explanation &amp; Concept Rationale:</span>
                   </div>
                   <p className="text-xs leading-relaxed text-slate-700 pl-4 border-l border-blue-300">
-                    {q.explanation || `Option (${q.correctOptionId}) is the verified correct answer according to official answer keys.`}
+                    {q.explanation || `Option (${formatCorrectOptionIds(q)}) ${Array.isArray(q.correctOptionIds) && q.correctOptionIds.length > 1 ? 'are' : 'is'} the verified correct answer according to official answer keys.`}
                   </p>
                 </div>
 

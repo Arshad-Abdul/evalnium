@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight, ArrowRight, Play, Pause, X } from 'lucide-react';
 import type { Quiz } from '../../types/quiz';
+import { useBannerSlot } from '../../utils/bannerFeed';
 
 export interface BannerItem {
   id: number;
@@ -26,68 +27,18 @@ interface HeroBannerCarouselProps {
 
 const HERO_BANNERS_CACHE_KEY = 'evalnium_hero_banners_cache';
 
-const getInitialBanners = (): BannerItem[] => {
-  if (typeof window === 'undefined') return [];
-  try {
-    const cached = localStorage.getItem(HERO_BANNERS_CACHE_KEY);
-    if (cached) {
-      const parsed = JSON.parse(cached);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-    }
-  } catch {}
-  return [];
-};
-
 export const HeroBannerCarousel: React.FC<HeroBannerCarouselProps> = ({
   quizzes,
   onSelectQuiz,
   apiBaseUrl,
 }) => {
-  const [banners, setBanners] = useState<BannerItem[]>(getInitialBanners);
+  const banners = useBannerSlot('hero', HERO_BANNERS_CACHE_KEY, apiBaseUrl);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [dismissedMap, setDismissedMap] = useState<Record<number, boolean>>({});
   const [touchStart, setTouchStart] = useState<number | null>(null);
   const [touchEnd, setTouchEnd] = useState<number | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  const getBaseUrl = () => {
-    if (apiBaseUrl) return apiBaseUrl;
-    return '/api';
-  };
-
-  const fetchBanners = async () => {
-    try {
-      const res = await fetch(`${getBaseUrl()}/banners?slot=hero`);
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data)) {
-          setBanners(data);
-          try {
-            localStorage.setItem(HERO_BANNERS_CACHE_KEY, JSON.stringify(data));
-          } catch {}
-          return;
-        }
-      }
-    } catch (e) {
-      console.error('Failed to fetch hero banners:', e);
-    }
-  };
-
-  useEffect(() => {
-    fetchBanners();
-
-    const handleUpdate = () => fetchBanners();
-    window.addEventListener('evalnium_banners_updated', handleUpdate);
-    const pollTimer = setInterval(fetchBanners, 30000);
-    window.addEventListener('focus', handleUpdate);
-
-    return () => {
-      window.removeEventListener('evalnium_banners_updated', handleUpdate);
-      window.removeEventListener('focus', handleUpdate);
-      clearInterval(pollTimer);
-    };
-  }, []);
 
   const visibleBanners = banners.filter((b) => !dismissedMap[b.id]);
 

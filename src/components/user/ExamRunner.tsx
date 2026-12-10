@@ -173,6 +173,15 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
   const [isWindowBlurred, setIsWindowBlurred] = useState(false);
   const graceUntilRef = React.useRef<number>(Date.now() + 8000);
   const isCameraPromptPendingRef = React.useRef<boolean>(false);
+  // Persistent violation counter: survives anti-cheat effect re-runs and is seeded from the
+  // restored tabSwitchCount (localStorage / server) so increments continue from that value.
+  const violationCountRef = React.useRef<number>(tabSwitchCount);
+  useEffect(() => {
+    violationCountRef.current = Math.max(violationCountRef.current, tabSwitchCount);
+  }, [tabSwitchCount]);
+  // Latest answers for keyboard handler (avoids stale closure without rebinding every second)
+  const userAnswersRef = React.useRef(userAnswers);
+  userAnswersRef.current = userAnswers;
 
   const currentQuestion = activeQuestions[currentQuestionIndex] || activeQuestions[0];
   const currentAnswer = userAnswers[currentQuestion?.id] || {
@@ -242,14 +251,14 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
     const maxViolations = quiz.maxTabSwitches || 3;
     const originalWidth = window.innerWidth;
     const originalHeight = window.innerHeight;
-    let violationCount = 0;
 
     const triggerViolation = (type: string, details: string) => {
       if (type === 'WINDOW_BLUR' && (Date.now() < graceUntilRef.current || isCameraPromptPendingRef.current)) {
         return;
       }
-      violationCount += 1;
-      setTabSwitchCount(violationCount);
+      violationCountRef.current += 1;
+      const violationCount = violationCountRef.current;
+      setTabSwitchCount((prev) => Math.max(prev, violationCount));
       setShowAntiCheatWarning(true);
       setLastViolationEvent({ id: Date.now() + Math.random(), type, details });
       if (violationCount >= maxViolations) {
@@ -289,7 +298,7 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
       window.removeEventListener('blur', handleWindowBlur);
       window.removeEventListener('resize', handleWindowResize);
     };
-  }, [quiz.enableAntiCheating, quiz.maxTabSwitches, handleForceSubmit]);
+  }, [quiz.enableAntiCheating, quiz.maxTabSwitches, handleForceSubmit, isPreview]);
 
   // Anti-Piracy Content Protection Guard: block text copying, right-click, cut, PrintScreen, and screen snip
   useEffect(() => {
@@ -375,19 +384,53 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
       window.removeEventListener('blur', handleWindowBlur);
       window.removeEventListener('focus', handleWindowFocus);
     };
-  }, [quiz.preventQuestionCopy, quiz.preventScreenshot]);
+  }, [quiz.preventQuestionCopy, quiz.preventScreenshot, isPreview]);
 
-  // Save progress, userAnswers & tabSwitchCount to LocalStorage on state update
+  // Save progress, userAnswers & tabSwitchCount to LocalStorage.
+  // Material changes (answers, marks, violations, navigation) persist immediately; time-only
+  // ticks from the per-question timer persist at most every PERSIST_TIME_ONLY_INTERVAL_MS.
+  // Always flushed on beforeunload / pagehide / visibility hidden / unmount.
+  const persistSnapshotRef = React.useRef({ startTime: examStartTime, userAnswers, tabSwitchCount });
+  persistSnapshotRef.current = { startTime: examStartTime, userAnswers, tabSwitchCount };
+  const lastPersistRef = React.useRef<{ at: number; sig: string }>({ at: 0, sig: '' });
+
+  const persistSession = useCallback(() => {
+    // Skip while submitting / after submit so a flush never resurrects a cleared session
+    if (isPreview || isSubmittingRef.current) return;
+    try {
+      localStorage.setItem(sessionKey, JSON.stringify(persistSnapshotRef.current));
+      lastPersistRef.current.at = Date.now();
+    } catch { }
+  }, [sessionKey, isPreview]);
+
   useEffect(() => {
     if (isPreview) return;
-    try {
-      localStorage.setItem(sessionKey, JSON.stringify({
-        startTime: examStartTime,
-        userAnswers,
-        tabSwitchCount,
-      }));
-    } catch { }
-  }, [userAnswers, tabSwitchCount, examStartTime, sessionKey, isPreview]);
+    const PERSIST_TIME_ONLY_INTERVAL_MS = 10000;
+    const answersSig = JSON.stringify(userAnswers, (k, v) => (k === 'timeSpentSeconds' ? undefined : v));
+    const sig = `${examStartTime}|${tabSwitchCount}|${currentQuestionIndex}|${answersSig}`;
+    const last = lastPersistRef.current;
+    if (sig !== last.sig || Date.now() - last.at >= PERSIST_TIME_ONLY_INTERVAL_MS) {
+      last.sig = sig;
+      persistSession();
+    }
+  }, [userAnswers, tabSwitchCount, examStartTime, currentQuestionIndex, isPreview, persistSession]);
+
+  useEffect(() => {
+    if (isPreview) return;
+    const flush = () => persistSession();
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    window.addEventListener('beforeunload', flush);
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('beforeunload', flush);
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      flush();
+    };
+  }, [isPreview, persistSession]);
 
   // 1. Prevent accidental window / tab close or refresh
   useEffect(() => {
@@ -402,7 +445,7 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
     return () => {
       window.removeEventListener('beforeunload', handleBeforeUnload);
     };
-  }, []);
+  }, [isPreview]);
 
   // 2. Intercept browser and mobile device Back button (popstate)
   useEffect(() => {
@@ -711,12 +754,13 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
       }
 
       // 7. Clear Response: 'Backspace' or 'Delete'
+      const latestAnswers = userAnswersRef.current;
       const isCurrentOptionLocked = Boolean(
         quiz.lockOptionOnSelect &&
         currentQuestion?.id &&
         (
-          userAnswers[currentQuestion.id]?.selectedOptionId ||
-          (userAnswers[currentQuestion.id]?.selectedOptionIds && userAnswers[currentQuestion.id].selectedOptionIds!.length > 0)
+          latestAnswers[currentQuestion.id]?.selectedOptionId ||
+          (latestAnswers[currentQuestion.id]?.selectedOptionIds && latestAnswers[currentQuestion.id].selectedOptionIds!.length > 0)
         )
       );
 
@@ -759,7 +803,8 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
     handleToggleMarkForReview,
     handleClearChoice,
     handleSelectOption,
-    currentQuestion
+    currentQuestion,
+    quiz.lockOptionOnSelect
   ]);
 
   const calculateResults = useCallback((): QuizAttemptResult => {
@@ -840,7 +885,7 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
       totalQuestions: activeQuestions.length,
       attemptedQuestions: correctAnswers + wrongAnswers,
     };
-  }, [activeQuestions, candidateName, currentUser?.name, quiz.negativeMarks, quiz.passingPercentage, quiz.timeLimitMinutes, quiz.title, quiz.topic, quiz.id, timeRemainingSeconds, userAnswers]);
+  }, [activeQuestions, candidateName, currentUser?.name, currentUser?.email, isUntimed, examStartTime, quiz.negativeMarks, quiz.passingPercentage, quiz.timeLimitMinutes, quiz.title, quiz.topic, quiz.id, timeRemainingSeconds, userAnswers]);
 
   // Keep ref in sync so handleForceSubmit always uses the latest calculateResults
   calculateResultsRef.current = calculateResults;

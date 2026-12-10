@@ -1,44 +1,9 @@
 import Papa from 'papaparse';
-import * as mammoth from 'mammoth';
 import type { ParsedQuestion, ParseResult, ListOrderStyle } from '../types/quiz';
-
-/**
- * Returns formatted prefix (e.g. "A.", "I.", "1.", "•", "➜") according to the chosen order style.
- */
-export function getItemPrefix(index: number, style?: ListOrderStyle): string {
-  switch (style) {
-    case 'alpha_upper':
-      return `${String.fromCharCode(65 + index)}.`;
-    case 'roman_upper': {
-      const roman = ['I.', 'II.', 'III.', 'IV.', 'V.', 'VI.', 'VII.', 'VIII.'];
-      return roman[index] || `${index + 1}.`;
-    }
-    case 'numeric':
-      return `${index + 1}.`;
-    case 'alpha_lower':
-      return `(${String.fromCharCode(97 + index)})`;
-    case 'roman_lower': {
-      const roman = ['(i)', '(ii)', '(iii)', '(iv)', '(v)', '(vi)', '(vii)', '(viii)'];
-      return roman[index] || `(${index + 1})`;
-    }
-    case 'bullets':
-      return '•';
-    case 'arrows':
-      return '➜';
-    case 'none':
-    default:
-      return '';
-  }
-}
-
-/**
- * Strips any redundant leading item prefixes e.g. "A. ", "I. ", "1. ", "(A) "
- * so the dynamic list order badge can be applied cleanly.
- */
-export function cleanItemText(item: string): string {
-  if (!item) return '';
-  return item.replace(/^(?:[A-Za-z0-9IVXivx]+[\.\:\)]|\([A-Za-z0-9IVXivx]+\)|[•\-\➜\→])\s+/, '').trim();
-}
+import { healOptionText, healMatchOption } from './textHeal';
+import { getItemPrefix, cleanItemText, extractStatementsStructure } from './listFormat';
+export { getItemPrefix, cleanItemText, extractStatementsStructure };
+export type { ExtractedStatementItem, MultiStatementStructure } from './listFormat';
 
 /**
  * Automatic Mojibake Repair Helper (Fixes garbled Hindi text from Excel ANSI/Windows-1252 export like "à¤ªà¥...")
@@ -51,7 +16,7 @@ function fixMojibake(str: string): string {
       const bytes = new Uint8Array([...clean].map(c => c.charCodeAt(0) & 0xFF));
       const decoder = new TextDecoder('utf-8');
       const repaired = decoder.decode(bytes);
-      if (repaired && !repaired.includes('')) {
+      if (repaired && !repaired.includes('\uFFFD')) {
         clean = repaired;
       }
     } catch {
@@ -70,104 +35,8 @@ function fixMojibake(str: string): string {
     .replace(/[ \t]+/g, ' ');
 }
 
-/**
- * Auto-heal any option that suffered from prefix stripping:
- * 1. Match-the-following options that lost their leading "(A)-" or "A-":
- *    e.g. "-(I), (B)-(II), (C)-(III), (D)-(IV)" -> "(A)-(I), (B)-(II), (C)-(III), (D)-(IV)"
- *    e.g. "(I), (B)-(II), (C)-(III), (D)-(IV)" -> "(A)-(I), (B)-(II), (C)-(III), (D)-(IV)"
- *    e.g. "III, B-III, C-I, D-IV" -> "A-III, B-III, C-I, D-IV"
- * 2. Multi-statement combination options that lost their leading statement:
- *    e.g. " , (B), (C) Only" -> "(A), (B), (C) Only"
- *    e.g. " , (C), (D) Only" -> "(B), (C), (D) Only" (for Option B)
- *    e.g. " , (B), (C) and (D) Only" -> "(A), (B), (C) and (D) Only"
- */
-export function healOptionText(text: string, optionId?: string): string {
-  if (!text) return text;
-  let trimmed = text.trim();
-  const hasHindi = /[क-ङ]/.test(trimmed);
-
-  const getRestoredLead = (optId?: string) => {
-    if (hasHindi) {
-      const u = (optId || 'A').toString().trim().toUpperCase();
-      if (u === 'A' || u === '1' || u === 'क') return '(क)';
-      if (u === 'B' || u === '2' || u === 'ख') return '(ख)';
-      if (u === 'C' || u === '3' || u === 'ग') return '(ग)';
-      if (u === 'D' || u === '4' || u === 'घ') return '(घ)';
-      if (u === 'E' || u === '5' || u === 'ङ') return '(ङ)';
-      return `(${optId})`;
-    }
-    if (!optId) return '(A)';
-    const u = optId.toString().trim().toUpperCase();
-    if (u === 'A' || u === '1') return '(A)';
-    if (u === 'B' || u === '2') return '(B)';
-    if (u === 'C' || u === '3') return '(C)';
-    if (u === 'D' || u === '4') return '(D)';
-    if (u === 'E' || u === '5') return '(E)';
-    if (u === 'क') return '(क)';
-    if (u === 'ख') return '(ख)';
-    if (u === 'ग') return '(ग)';
-    if (u === 'घ') return '(घ)';
-    if (u === 'ङ') return '(ङ)';
-    return `(${u})`;
-  };
-
-  // Case 1: Match-the-following starting with dash or colon
-  // e.g. " -(I), (B)-(II), (C)-(III), (D)-(IV)" or "-(1), (B)-(2)..."
-  if (/^[\s\-\–—\:]+\s*\([IVX0-9a-z]+\)[\s\,]+[\(\[]?[B-Eb-e][\)\]]?\s*[\-\–—\:\=→]/i.test(trimmed)) {
-    const cleanRest = trimmed.replace(/^[\s\-\–—\:]+/, '');
-    return '(A)-' + cleanRest.replace(/^[\-\–—\:]+/, '').trim();
-  }
-  if (/^[\s\-\–—\:]+\s*[IVX0-9a-z]+[\s\,]+[\(\[]?[B-Eb-e][\)\]]?\s*[\-\–—\:\=→]/i.test(trimmed)) {
-    const cleanRest = trimmed.replace(/^[\s\-\–—\:]+/, '');
-    return 'A-' + cleanRest.replace(/^[\-\–—\:]+/, '').trim();
-  }
-  if (/^\([IVX0-9a-z]+\)\s*[\s\,]+[\(\[]?[B-Eb-e][\)\]]?\s*[\-\–—\:\=→]/i.test(trimmed)) {
-    return '(A)-' + trimmed;
-  }
-  if (/^[IVX0-9a-z]+[\s\,]+[\(\[]?[B-Eb-e][\)\]]?\s*[\-\–—\:\=→]/i.test(trimmed)) {
-    return 'A-' + trimmed;
-  }
-
-  // Case 2: Combo starting with "and " or "& " or "और "
-  // e.g. " and (B) Only", " and (C) Only", " and (D) Only", " and (E).only", " and (D) Only"
-  if (/^[\s\,\|;/]*(?:and|और|\&)\s*(?:\([A-Ea-eक-ङ]\)|[A-Ea-eक-ङ]\b)/i.test(trimmed)) {
-    const restored = getRestoredLead(optionId);
-    const cleanTail = trimmed.replace(/^[\s\,\|;/]*(?:and|और|\&)\s*/i, '');
-    const connector = hasHindi ? ' और ' : ' and ';
-    return `${restored}${connector}${cleanTail}`;
-  }
-
-  // Case 3: Combo starting with comma / punctuation
-  // e.g. " , (B), (C) Only", " , (C), (D) Only", " , (C), (E) Only", " , (B), (C) and (D) Only"
-  const damagedCommaMatch = trimmed.match(/^[\s\,\|;/]+\s*(\([A-Ea-eक-ङ]\)|[A-Ea-eक-ङ]\))\s*([\,\s].*)$/i);
-  if (damagedCommaMatch) {
-    const nextLetter = damagedCommaMatch[1].replace(/[\(\)\s]/g, '').toUpperCase();
-    let restored = getRestoredLead(optionId);
-    if (!optionId) {
-      if (nextLetter === 'B' || nextLetter === 'ख') restored = hasHindi ? '(क)' : '(A)';
-      else if (nextLetter === 'C' || nextLetter === 'ग') restored = hasHindi ? '(ख)' : '(B)';
-      else if (nextLetter === 'D' || nextLetter === 'घ') restored = hasHindi ? '(ग)' : '(C)';
-      else restored = hasHindi ? '(क)' : '(A)';
-    }
-    const cleanTail = trimmed.replace(/^[\s\,\|;/]+\s*/, '');
-    return `${restored}, ${cleanTail}`;
-  }
-
-  // If text has corrupted leading commas before a valid letter e.g. " , (A), (B)..."
-  if (/^[\s\,\|;/]+\s*(\([A-Ea-eक-ङ]\)|[A-Ea-eक-ङ]\b)/i.test(trimmed)) {
-    return trimmed.replace(/^[\s\,\|;/]+\s*/, '');
-  }
-
-  return trimmed;
-}
-
-/**
- * Auto-heal options that lost their leading "A-" due to legacy parsing
- * e.g. "III, B-III, C-I, D-IV" -> "A-III, B-III, C-I, D-IV"
- */
-export function healMatchOption(text: string, optionId?: string): string {
-  return healOptionText(text, optionId);
-}
+// healOptionText / healMatchOption live in ./textHeal (single source of truth); re-exported here.
+export { healOptionText, healMatchOption };
 
 /**
  * Helper to strip leading option letter prefixes like "A) ", "B. ", "(C) " from option values.
@@ -326,121 +195,6 @@ export function detectAndExtractMatchFollowing(rawText: string): MatchFollowingE
   return null;
 }
 
-export interface ExtractedStatementItem {
-  label: string; // 'A', 'B', 'Statement I', 'Assertion (A)'
-  text: string;
-}
-
-export interface MultiStatementStructure {
-  lead: string;
-  items: ExtractedStatementItem[];
-  closing?: string;
-}
-
-/**
- * Automatically parses Multi-Premise / Statement questions (e.g., A. ... B. ... C. ... D. ... Choose the correct answer:).
- * Supports UGC-NET, NTA, and State PSC multi-statement formats.
- */
-export function extractStatementsStructure(text: string): MultiStatementStructure | null {
-  if (!text) return null;
-
-  // If question is a Match the Following question with List I and List II, let Match Following take precedence
-  if (/(?:List\s*I|सूची\s*I|Column\s*A|खण्ड\s*A)/i.test(text) && /(?:List\s*II|सूची\s*II|Column\s*B|खण्ड\s*B)/i.test(text)) {
-    return null;
-  }
-
-  // Strict closing prompt lookahead: only split at genuine instruction prompts (never mid-sentence words like "Code for Classifiers" or "from the results")
-  const closingLookahead = '(?=(?:\\s*(?:(?:^|\\n|\\.\\s+)(?:Choose\\s+(?:the\\s+)?(?:correct|most)|Select\\s+(?:the\\s+)?(?:correct|most)|In\\s+(?:the\\s+)?light\\s+of|From\\s+the\\s+(?:above|following)|Codes?\\s*:|Options?\\s*:|नीचे\\s+दिए|सही\\s+उत्तर|उपरोक्त\\s+कथन))|$))';
-
-  // 1. Statements I / II / III / IV (supports "Statement I:", "Statement-I:", "Statement 1:", "कथन I:")
-  const stmtRegex = new RegExp(`(?:^|\\s+)(Statement[\\s\\-]*(?:I|1)|कथन[\\s\\-]*(?:I|1))\\s*:?\\s*([\\s\\S]+?)(?:\\s+(Statement[\\s\\-]*(?:II|2)|कथन[\\s\\-]*(?:II|2))\\s*:?\\s*)([\\s\\S]+?)(?:(?:\\s+(Statement[\\s\\-]*(?:III|3)|कथन[\\s\\-]*(?:III|3))\\s*:?\\s*)([\\s\\S]+?))?(?:(?:\\s+(Statement[\\s\\-]*(?:IV|4)|कथन[\\s\\-]*(?:IV|4))\\s*:?\\s*)([\\s\\S]+?))?${closingLookahead}`, 'i');
-  let m = text.match(stmtRegex);
-  if (m && m.index !== undefined) {
-    const items = [
-      { label: m[1].trim(), text: m[2].trim() },
-      { label: m[3].trim(), text: m[4].trim() },
-    ];
-    if (m[5] && m[6]) items.push({ label: m[5].trim(), text: m[6].trim() });
-    if (m[7] && m[8]) items.push({ label: m[7].trim(), text: m[8].trim() });
-    return {
-      lead: text.substring(0, m.index).trim(),
-      items,
-      closing: text.substring(m.index + m[0].length).trim() || undefined
-    };
-  }
-
-  // 2. Assertion (A) / Reason (R)
-  const arRegex = new RegExp(`(?:^|\\s+)(Assertion\\s*\\(?A\\)?|अभिकथन\\s*\\(?A\\)?)\\s*:?\\s*([\\s\\S]+?)(?:\\s+(Reason\\s*\\(?R\\)?|कारण\\s*\\(?R\\)?)\\s*:?\\s*)([\\s\\S]+?)${closingLookahead}`, 'i');
-  m = text.match(arRegex);
-  if (m && m.index !== undefined) {
-    return {
-      lead: text.substring(0, m.index).trim(),
-      items: [
-        { label: m[1].trim(), text: m[2].trim() },
-        { label: m[3].trim(), text: m[4].trim() },
-      ],
-      closing: text.substring(m.index + m[0].length).trim() || undefined
-    };
-  }
-
-  // 3. Sequential lettered statements: A -> B -> C (and optional D, E, F)
-  // Supports A. ... B. ... C. ... OR (A) ... (B) ... (C) ... OR A) ... B) ...
-  const lettersRegex = new RegExp(`(?:^|\\s+)(?:A[\\.\\)]|\\(A\\))\\s+([\\s\\S]+?)(?:\\s+(?:B[\\.\\)]|\\(B\\))\\s+)([\\s\\S]+?)(?:\\s+(?:C[\\.\\)]|\\(C\\))\\s+)([\\s\\S]+?)(?:(?:\\s+(?:D[\\.\\)]|\\(D\\))\\s+)([\\s\\S]+?))?(?:(?:\\s+(?:E[\\.\\)]|\\(E\\))\\s+)([\\s\\S]+?))?(?:(?:\\s+(?:F[\\.\\)]|\\(F\\))\\s+)([\\s\\S]+?))?${closingLookahead}`, 'i');
-  m = text.match(lettersRegex);
-  if (m && m.index !== undefined) {
-    const items = [
-      { label: 'A', text: m[1].trim() },
-      { label: 'B', text: m[2].trim() },
-      { label: 'C', text: m[3].trim() },
-    ];
-    if (m[4]) items.push({ label: 'D', text: m[4].trim() });
-    if (m[5]) items.push({ label: 'E', text: m[5].trim() });
-    if (m[6]) items.push({ label: 'F', text: m[6].trim() });
-    return {
-      lead: text.substring(0, m.index).trim(),
-      items,
-      closing: text.substring(m.index + m[0].length).trim() || undefined
-    };
-  }
-
-  // 4. Roman numerals: I -> II -> III -> IV (and optional V)
-  const romanRegex = new RegExp(`(?:^|\\s+)(?:I[\\.\\)]|\\(I\\)|\\(i\\))\\s+([\\s\\S]+?)(?:\\s+(?:II[\\.\\)]|\\(II\\)|\\(ii\\))\\s+)([\\s\\S]+?)(?:\\s+(?:III[\\.\\)]|\\(III\\)|\\(iii\\))\\s+)([\\s\\S]+?)(?:\\s+(?:IV[\\.\\)]|\\(IV\\)|\\(iv\\))\\s+)([\\s\\S]+?)(?:(?:\\s+(?:V[\\.\\)]|\\(V\\)|\\(v\\))\\s+)([\\s\\S]+?))?${closingLookahead}`, 'i');
-  m = text.match(romanRegex);
-  if (m && m.index !== undefined) {
-    const items = [
-      { label: 'I', text: m[1].trim() },
-      { label: 'II', text: m[2].trim() },
-      { label: 'III', text: m[3].trim() },
-      { label: 'IV', text: m[4].trim() },
-    ];
-    if (m[5]) items.push({ label: 'V', text: m[5].trim() });
-    return {
-      lead: text.substring(0, m.index).trim(),
-      items,
-      closing: text.substring(m.index + m[0].length).trim() || undefined
-    };
-  }
-
-  // 5. Hindi Devanagari letters: क -> ख -> ग -> घ (and optional ङ)
-  const hindiLettersRegex = new RegExp(`(?:^|\\s+)(?:क[\\.\\)]|\\(क\\))\\s+([\\s\\S]+?)(?:\\s+(?:ख[\\.\\)]|\\(ख\\))\\s+)([\\s\\S]+?)(?:\\s+(?:ग[\\.\\)]|\\(ग\\))\\s+)([\\s\\S]+?)(?:(?:\\s+(?:घ[\\.\\)]|\\(घ\\))\\s+)([\\s\\S]+?))?(?:(?:\\s+(?:ङ[\\.\\)]|\\(ङ\\))\\s+)([\\s\\S]+?))?${closingLookahead}`, 'i');
-  m = text.match(hindiLettersRegex);
-  if (m && m.index !== undefined) {
-    const items = [
-      { label: 'क', text: m[1].trim() },
-      { label: 'ख', text: m[2].trim() },
-      { label: 'ग', text: m[3].trim() },
-    ];
-    if (m[4]) items.push({ label: 'घ', text: m[4].trim() });
-    if (m[5]) items.push({ label: 'ङ', text: m[5].trim() });
-    return {
-      lead: text.substring(0, m.index).trim(),
-      items,
-      closing: text.substring(m.index + m[0].length).trim() || undefined
-    };
-  }
-
-  return null;
-}
 
 /**
  * Automatically formats multi-statement questions with clean paragraph breaks between premises
@@ -897,7 +651,11 @@ export function parseCSV(csvContent: string): ParseResult {
       let optB = colMap.optB !== -1 ? row[colMap.optB] : (row[2] || '');
       let optC = colMap.optC !== -1 ? row[colMap.optC] : (row[3] || '');
       let optD = colMap.optD !== -1 ? row[colMap.optD] : (row[4] || '');
-      let optE = colMap.optE !== -1 ? row[colMap.optE] : (colMap.answer !== 5 ? (row[5] || '') : '');
+      // Without an explicit Option E column, row[5] is only Option E when the answer lives elsewhere.
+      // If there is no answer column, row[5] is the positional answer (see rawAns) — never duplicate it as Option E.
+      let optE = colMap.optE !== -1
+        ? row[colMap.optE]
+        : (colMap.answer !== -1 && colMap.answer !== 5 ? (row[5] || '') : '');
 
       let rawAns = colMap.answer !== -1 ? row[colMap.answer] : (row[5] || '');
       let cleanedAns = rawAns.toUpperCase().replace(/OPTION\s*/g, '').trim();
@@ -1112,6 +870,7 @@ export function parseCSV(csvContent: string): ParseResult {
           listIIOrder,
           options: safeOptions,
           correctOptionId: answer,
+          correctOptionIds: isMultiSelectAnswer ? uniqueMultiAnswers2 : undefined,
           explanation: exp || defaultExp,
           isValid: true,
         });
@@ -1150,6 +909,10 @@ export function parseMarkdown(mdText: string): ParseResult {
 export async function parseDOCX(file: File): Promise<ParseResult> {
   try {
     const arrayBuffer = await file.arrayBuffer();
+    const mammothMod = await import('mammoth');
+    // Dynamically loaded so mammoth stays out of every bundle except the admin importer path
+    const mammoth: typeof import('mammoth') =
+      (mammothMod as unknown as { default?: typeof import('mammoth') }).default ?? mammothMod;
     const docResult = await mammoth.extractRawText({ arrayBuffer });
     const text = docResult.value;
     const parseRes = parsePlainText(text);
