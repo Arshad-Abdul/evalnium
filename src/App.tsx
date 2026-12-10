@@ -99,6 +99,12 @@ function MainAppContent() {
   const [showCompleteProfileModal, setShowCompleteProfileModal] = useState<boolean>(false);
 
   useEffect(() => {
+    if (isAdminAuthenticated) {
+      import('./components/admin/AdminDashboard').catch(() => {});
+    }
+  }, [isAdminAuthenticated]);
+
+  useEffect(() => {
     const onCompleteProfile = () => setShowCompleteProfileModal(true);
     window.addEventListener('evalnium:complete-profile', onCompleteProfile);
     // Warm secondary tab chunks in background so Rankings, Doubts, Resources, and Jobs open instantly

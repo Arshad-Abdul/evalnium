@@ -1,22 +1,22 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import type { Quiz, ParseResult, QuizAttemptResult } from '../../types/quiz';
 import type { Announcement } from '../../types/announcement';
-import { QuizImporter } from './QuizImporter';
-import { McqPreviewEditor } from './McqPreviewEditor';
-import { AnnouncementManager } from './AnnouncementManager';
-import { BannerManager } from './BannerManager';
-import { AuditLogsManager } from './AuditLogsManager';
-import { CandidateResponseModal } from './CandidateResponseModal';
-import { EmailManager } from './EmailManager';
-import { StudentDoubtsManager } from './StudentDoubtsManager';
-import { CandidateBookmarksModal } from './CandidateBookmarksModal';
-import { QuizPreviewModal } from './QuizPreviewModal';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { Plus, Trash2, FileDown, Layers, Clock, Megaphone, Database, CheckCircle, Users, Edit, AlertCircle, CheckCircle2, WifiOff, Activity, ChevronDown, ChevronRight, Eye, EyeOff, Trophy, LogOut, Globe, Radio, Laptop, Smartphone, Monitor, ShieldCheck, UserCheck, Search, Filter, RefreshCw, Compass, MapPin, Download, Image as ImageIcon, BarChart2, Calendar, TrendingUp, History, Terminal, Mail, Phone, Briefcase, Building2, GraduationCap, KeyRound, Copy, ExternalLink, ShieldAlert, Bookmark, Share2, Check, X } from 'lucide-react';
 import { getStoredResults, fetchResultsFromServer } from '../../utils/storage';
 
-import { ResourcesManager } from './ResourcesManager';
-import { JobsManager } from './JobsManager';
+const QuizImporter = lazy(() => import('./QuizImporter').then(m => ({ default: m.QuizImporter })));
+const McqPreviewEditor = lazy(() => import('./McqPreviewEditor').then(m => ({ default: m.McqPreviewEditor })));
+const AnnouncementManager = lazy(() => import('./AnnouncementManager').then(m => ({ default: m.AnnouncementManager })));
+const BannerManager = lazy(() => import('./BannerManager').then(m => ({ default: m.BannerManager })));
+const AuditLogsManager = lazy(() => import('./AuditLogsManager').then(m => ({ default: m.AuditLogsManager })));
+const CandidateResponseModal = lazy(() => import('./CandidateResponseModal').then(m => ({ default: m.CandidateResponseModal })));
+const EmailManager = lazy(() => import('./EmailManager').then(m => ({ default: m.EmailManager })));
+const StudentDoubtsManager = lazy(() => import('./StudentDoubtsManager').then(m => ({ default: m.StudentDoubtsManager })));
+const CandidateBookmarksModal = lazy(() => import('./CandidateBookmarksModal').then(m => ({ default: m.CandidateBookmarksModal })));
+const QuizPreviewModal = lazy(() => import('./QuizPreviewModal').then(m => ({ default: m.QuizPreviewModal })));
+const ResourcesManager = lazy(() => import('./ResourcesManager').then(m => ({ default: m.ResourcesManager })));
+const JobsManager = lazy(() => import('./JobsManager').then(m => ({ default: m.JobsManager })));
 export type AdminSubTab = 'overview' | 'import' | 'manage' | 'exam_responses' | 'candidates' | 'announcements' | 'mysql' | 'live' | 'users' | 'visitors' | 'banners' | 'audit' | 'emails' | 'discussions' | 'resources' | 'jobs';
 
 interface AdminDashboardProps {
@@ -838,6 +838,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const activeGroup = navGroups.find((g) => g.items.some((i) => i.id === activeSubTab)) || navGroups[0];
 
   return (
+    <Suspense fallback={<div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-xs font-semibold text-slate-500">Loading Admin Module...</div>}>
     <div className="space-y-4">
       {/* Compact Admin Top Bar */}
       <div className="bg-white rounded-xl border border-slate-200 px-4 py-3 sm:px-5 flex flex-wrap items-center justify-between gap-3">
@@ -3252,5 +3253,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         onCancel={() => setPendingDelete(null)}
       />
     </div>
+    </Suspense>
   );
 };
