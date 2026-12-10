@@ -150,7 +150,17 @@ const DB_CONFIG = {
 const DB_NAME = process.env.DB_NAME || 'evalnium_db';
 const PORT = parseInt(process.env.PORT || '5050', 10);
 
-let pool;
+// Initialize MySQL pool immediately so `pool` is never undefined even if initDatabase() is still connecting/retrying
+const pool = mysql.createPool({
+  ...DB_CONFIG,
+  database: DB_NAME,
+  waitForConnections: true,
+  connectionLimit: 10,
+  queueLimit: 0,
+  enableKeepAlive: true,
+  keepAliveInitialDelay: 10000,
+});
+let dbInitialized = false;
 
 // In-Memory OTP Store: email -> { otp, expiresAt, attempts }
 const otpStore = new Map();
@@ -529,22 +539,19 @@ async function sendTemplatedEmail({
 
 
 
-async function initDatabase() {
+async function initDatabase(retryCount = 0) {
   try {
-    // 1. Connect without DB selected to ensure evalnium_db database exists
-    const connection = await mysql.createConnection(DB_CONFIG);
-    await connection.query(`CREATE DATABASE IF NOT EXISTS \`${DB_NAME}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;`);
-    await connection.end();
+    // 1. Best-effort ensure database exists (skip gracefully if user only has DB-level privileges)
+    try {
+      const connection = await mysql.createConnection(DB_CONFIG);
+      await connection.query(`CREATE DATABASE IF NOT EXISTS \`${DB_NAME}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;`);
+      await connection.end();
+    } catch (createErr) {
+      console.warn(`⚠️ Skipping CREATE DATABASE check (${createErr.code || createErr.message}); connecting directly to "${DB_NAME}".`);
+    }
 
-    // 2. Create connection pool with DB
-    pool = mysql.createPool({
-      ...DB_CONFIG,
-      database: DB_NAME,
-      waitForConnections: true,
-      connectionLimit: 10,
-      queueLimit: 0,
-    });
-
+    // 2. Verify pool connection to DB
+    await pool.query('SELECT 1');
     console.log(`✅ Connected to MySQL Server database "${DB_NAME}"`);
 
     // 3. Create tables
@@ -1449,8 +1456,14 @@ async function initDatabase() {
         console.error('[AUTO RESULT DISPATCH ERROR]:', err.message);
       }
     }, 5 * 60 * 1000);
+    dbInitialized = true;
   } catch (err) {
-    console.error('❌ Failed to initialize MySQL Database:', err);
+    console.error('❌ Failed to initialize MySQL Database:', err.code || err.message || err);
+    if (retryCount < 24) {
+      const delayMs = 5000;
+      console.log(`🔄 Retrying MySQL initialization in ${delayMs / 1000}s (attempt ${retryCount + 1}/24)...`);
+      setTimeout(() => initDatabase(retryCount + 1), delayMs);
+    }
   }
 }
 
@@ -8096,6 +8109,21 @@ app.get('/sitemap.xml', async (req, res) => {
   } catch (err) {
     console.error('Error generating dynamic sitemap:', err);
     res.sendFile(path.join(distPath, 'sitemap.xml'));
+  }
+});
+
+// Lightweight DB & server healthcheck endpoint
+app.get('/api/health', async (_req, res) => {
+  try {
+    await pool.query('SELECT 1');
+    return res.json({ ok: true, db: 'connected', initialized: dbInitialized });
+  } catch (err) {
+    return res.status(500).json({
+      ok: false,
+      db: 'error',
+      code: err.code || 'UNKNOWN',
+      initialized: dbInitialized,
+    });
   }
 });
 
