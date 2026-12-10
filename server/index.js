@@ -71,12 +71,13 @@ const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
 
-// Canonical host consolidation: permanently 301-redirect www.evalnium.com -> evalnium.com
-// Checks both Host and reverse-proxy X-Forwarded-Host so Nginx/Hostinger setups never miss it.
+// Canonical host consolidation: 301-redirect www.evalnium.com -> evalnium.com ONLY for safe non-API GET/HEAD requests.
+// Never 301-redirect POST/PUT/PATCH/DELETE or /api/ requests, because HTTP 301 converts POST into GET and causes 404s.
 app.use((req, res, next) => {
   const fwdHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim().toLowerCase();
   const host = (fwdHost || String(req.headers.host || '')).toLowerCase();
-  if (host === 'www.evalnium.com') {
+  const isSafeMethod = req.method === 'GET' || req.method === 'HEAD';
+  if (host === 'www.evalnium.com' && isSafeMethod && !req.path.startsWith('/api/')) {
     return res.redirect(301, `https://evalnium.com${req.originalUrl || '/'}`);
   }
   next();

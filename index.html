@@ -3,6 +3,11 @@
 
 <head>
   <meta charset="UTF-8" />
+  <script>
+    if (window.location.hostname === 'www.evalnium.com') {
+      window.location.replace('https://evalnium.com' + window.location.pathname + window.location.search + window.location.hash);
+    }
+  </script>
   <link rel="icon" type="image/png" sizes="32x32" href="/evalnium-icon-32.png" />
   <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="/favicon.png" />
