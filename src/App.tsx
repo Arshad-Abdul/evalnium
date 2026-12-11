@@ -1159,17 +1159,20 @@ function MainAppContent() {
             Loading Evalnium CBT Module...
           </div>
         }>
-          {activeTab === 'admin' && isAdminAuthenticated && (!currentUser || currentUser.role === 'admin') && (
-            <AdminDashboard
-              quizzes={quizzes}
-              announcements={announcements}
-              onSaveQuiz={handleSaveQuiz}
-              onDeleteQuiz={handleDeleteQuiz}
-              onTogglePublish={handleTogglePublish}
-              onSaveAnnouncement={handleSaveAnnouncement}
-              onDeleteAnnouncement={handleDeleteAnnouncement}
-              onLogout={handleAdminLogout}
-            />
+          {visitedTabs.has('admin') && isAdminAuthenticated && (!currentUser || currentUser.role === 'admin') && (
+            <div className={activeTab === 'admin' ? '' : 'hidden'}>
+              <AdminDashboard
+                quizzes={quizzes}
+                announcements={announcements}
+                isActive={activeTab === 'admin'}
+                onSaveQuiz={handleSaveQuiz}
+                onDeleteQuiz={handleDeleteQuiz}
+                onTogglePublish={handleTogglePublish}
+                onSaveAnnouncement={handleSaveAnnouncement}
+                onDeleteAnnouncement={handleDeleteAnnouncement}
+                onLogout={handleAdminLogout}
+              />
+            </div>
           )}
 
           {/* Keep visited student tabs mounted with `hidden` so switching Home <-> Rankings <-> Doubts <-> Resources <-> Jobs is 0ms instant with zero reload */}

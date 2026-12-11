@@ -22,6 +22,7 @@ export type AdminSubTab = 'overview' | 'import' | 'manage' | 'exam_responses' | 
 interface AdminDashboardProps {
   quizzes: Quiz[];
   announcements?: Announcement[];
+  isActive?: boolean;
   onSaveQuiz: (quiz: Quiz) => void;
   onDeleteQuiz: (id: string) => void;
   onTogglePublish: (quiz: Quiz) => void;
@@ -33,6 +34,7 @@ interface AdminDashboardProps {
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   quizzes,
   announcements = [],
+  isActive = true,
   onSaveQuiz,
   onDeleteQuiz,
   onTogglePublish,
@@ -264,6 +266,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   useEffect(() => {
+    // Pause live admin polling whenever Admin Studio is hidden (e.g. browsing Exams/Doubts)
+    if (!isActive) return;
+
     // Visibility-aware polling: skip ticks while the tab is hidden and refetch
     // immediately when it becomes visible again.
     const startPolling = (tick: () => void, intervalMs: number) => {
@@ -308,7 +313,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       return startPolling(fetchActiveOtps, 10000);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeSubTab, visitorTimeRange, trendTimeRange]);
+  }, [isActive, activeSubTab, visitorTimeRange, trendTimeRange]);
 
   const fetchActiveOtps = async () => {
     try {
@@ -2833,7 +2838,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                 {visitedSubTabs.has('audit') && (
                   <div className={activeSubTab === 'audit' ? '' : 'hidden'}>
-                    <AuditLogsManager />
+                    <AuditLogsManager isActive={isActive && activeSubTab === 'audit'} />
                   </div>
                 )}
 

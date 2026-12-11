@@ -161,9 +161,9 @@ export const EmailManager: React.FC = () => {
         }
     };
 
-    // 3. Fetch real-time email telemetry logs
+    // 3. Fetch real-time email telemetry logs (silent refresh if logs already loaded)
     const fetchTelemetryLogs = async (page = logPage, limit = logLimit) => {
-        setLoadingLogs(true);
+        if (telemetryLogs.length === 0) setLoadingLogs(true);
         try {
             const params = new URLSearchParams({
                 page: String(page),

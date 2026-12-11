@@ -60,7 +60,7 @@ interface SummaryCounts {
   authCount: number;
 }
 
-export const AuditLogsManager: React.FC = () => {
+export const AuditLogsManager: React.FC<{ isActive?: boolean }> = ({ isActive = true }) => {
   // Query States
   const [logs, setLogs] = useState<AuditLogItem[]>([]);
   const [pagination, setPagination] = useState<PaginationMeta>({
@@ -174,14 +174,14 @@ export const AuditLogsManager: React.FC = () => {
 
   // Auto-refresh interval (15s to prevent saturating DB during live exams)
   useEffect(() => {
-    if (!autoRefresh) return;
+    if (!autoRefresh || !isActive) return;
     const interval = setInterval(() => {
       if (document.hidden) return; // don't poll from background tabs
       fetchLogs();
     }, 15000);
     return () => clearInterval(interval);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoRefresh, currentPage, pageSize, eventTypeFilter, severityFilter, dateRangeFilter, yearFilter, searchQuery]);
+  }, [autoRefresh, isActive, currentPage, pageSize, eventTypeFilter, severityFilter, dateRangeFilter, yearFilter, searchQuery]);
 
   // Scroll terminal to bottom when in terminal view
   useEffect(() => {
