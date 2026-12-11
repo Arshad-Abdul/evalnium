@@ -6203,6 +6203,23 @@ app.get('/api/discussions', async (req, res) => {
     params.push(limit);
 
     const [rows] = await pool.query(query, params);
+    const uniqueQIds = [...new Set(rows.map((r) => r.question_id).filter(Boolean))];
+    const optionsByQuestion = new Map();
+    if (uniqueQIds.length > 0) {
+      const [optRows] = await pool.query(
+        'SELECT question_id, option_letter AS id, option_text AS text, image_url AS imageUrl FROM options WHERE question_id IN (?) ORDER BY option_letter ASC',
+        [uniqueQIds]
+      );
+      for (const o of optRows) {
+        let list = optionsByQuestion.get(o.question_id);
+        if (!list) {
+          list = [];
+          optionsByQuestion.set(o.question_id, list);
+        }
+        list.push({ id: o.id, text: o.text, imageUrl: o.imageUrl || undefined });
+      }
+    }
+
     const isAdminViewer = isAdminAuthenticatedRequest(req);
     const viewerEmail = String(getAuthenticatedCandidate(req)?.email || '').toLowerCase().trim();
     const maskDiscussionEmail = (em) => {
@@ -6218,6 +6235,8 @@ app.get('/api/discussions', async (req, res) => {
       questionText: r.question_text || null,
       questionEnglish: r.question_english || null,
       questionHindi: r.question_hindi || null,
+      // Neutral options only — never expose correctOptionId or explanation on public doubts
+      questionOptions: optionsByQuestion.get(r.question_id) || [],
       userName: r.user_name,
       userEmail: maskDiscussionEmail(r.user_email),
       role: r.role,
@@ -6290,13 +6309,30 @@ app.get('/api/admin/discussions', authenticateAdmin, async (req, res) => {
     const limit = Math.min(200, Math.max(1, parseInt(req.query.limit || '100', 10)));
     const [rows] = await pool.query(
       `SELECT d.*, q.title AS quiz_title,
-              qs.question_text, qs.question_english, qs.question_hindi
+              qs.question_text, qs.question_english, qs.question_hindi,
+              qs.correct_option_id, qs.correct_option_ids_json, qs.explanation
        FROM question_discussions d
        LEFT JOIN quizzes q ON d.quiz_id = q.id
        LEFT JOIN questions qs ON qs.id = d.question_id AND qs.quiz_id = d.quiz_id
        ORDER BY d.created_at DESC LIMIT ?`,
       [limit]
     );
+    const uniqueQIds = [...new Set(rows.map((r) => r.question_id).filter(Boolean))];
+    const optionsByQuestion = new Map();
+    if (uniqueQIds.length > 0) {
+      const [optRows] = await pool.query(
+        'SELECT question_id, option_letter AS id, option_text AS text, image_url AS imageUrl FROM options WHERE question_id IN (?) ORDER BY option_letter ASC',
+        [uniqueQIds]
+      );
+      for (const o of optRows) {
+        let list = optionsByQuestion.get(o.question_id);
+        if (!list) {
+          list = [];
+          optionsByQuestion.set(o.question_id, list);
+        }
+        list.push({ id: o.id, text: o.text, imageUrl: o.imageUrl || undefined });
+      }
+    }
     res.json(rows.map(r => ({
       id: r.id,
       quizId: r.quiz_id,
@@ -6305,6 +6341,10 @@ app.get('/api/admin/discussions', authenticateAdmin, async (req, res) => {
       questionText: r.question_text || null,
       questionEnglish: r.question_english || null,
       questionHindi: r.question_hindi || null,
+      questionOptions: optionsByQuestion.get(r.question_id) || [],
+      correctOptionId: r.correct_option_id || null,
+      correctOptionIds: safeJsonParse(r.correct_option_ids_json, undefined),
+      explanation: r.explanation || null,
       userName: r.user_name,
       userEmail: r.user_email,
       role: r.role,

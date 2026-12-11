@@ -788,7 +788,7 @@ export const BannerManager: React.FC<BannerManagerProps> = ({ quizzes }) => {
                     <option value="">-- No Direct Exam (Use Custom Link) --</option>
                     {quizzes.map((q) => (
                       <option key={q.id} value={q.id}>
-                        {q.title} ({q.questions.length}Q)
+                        {q.title} ({q.questionCount ?? q.questions.length}Q)
                       </option>
                     ))}
                   </select>

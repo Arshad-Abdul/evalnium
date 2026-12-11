@@ -28,6 +28,13 @@ interface AdminDiscussion {
   quizId: string;
   quizTitle: string;
   questionId: string;
+  questionText?: string | null;
+  questionEnglish?: string | null;
+  questionHindi?: string | null;
+  questionOptions?: Array<{ id: string; text: string; imageUrl?: string }>;
+  correctOptionId?: string | null;
+  correctOptionIds?: string[];
+  explanation?: string | null;
   userName: string;
   userEmail?: string;
   role: string;
@@ -384,7 +391,18 @@ export const StudentDoubtsManager: React.FC<StudentDoubtsManagerProps> = ({ quiz
             const matchedQuestion =
               questionIndex !== undefined && questionIndex !== -1
                 ? matchedQuiz?.questions?.[questionIndex]
-                : undefined;
+                : (item.questionText || item.questionEnglish)
+                  ? {
+                      id: item.questionId,
+                      questionText: item.questionText || item.questionEnglish || '',
+                      questionEnglish: item.questionEnglish || undefined,
+                      questionHindi: item.questionHindi || undefined,
+                      options: item.questionOptions || [],
+                      correctOptionId: item.correctOptionId || '',
+                      correctOptionIds: item.correctOptionIds,
+                      explanation: item.explanation || '',
+                    }
+                  : undefined;
 
             return (
               <div

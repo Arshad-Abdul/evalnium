@@ -780,7 +780,7 @@ function MainAppContent() {
 
       if (selectedQuiz && (examPhase === 'instructions' || examPhase === 'running' || examPhase === 'results')) {
         path = `/exam/${encodeURIComponent(selectedQuiz.slug || selectedQuiz.id)}`;
-        metaDescText = `${selectedQuiz.title} - ${selectedQuiz.questions?.length || 0} MCQs · ${selectedQuiz.timeLimitMinutes > 0 ? `${selectedQuiz.timeLimitMinutes} Mins` : 'Untimed'} · Topic: ${selectedQuiz.topic}. Authentic CBT practice test with instant scorecards on Evalnium.`;
+        metaDescText = `${selectedQuiz.title} - ${selectedQuiz.questionCount ?? selectedQuiz.questions?.length ?? 0} MCQs · ${selectedQuiz.timeLimitMinutes > 0 ? `${selectedQuiz.timeLimitMinutes} Mins` : 'Untimed'} · Topic: ${selectedQuiz.topic}. Authentic CBT practice test with instant scorecards on Evalnium.`;
       } else if (activeTab === 'leaderboard') {
         path = '/rankings';
         metaDescText = 'Explore real-time state and national competitive rankings, candidate percentiles, and completion speeds on Evalnium.';

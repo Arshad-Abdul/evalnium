@@ -2920,7 +2920,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   <p className="text-xs text-slate-500 line-clamp-1">{quiz.description}</p>
                                 )}
                                 <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-slate-400 font-mono pt-0.5">
-                                  <span>{quiz.questions.length} Questions</span>
                                   <span>{quiz.questionCount ?? quiz.questions?.length ?? 0} Questions</span>
                                   <span>•</span>
                                   <span className="inline-flex items-center space-x-1">
@@ -3221,7 +3220,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                         {q.topic || 'General'}
                                       </span>
                                       <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                                        {q.questions?.length || 0} Qs
                                         {q.questionCount ?? q.questions?.length ?? 0} Qs
                                       </span>
                                     </div>

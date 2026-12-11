@@ -34,6 +34,10 @@ export interface PublicDiscussionItem {
   quizId: string;
   quizTitle: string;
   questionId: string;
+  questionText?: string | null;
+  questionEnglish?: string | null;
+  questionHindi?: string | null;
+  questionOptions?: Array<{ id: string; text: string; imageUrl?: string }>;
   userName: string;
   userEmail?: string;
   role: string;
@@ -304,6 +308,10 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
     quizId: string;
     quizTitle: string;
     questionId: string;
+    questionText?: string | null;
+    questionEnglish?: string | null;
+    questionHindi?: string | null;
+    questionOptions?: Array<{ id: string; text: string; imageUrl?: string }>;
     items: PublicDiscussionItem[];
     hasAdminReply: boolean;
     hasMyDoubt: boolean;
@@ -318,11 +326,22 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
         quizId: d.quizId,
         quizTitle: d.quizTitle,
         questionId: d.questionId,
+        questionText: d.questionText || null,
+        questionEnglish: d.questionEnglish || null,
+        questionHindi: d.questionHindi || null,
+        questionOptions: Array.isArray(d.questionOptions) ? d.questionOptions : [],
         items: [],
         hasAdminReply: false,
         hasMyDoubt: false,
         latestDate: d.createdAt,
       };
+    } else {
+      if (!acc[key].questionText && d.questionText) acc[key].questionText = d.questionText;
+      if (!acc[key].questionEnglish && d.questionEnglish) acc[key].questionEnglish = d.questionEnglish;
+      if (!acc[key].questionHindi && d.questionHindi) acc[key].questionHindi = d.questionHindi;
+      if ((!acc[key].questionOptions || acc[key].questionOptions!.length === 0) && Array.isArray(d.questionOptions) && d.questionOptions.length > 0) {
+        acc[key].questionOptions = d.questionOptions;
+      }
     }
     acc[key].items.push(d);
     if (new Date(d.createdAt).getTime() > new Date(acc[key].latestDate).getTime()) {
@@ -549,13 +568,13 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
             const matchedQuestion =
               questionIndex !== undefined && questionIndex !== -1
                 ? matchedQuiz?.questions?.[questionIndex]
-                : (thread as any).questionText
+                : (thread.questionText || thread.questionEnglish)
                   ? {
                       id: thread.questionId,
-                      questionText: (thread as any).questionText,
-                      questionEnglish: (thread as any).questionEnglish,
-                      questionHindi: (thread as any).questionHindi,
-                      options: [],
+                      questionText: thread.questionText || thread.questionEnglish || '',
+                      questionEnglish: thread.questionEnglish || undefined,
+                      questionHindi: thread.questionHindi || undefined,
+                      options: thread.questionOptions || [],
                     }
                   : undefined;
             const isOptionsExpanded = Boolean(expandedQuestionMap[thread.key]);
@@ -574,7 +593,7 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
                     </span>
                     {matchedQuestion ? (
                       <span className="font-mono text-indigo-700 bg-indigo-50 border border-indigo-100 px-2 py-0.5 rounded-md font-semibold text-[11px]">
-                        Question #{questionIndex !== undefined ? questionIndex + 1 : ''}
+                        {questionIndex !== undefined && questionIndex !== -1 ? `Question #${questionIndex + 1}` : 'Question Doubt'}
                       </span>
                     ) : (
                       <span className="font-mono text-indigo-700 bg-indigo-50 border border-indigo-100 px-2 py-0.5 rounded-md font-semibold text-[11px]">
@@ -611,7 +630,9 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
                   <div className="bg-slate-50/70 border border-slate-200/90 rounded-xl p-3 sm:p-3.5 space-y-2 text-xs">
                     <div className="flex items-start justify-between gap-3">
                       <div className="font-semibold text-slate-900 leading-relaxed min-w-0 flex-1">
-                        <span className="font-bold text-indigo-900 font-mono mr-1.5">Q.{questionIndex !== undefined ? questionIndex + 1 : ''}.</span>
+                        <span className="font-bold text-indigo-900 font-mono mr-1.5">
+                          {questionIndex !== undefined && questionIndex !== -1 ? `Q.${questionIndex + 1}.` : 'Q.'}
+                        </span>
                         <span>{matchedQuestion.questionEnglish || matchedQuestion.questionText}</span>
                         {matchedQuestion.questionHindi && (
                           <p className="text-[11.5px] text-slate-600 font-normal mt-1 leading-normal">
