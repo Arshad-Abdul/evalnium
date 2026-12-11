@@ -7782,6 +7782,8 @@ function normalizeJobDate(val) {
   if (!val) return null;
   const s = String(val).trim();
   if (!s) return null;
+  const dt = s.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/);
+  if (dt) return `${dt[1]}T${dt[2]}`;
   const m = s.match(/^(\d{4}-\d{2}-\d{2})/);
   return m ? m[1] : s.slice(0, 40);
 }
@@ -7806,7 +7808,15 @@ function getTodayISTDateStr() {
 function mapJobRow(row) {
   const todayStr = getTodayISTDateStr();
   const effectiveDeadline = row.last_date || row.event_date || null;
-  const isExpired = Boolean(effectiveDeadline && /^\d{4}-\d{2}-\d{2}$/.test(effectiveDeadline) && effectiveDeadline < todayStr);
+  let isExpired = false;
+  if (effectiveDeadline) {
+    if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(effectiveDeadline)) {
+      const deadlineMs = parseISTDateMs(effectiveDeadline.replace(' ', 'T'));
+      isExpired = !isNaN(deadlineMs) && Date.now() > deadlineMs;
+    } else if (/^\d{4}-\d{2}-\d{2}$/.test(effectiveDeadline)) {
+      isExpired = effectiveDeadline < todayStr;
+    }
+  }
   return {
     id: row.id,
     slug: row.slug,

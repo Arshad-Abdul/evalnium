@@ -66,7 +66,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       import('./JobsManager').catch(() => { });
       import('./AuditLogsManager').catch(() => { });
       import('./QuizImporter').catch(() => { });
-    }, 600);
+    }, 3000);
     return () => clearTimeout(timer);
   }, []);
   const [liveSessions, setLiveSessions] = useState<any[]>([]);

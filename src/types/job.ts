@@ -240,11 +240,16 @@ export const ORG_TYPES = [
 
 export function formatJobDateLabel(dateStr?: string | null): string {
   if (!dateStr) return '—';
-  const m = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const m = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/);
   if (!m) return dateStr;
-  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), m[4] ? Number(m[4]) : 0, m[5] ? Number(m[5]) : 0);
   if (isNaN(d.getTime())) return dateStr;
-  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  const datePart = d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  if (m[4] && m[5]) {
+    const timePart = d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }).toUpperCase();
+    return `${datePart}, ${timePart} IST`;
+  }
+  return datePart;
 }
 
 export function getDaysRemaining(dateStr?: string | null): number | null {

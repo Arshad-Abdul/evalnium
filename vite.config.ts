@@ -8,6 +8,23 @@ export default defineConfig({
     react(),
     tailwindcss()
   ],
+  build: {
+    rolldownOptions: {
+      output: {
+        // Consolidate shared lucide-react icons into 1 chunk instead of 25+ tiny 200-byte icon files
+        // that create HTTP waterfalls on hard refresh / fresh deploys.
+        codeSplitting: {
+          groups: [
+            {
+              name: 'lucide-icons',
+              test: /node_modules[\\/]lucide-react/,
+              priority: 20,
+            },
+          ],
+        },
+      },
+    },
+  },
   server: {
     host: true, // Listens on 0.0.0.0 (all network interfaces, e.g. 10.24.65.78)
     port: 5175,

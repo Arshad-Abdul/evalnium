@@ -1087,44 +1087,66 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
                 </div>
               </div>
 
-              {/* Row 7: Dates */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {/* Row 7: Dates (+ Optional Time) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 <div className="space-y-1">
                   <label className="font-semibold text-slate-700 block">Posted Date</label>
                   <input
                     type="date"
-                    value={form.postedDate}
+                    value={(form.postedDate || '').slice(0, 10)}
                     onChange={(e) => setForm({ ...form, postedDate: e.target.value })}
                     className="w-full px-2.5 py-2 rounded-lg border border-slate-200 font-mono focus:outline-none focus:border-indigo-500"
                   />
                 </div>
-                <div className="space-y-1">
-                  <label className="font-semibold text-slate-700 block">Last Date (Auto-Expire)</label>
-                  <input
-                    type="date"
-                    value={form.lastDate}
-                    onChange={(e) => setForm({ ...form, lastDate: e.target.value })}
-                    className="w-full px-2.5 py-2 rounded-lg border border-slate-200 font-mono focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="font-semibold text-slate-700 block">Hard Copy Last Date</label>
-                  <input
-                    type="date"
-                    value={form.hardCopyLastDate}
-                    onChange={(e) => setForm({ ...form, hardCopyLastDate: e.target.value })}
-                    className="w-full px-2.5 py-2 rounded-lg border border-slate-200 font-mono focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="font-semibold text-slate-700 block">Walk-in / Event Date</label>
-                  <input
-                    type="date"
-                    value={form.eventDate}
-                    onChange={(e) => setForm({ ...form, eventDate: e.target.value })}
-                    className="w-full px-2.5 py-2 rounded-lg border border-slate-200 font-mono focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
+                {([
+                  { key: 'lastDate' as const, label: 'Last Date (Auto-Expire)' },
+                  { key: 'hardCopyLastDate' as const, label: 'Hard Copy Last Date' },
+                  { key: 'eventDate' as const, label: 'Walk-in / Event Date' },
+                ]).map(({ key, label }) => {
+                  const raw = form[key] || '';
+                  const m = raw.match(/^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}))?/);
+                  const datePart = m ? m[1] : '';
+                  const timePart = m && m[2] ? m[2] : '';
+                  return (
+                    <div key={key} className="space-y-1">
+                      <label className="font-semibold text-slate-700 block">{label}</label>
+                      <input
+                        type="date"
+                        value={datePart}
+                        onChange={(e) => {
+                          const d = e.target.value;
+                          setForm({ ...form, [key]: d ? (timePart ? `${d}T${timePart}` : d) : '' });
+                        }}
+                        className="w-full px-2.5 py-2 rounded-lg border border-slate-200 font-mono focus:outline-none focus:border-indigo-500"
+                      />
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="time"
+                          value={timePart}
+                          disabled={!datePart}
+                          onChange={(e) => {
+                            const t = e.target.value;
+                            if (!datePart) return;
+                            setForm({ ...form, [key]: t ? `${datePart}T${t}` : datePart });
+                          }}
+                          title="Optional cutoff time (IST)"
+                          className="w-full px-2 py-1 rounded-md border border-slate-200 font-mono text-[11px] text-slate-700 disabled:bg-slate-50 disabled:text-slate-400 focus:outline-none focus:border-indigo-500"
+                        />
+                        {timePart && (
+                          <button
+                            type="button"
+                            onClick={() => setForm({ ...form, [key]: datePart })}
+                            title="Clear time"
+                            className="px-1.5 py-1 rounded text-[10px] font-semibold text-slate-500 hover:text-rose-600 border border-slate-200 bg-white cursor-pointer"
+                          >
+                            ✕
+                          </button>
+                        )}
+                      </div>
+                      <span className="text-[10px] text-slate-400 block">Time optional (IST)</span>
+                    </div>
+                  );
+                })}
               </div>
 
               {/* Row 8: 4 Official Link Slots */}
