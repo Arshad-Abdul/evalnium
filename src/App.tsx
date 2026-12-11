@@ -88,6 +88,16 @@ const LegalPolicyPage = lazyWithRetry(() => import('./components/common/LegalPol
 function MainAppContent() {
   const { isAdminAuthenticated, logoutAdmin, currentUser } = useAuth();
   const [activeTab, setActiveTab] = useState<'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'jobs' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin'>('user');
+  const [visitedTabs, setVisitedTabs] = useState<Set<string>>(() => new Set(['user']));
+
+  useEffect(() => {
+    setVisitedTabs((prev) => {
+      if (prev.has(activeTab)) return prev;
+      const next = new Set(prev);
+      next.add(activeTab);
+      return next;
+    });
+  }, [activeTab]);
   const [activeJobSlug, setActiveJobSlug] = useState<string | null>(null);
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [isLoadingQuizzes, setIsLoadingQuizzes] = useState<boolean>(true);
@@ -1149,7 +1159,7 @@ function MainAppContent() {
             Loading Evalnium CBT Module...
           </div>
         }>
-          {activeTab === 'admin' && isAdminAuthenticated && (!currentUser || currentUser.role === 'admin') ? (
+          {activeTab === 'admin' && isAdminAuthenticated && (!currentUser || currentUser.role === 'admin') && (
             <AdminDashboard
               quizzes={quizzes}
               announcements={announcements}
@@ -1160,132 +1170,162 @@ function MainAppContent() {
               onDeleteAnnouncement={handleDeleteAnnouncement}
               onLogout={handleAdminLogout}
             />
-          ) : activeTab === 'dashboard' ? (
-            <CandidateDashboard
-              quizzes={candidateVisibleQuizzes}
-              attemptsHistory={attemptsHistory}
-              onSelectQuiz={handleSelectQuiz}
-              onNavigateToCatalog={() => handleTabChange('user')}
-            />
-          ) : activeTab === 'leaderboard' ? (
-            <LeaderboardView
-              quizzes={quizzes}
-              attemptsHistory={attemptsHistory}
-              onNavigateToCatalog={() => handleTabChange('user')}
-            />
-          ) : activeTab === 'doubts' ? (
-            <DoubtsHubView
-              quizzes={candidateVisibleQuizzes}
-              onSelectQuiz={handleSelectQuiz}
-              onNavigateToCatalog={() => handleTabChange('user')}
-              onRequireAuth={() => setShowAuthModal(true)}
-            />
-          ) : activeTab === 'saved' ? (
-            <RevisionHubView
-              quizzes={candidateVisibleQuizzes}
-              onNavigateToCatalog={() => handleTabChange('user')}
-              onSelectQuiz={handleSelectQuiz}
-              onRequireAuth={() => setShowAuthModal(true)}
-              onNavigateToDoubts={() => handleTabChange('doubts')}
-            />
-          ) : activeTab === 'resources' ? (
-            <LisResourcesPage
-              quizzes={candidateVisibleQuizzes}
-              attemptsHistory={attemptsHistory}
-              onSelectQuiz={(q) => {
-                setActiveTab('user');
-                handleSelectQuiz(q);
-              }}
-              onBrowseAllExams={() => handleTabChange('user')}
-              onViewHistory={() => handleTabChange('dashboard')}
-              onRequireAuth={() => setShowAuthModal(true)}
-            />
-          ) : activeTab === 'jobs' ? (
-            <LisJobsPage
-              initialSlug={activeJobSlug}
-              quizzes={candidateVisibleQuizzes}
-              onSelectQuiz={(q) => {
-                setActiveTab('user');
-                handleSelectQuiz(q);
-              }}
-              onSyncJobUrl={(slug) => {
-                setActiveJobSlug(slug);
-                syncUrl(slug ? `/jobs/${encodeURIComponent(slug)}` : '/jobs');
-              }}
-            />
-          ) : activeTab === 'about' ? (
-            <AboutPage
-              onNavigateToCatalog={() => handleTabChange('user')}
-            />
-          ) : activeTab === 'terms' || activeTab === 'privacy' ? (
+          )}
+
+          {/* Keep visited student tabs mounted with `hidden` so switching Home <-> Rankings <-> Doubts <-> Resources <-> Jobs is 0ms instant with zero reload */}
+          {visitedTabs.has('dashboard') && (
+            <div className={activeTab === 'dashboard' ? '' : 'hidden'}>
+              <CandidateDashboard
+                quizzes={candidateVisibleQuizzes}
+                attemptsHistory={attemptsHistory}
+                onSelectQuiz={handleSelectQuiz}
+                onNavigateToCatalog={() => handleTabChange('user')}
+              />
+            </div>
+          )}
+
+          {visitedTabs.has('leaderboard') && (
+            <div className={activeTab === 'leaderboard' ? '' : 'hidden'}>
+              <LeaderboardView
+                quizzes={quizzes}
+                attemptsHistory={attemptsHistory}
+                onNavigateToCatalog={() => handleTabChange('user')}
+              />
+            </div>
+          )}
+
+          {visitedTabs.has('doubts') && (
+            <div className={activeTab === 'doubts' ? '' : 'hidden'}>
+              <DoubtsHubView
+                quizzes={candidateVisibleQuizzes}
+                onSelectQuiz={handleSelectQuiz}
+                onNavigateToCatalog={() => handleTabChange('user')}
+                onRequireAuth={() => setShowAuthModal(true)}
+              />
+            </div>
+          )}
+
+          {visitedTabs.has('saved') && (
+            <div className={activeTab === 'saved' ? '' : 'hidden'}>
+              <RevisionHubView
+                quizzes={candidateVisibleQuizzes}
+                onNavigateToCatalog={() => handleTabChange('user')}
+                onSelectQuiz={handleSelectQuiz}
+                onRequireAuth={() => setShowAuthModal(true)}
+                onNavigateToDoubts={() => handleTabChange('doubts')}
+              />
+            </div>
+          )}
+
+          {visitedTabs.has('resources') && (
+            <div className={activeTab === 'resources' ? '' : 'hidden'}>
+              <LisResourcesPage
+                quizzes={candidateVisibleQuizzes}
+                attemptsHistory={attemptsHistory}
+                onSelectQuiz={(q) => {
+                  setActiveTab('user');
+                  handleSelectQuiz(q);
+                }}
+                onBrowseAllExams={() => handleTabChange('user')}
+                onViewHistory={() => handleTabChange('dashboard')}
+                onRequireAuth={() => setShowAuthModal(true)}
+              />
+            </div>
+          )}
+
+          {visitedTabs.has('jobs') && (
+            <div className={activeTab === 'jobs' ? '' : 'hidden'}>
+              <LisJobsPage
+                initialSlug={activeJobSlug}
+                quizzes={candidateVisibleQuizzes}
+                onSelectQuiz={(q) => {
+                  setActiveTab('user');
+                  handleSelectQuiz(q);
+                }}
+                onSyncJobUrl={(slug) => {
+                  setActiveJobSlug(slug);
+                  syncUrl(slug ? `/jobs/${encodeURIComponent(slug)}` : '/jobs');
+                }}
+              />
+            </div>
+          )}
+
+          {visitedTabs.has('about') && (
+            <div className={activeTab === 'about' ? '' : 'hidden'}>
+              <AboutPage
+                onNavigateToCatalog={() => handleTabChange('user')}
+              />
+            </div>
+          )}
+
+          {(activeTab === 'terms' || activeTab === 'privacy') && (
             <LegalPolicyPage
               docType={activeTab}
               onNavigateToCatalog={() => handleTabChange('user')}
               onSwitchDoc={(nextDoc) => handleTabChange(nextDoc)}
             />
-          ) : (
-            <>
-              {examPhase === 'catalog' && (
-                <>
-                  <AnnouncementBanner
-                    announcements={announcements}
-                    onSelectQuizById={handleSelectQuizById}
-                  />
+          )}
 
-                  <TopicCatalog
-                    quizzes={candidateVisibleQuizzes}
-                    attemptsHistory={attemptsHistory}
-                    isLoading={isLoadingQuizzes}
-                    onSelectQuiz={handleSelectQuiz}
-                    onRequireAuth={() => setShowAuthModal(true)}
-                  />
-                </>
-              )}
+          {/* Home catalog stays mounted when browsing other tabs (unless taking an exam) for 0ms return; ExamRunner/Instructions/Results always mount/unmount cleanly */}
+          {examPhase === 'catalog' && (
+            <div className={activeTab === 'user' ? '' : 'hidden'}>
+              <AnnouncementBanner
+                announcements={announcements}
+                onSelectQuizById={handleSelectQuizById}
+              />
 
-              {examPhase === 'instructions' && selectedQuiz && (
-                <QuizInstructionsModal
-                  quiz={selectedQuiz}
-                  defaultCandidateName={currentUser?.name || candidateName}
-                  attemptsUsed={
-                    currentUser
-                      ? attemptsHistory.filter((r) => {
-                        if (r.quizId !== selectedQuiz.id) return false;
-                        if (currentUser.email && r.candidateEmail) {
-                          return r.candidateEmail.toLowerCase().trim() === currentUser.email.toLowerCase().trim();
-                        }
-                        return Boolean(currentUser.name && r.candidateName.toLowerCase().trim() === currentUser.name.toLowerCase().trim());
-                      }).length
-                      : 0
-                  }
-                  onStartExam={handleStartExam}
-                  onCancel={() => {
-                    examPhaseRef.current = 'catalog';
-                    setExamPhase('catalog');
-                    setSelectedQuiz(null);
-                    syncUrl('/');
-                  }}
-                  onRequireAuth={() => setShowAuthModal(true)}
-                />
-              )}
+              <TopicCatalog
+                quizzes={candidateVisibleQuizzes}
+                attemptsHistory={attemptsHistory}
+                isLoading={isLoadingQuizzes}
+                onSelectQuiz={handleSelectQuiz}
+                onRequireAuth={() => setShowAuthModal(true)}
+              />
+            </div>
+          )}
 
-              {examPhase === 'running' && selectedQuiz && (
-                <ExamRunner
-                  quiz={selectedQuiz}
-                  candidateName={candidateName}
-                  onFinishExam={handleFinishExam}
-                  onExitExam={handleGoHome}
-                />
-              )}
+          {activeTab === 'user' && examPhase === 'instructions' && selectedQuiz && (
+            <QuizInstructionsModal
+              quiz={selectedQuiz}
+              defaultCandidateName={currentUser?.name || candidateName}
+              attemptsUsed={
+                currentUser
+                  ? attemptsHistory.filter((r) => {
+                    if (r.quizId !== selectedQuiz.id) return false;
+                    if (currentUser.email && r.candidateEmail) {
+                      return r.candidateEmail.toLowerCase().trim() === currentUser.email.toLowerCase().trim();
+                    }
+                    return Boolean(currentUser.name && r.candidateName.toLowerCase().trim() === currentUser.name.toLowerCase().trim());
+                  }).length
+                  : 0
+              }
+              onStartExam={handleStartExam}
+              onCancel={() => {
+                examPhaseRef.current = 'catalog';
+                setExamPhase('catalog');
+                setSelectedQuiz(null);
+                syncUrl('/');
+              }}
+              onRequireAuth={() => setShowAuthModal(true)}
+            />
+          )}
 
-              {examPhase === 'results' && lastResult && selectedQuiz && (
-                <ExamResultView
-                  result={lastResult}
-                  quiz={selectedQuiz}
-                  onRetake={handleRetakeExam}
-                  onGoHome={handleGoHome}
-                />
-              )}
-            </>
+          {activeTab === 'user' && examPhase === 'running' && selectedQuiz && (
+            <ExamRunner
+              quiz={selectedQuiz}
+              candidateName={candidateName}
+              onFinishExam={handleFinishExam}
+              onExitExam={handleGoHome}
+            />
+          )}
+
+          {activeTab === 'user' && examPhase === 'results' && lastResult && selectedQuiz && (
+            <ExamResultView
+              result={lastResult}
+              quiz={selectedQuiz}
+              onRetake={handleRetakeExam}
+              onGoHome={handleGoHome}
+            />
           )}
         </Suspense>
       </main>

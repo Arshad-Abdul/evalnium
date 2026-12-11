@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import type { LeaderboardEntry } from '../../types/auth';
 import type { Quiz, QuizAttemptResult } from '../../types/quiz';
 import { getStoredResults, getStoredQuizzes } from '../../utils/storage';
@@ -27,7 +27,6 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   const isSuperAdmin = isAdminAuthenticated && (!currentUser || currentUser?.role === 'admin');
   const isAuthenticated = Boolean(currentUser) || isAdminAuthenticated;
 
-  const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
   const [selectedQuizTitle, setSelectedQuizTitle] = useState('All Exams (Overall Cumulative)');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTopic, setSelectedTopic] = useState('All Topics');
@@ -35,12 +34,12 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
 
   const normalizeTopic = (value?: string) => (value || '').replace(/\s+/g, ' ').trim();
 
-  useEffect(() => {
+  const entries = useMemo<LeaderboardEntry[]>(() => {
     const rawQuizzes = liveQuizzes && liveQuizzes.length > 0 ? liveQuizzes : getStoredQuizzes();
     // Exclude unranked practice papers from public leaderboard
     const activeQuizzes = rawQuizzes.filter(q => q.quizType !== 'unranked_practice');
     const results = liveResults && liveResults.length > 0 ? liveResults : getStoredResults();
-    
+
     // Filter out deleted quizzes (Live/Published and Drafted quizzes remain!)
     const validResults = results.filter(r => {
       if (!r.quizId && !r.quizTitle) return false;
@@ -65,14 +64,12 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
     });
 
     // Sort by Percentage (descending), then Time Spent (ascending)
-    const sorted = formatted.sort((a, b) => {
+    return formatted.sort((a, b) => {
       if (b.percentage !== a.percentage) {
         return b.percentage - a.percentage;
       }
       return a.timeSpentSeconds - b.timeSpentSeconds;
     });
-
-    setEntries(sorted);
   }, [liveQuizzes, liveResults]);
 
   const quizTitles = ['All Exams (Overall Cumulative)', ...Array.from(new Set(entries.map((e) => normalizeTopic(e.quizTitle)).filter(Boolean)))];

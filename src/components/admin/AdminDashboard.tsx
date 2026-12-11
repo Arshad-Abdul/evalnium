@@ -41,6 +41,31 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onLogout,
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<AdminSubTab>('overview');
+  const [visitedSubTabs, setVisitedSubTabs] = useState<Set<AdminSubTab>>(() => new Set(['overview']));
+
+  useEffect(() => {
+    setVisitedSubTabs((prev) => {
+      if (prev.has(activeSubTab)) return prev;
+      const next = new Set(prev);
+      next.add(activeSubTab);
+      return next;
+    });
+  }, [activeSubTab]);
+
+  // Background-preload admin sub-module chunks right after Admin Console opens so switching tabs never flashes "Loading Admin Module..."
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      import('./StudentDoubtsManager').catch(() => { });
+      import('./BannerManager').catch(() => { });
+      import('./AnnouncementManager').catch(() => { });
+      import('./EmailManager').catch(() => { });
+      import('./ResourcesManager').catch(() => { });
+      import('./JobsManager').catch(() => { });
+      import('./AuditLogsManager').catch(() => { });
+      import('./QuizImporter').catch(() => { });
+    }, 600);
+    return () => clearTimeout(timer);
+  }, []);
   const [liveSessions, setLiveSessions] = useState<any[]>([]);
   const [registeredUsers, setRegisteredUsers] = useState<Array<{
     uid: string;
@@ -274,7 +299,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       fetchLive();
       return startPolling(fetchLive, 5000);
     } else if (activeSubTab === 'visitors') {
-      setLoadingVisitors(true);
+      if (!visitorsData) setLoadingVisitors(true);
       fetchVisitors();
       return startPolling(() => fetchVisitors(), 15000);
     } else if (activeSubTab === 'users') {
@@ -287,7 +312,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const fetchActiveOtps = async () => {
     try {
-      setLoadingActiveOtps(true);
+      if (activeOtps.length === 0) setLoadingActiveOtps(true);
       const res = await fetch(`${getApiBaseUrl()}/admin/active-otps`, {
         credentials: 'include'
       });
@@ -835,13 +860,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
       if (parsedResult) {
         return (
-          <McqPreviewEditor
-            parseResult={parsedResult.res}
-            sourceFileName={parsedResult.sourceName}
-            onBack={() => setParsedResult(null)}
-            onSaveQuiz={handleSaveAndClear}
-            registeredEmails={registeredUsers.map(u => u.email)}
-          />
+          <Suspense fallback={<div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-xs font-semibold text-slate-500">Loading Exam Editor...</div>}>
+            <McqPreviewEditor
+              parseResult={parsedResult.res}
+              sourceFileName={parsedResult.sourceName}
+              onBack={() => setParsedResult(null)}
+              onSaveQuiz={handleSaveAndClear}
+              registeredEmails={registeredUsers.map(u => u.email)}
+            />
+          </Suspense>
         );
       }
 
@@ -915,7 +942,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       const activeGroup = navGroups.find((g) => g.items.some((i) => i.id === activeSubTab)) || navGroups[0];
 
       return (
-        <Suspense fallback={<div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-xs font-semibold text-slate-500">Loading Admin Module...</div>}>
           <div className="space-y-4">
             {/* Compact Admin Top Bar */}
             <div className="bg-white rounded-xl border border-slate-200 px-4 py-3 sm:px-5 flex flex-wrap items-center justify-between gap-3">
@@ -1033,6 +1059,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </div>
                 )}
 
+                <Suspense fallback={<div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-xs font-semibold text-slate-500">Loading module...</div>}>
                 {activeSubTab === 'overview' && (
                   <div className="space-y-4">
                     {loadingStats && !stats ? (
@@ -1225,11 +1252,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </div>
                 )}
 
-                {activeSubTab === 'import' && <QuizImporter onParsedResult={handleParsed} />}
+                {visitedSubTabs.has('import') && (
+                  <div className={activeSubTab === 'import' ? '' : 'hidden'}>
+                    <QuizImporter onParsedResult={handleParsed} />
+                  </div>
+                )}
 
-                {activeSubTab === 'resources' && <ResourcesManager quizzes={quizzes} />}
+                {visitedSubTabs.has('resources') && (
+                  <div className={activeSubTab === 'resources' ? '' : 'hidden'}>
+                    <ResourcesManager quizzes={quizzes} />
+                  </div>
+                )}
 
-                {activeSubTab === 'jobs' && <JobsManager quizzes={quizzes} />}
+                {visitedSubTabs.has('jobs') && (
+                  <div className={activeSubTab === 'jobs' ? '' : 'hidden'}>
+                    <JobsManager quizzes={quizzes} />
+                  </div>
+                )}
 
                 {/* SubTab: User Accounts Management (Delete Users) */}
                 {activeSubTab === 'users' && (
@@ -2769,29 +2808,39 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </div>
                 )}
 
-                {activeSubTab === 'announcements' && (
-                  <AnnouncementManager
-                    announcements={announcements}
-                    quizzes={quizzes}
-                    onSaveAnnouncement={onSaveAnnouncement}
-                    onDeleteAnnouncement={onDeleteAnnouncement}
-                  />
+                {visitedSubTabs.has('announcements') && (
+                  <div className={activeSubTab === 'announcements' ? '' : 'hidden'}>
+                    <AnnouncementManager
+                      announcements={announcements}
+                      quizzes={quizzes}
+                      onSaveAnnouncement={onSaveAnnouncement}
+                      onDeleteAnnouncement={onDeleteAnnouncement}
+                    />
+                  </div>
                 )}
 
-                {activeSubTab === 'discussions' && (
-                  <StudentDoubtsManager quizzes={quizzes} />
+                {visitedSubTabs.has('discussions') && (
+                  <div className={activeSubTab === 'discussions' ? '' : 'hidden'}>
+                    <StudentDoubtsManager quizzes={quizzes} />
+                  </div>
                 )}
 
-                {activeSubTab === 'banners' && (
-                  <BannerManager quizzes={quizzes} />
+                {visitedSubTabs.has('banners') && (
+                  <div className={activeSubTab === 'banners' ? '' : 'hidden'}>
+                    <BannerManager quizzes={quizzes} />
+                  </div>
                 )}
 
-                {activeSubTab === 'audit' && (
-                  <AuditLogsManager />
+                {visitedSubTabs.has('audit') && (
+                  <div className={activeSubTab === 'audit' ? '' : 'hidden'}>
+                    <AuditLogsManager />
+                  </div>
                 )}
 
-                {activeSubTab === 'emails' && (
-                  <EmailManager />
+                {visitedSubTabs.has('emails') && (
+                  <div className={activeSubTab === 'emails' ? '' : 'hidden'}>
+                    <EmailManager />
+                  </div>
                 )}
 
 
@@ -3286,34 +3335,41 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </div>
                 )}
 
+                </Suspense>
               </div>
             </div>
 
             {viewingResult && (
-              <CandidateResponseModal
-                attemptResult={viewingResult}
-                quiz={viewingResultQuiz?.id === viewingResult.quizId ? viewingResultQuiz : (quizzes.find(q => q.id === viewingResult.quizId) || null)}
-                onClose={() => {
-                  setViewingResult(null);
-                  setViewingResultQuiz(null);
-                }}
-              />
+              <Suspense fallback={null}>
+                <CandidateResponseModal
+                  attemptResult={viewingResult}
+                  quiz={viewingResultQuiz?.id === viewingResult.quizId ? viewingResultQuiz : (quizzes.find(q => q.id === viewingResult.quizId) || null)}
+                  onClose={() => {
+                    setViewingResult(null);
+                    setViewingResultQuiz(null);
+                  }}
+                />
+              </Suspense>
             )}
 
             {viewingBookmarksCandidate && (
-              <CandidateBookmarksModal
-                candidateName={viewingBookmarksCandidate.name}
-                candidateEmail={viewingBookmarksCandidate.email}
-                candidateUid={viewingBookmarksCandidate.uid}
-                onClose={() => setViewingBookmarksCandidate(null)}
-              />
+              <Suspense fallback={null}>
+                <CandidateBookmarksModal
+                  candidateName={viewingBookmarksCandidate.name}
+                  candidateEmail={viewingBookmarksCandidate.email}
+                  candidateUid={viewingBookmarksCandidate.uid}
+                  onClose={() => setViewingBookmarksCandidate(null)}
+                />
+              </Suspense>
             )}
 
             {previewingQuiz && (
-              <QuizPreviewModal
-                quiz={previewingQuiz}
-                onClose={() => setPreviewingQuiz(null)}
-              />
+              <Suspense fallback={null}>
+                <QuizPreviewModal
+                  quiz={previewingQuiz}
+                  onClose={() => setPreviewingQuiz(null)}
+                />
+              </Suspense>
             )}
 
             <ConfirmModal
@@ -3336,6 +3392,5 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               onCancel={() => setPendingDelete(null)}
             />
           </div>
-        </Suspense>
       );
     };
