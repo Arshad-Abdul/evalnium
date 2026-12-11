@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
+import { useState, useEffect, useCallback, useRef, Suspense } from 'react';
 import type { Quiz, QuizAttemptResult } from './types/quiz';
 import type { Announcement } from './types/announcement';
 import {
@@ -31,41 +31,7 @@ import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { CookieConsentBanner } from './components/common/CookieConsentBanner';
 import { parseISTDateMs } from './utils/countdown';
 import { seedBannerSlot } from './utils/bannerFeed';
-
-// Resilient lazy loader: handles chunk loading retries, legacy port sync, and auto-reload on new deploys
-const lazyWithRetry = <T extends React.ComponentType<any>>(componentImport: () => Promise<{ default: T }>) =>
-  lazy(async () => {
-    try {
-      return await componentImport();
-    } catch (error: any) {
-      console.warn('Initial dynamic import failed. Checking origin and retrying...', error);
-      // Auto-recover if the browser was loaded on legacy port 5173
-      if (typeof window !== 'undefined' && window.location.port === '5173') {
-        window.location.port = '5175';
-        return { default: (() => null) as unknown as T };
-      }
-      // Wait 300ms and retry once
-      await new Promise(res => setTimeout(res, 300));
-      try {
-        return await componentImport();
-      } catch (retryError: any) {
-        const msg = String(retryError?.message || error?.message || '');
-        const isChunkError =
-          msg.includes('dynamically imported module') ||
-          msg.includes('Loading chunk') ||
-          msg.includes('module script');
-        if (typeof window !== 'undefined' && isChunkError) {
-          const lastReload = Number(sessionStorage.getItem('evalnium_chunk_reload_ts') || '0');
-          if (Date.now() - lastReload > 15000) {
-            sessionStorage.setItem('evalnium_chunk_reload_ts', String(Date.now()));
-            window.location.reload();
-            return { default: (() => null) as unknown as T };
-          }
-        }
-        throw retryError;
-      }
-    }
-  });
+import { lazyWithRetry } from './utils/lazyWithRetry';
 
 const AdminDashboard = lazyWithRetry(() => import('./components/admin/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
 const LeaderboardView = lazyWithRetry(() => import('./components/user/LeaderboardView').then(m => ({ default: m.LeaderboardView })));

@@ -1,22 +1,23 @@
-import React, { useState, useEffect, useMemo, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useMemo, Suspense } from 'react';
 import type { Quiz, ParseResult, QuizAttemptResult } from '../../types/quiz';
 import type { Announcement } from '../../types/announcement';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { Plus, Trash2, FileDown, Layers, Clock, Megaphone, Database, CheckCircle, Users, Edit, AlertCircle, CheckCircle2, WifiOff, Activity, ChevronDown, ChevronRight, Eye, EyeOff, Trophy, LogOut, Globe, Radio, Laptop, Smartphone, Monitor, ShieldCheck, UserCheck, Search, Filter, RefreshCw, Compass, MapPin, Download, Image as ImageIcon, BarChart2, Calendar, TrendingUp, History, Terminal, Mail, Phone, Briefcase, Building2, GraduationCap, KeyRound, Copy, ExternalLink, ShieldAlert, Bookmark, Share2, Check, X } from 'lucide-react';
 import { getStoredResults, fetchResultsFromServer, fetchQuizPaperFromCloud } from '../../utils/storage';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
 
-const QuizImporter = lazy(() => import('./QuizImporter').then(m => ({ default: m.QuizImporter })));
-const McqPreviewEditor = lazy(() => import('./McqPreviewEditor').then(m => ({ default: m.McqPreviewEditor })));
-const AnnouncementManager = lazy(() => import('./AnnouncementManager').then(m => ({ default: m.AnnouncementManager })));
-const BannerManager = lazy(() => import('./BannerManager').then(m => ({ default: m.BannerManager })));
-const AuditLogsManager = lazy(() => import('./AuditLogsManager').then(m => ({ default: m.AuditLogsManager })));
-const CandidateResponseModal = lazy(() => import('./CandidateResponseModal').then(m => ({ default: m.CandidateResponseModal })));
-const EmailManager = lazy(() => import('./EmailManager').then(m => ({ default: m.EmailManager })));
-const StudentDoubtsManager = lazy(() => import('./StudentDoubtsManager').then(m => ({ default: m.StudentDoubtsManager })));
-const CandidateBookmarksModal = lazy(() => import('./CandidateBookmarksModal').then(m => ({ default: m.CandidateBookmarksModal })));
-const QuizPreviewModal = lazy(() => import('./QuizPreviewModal').then(m => ({ default: m.QuizPreviewModal })));
-const ResourcesManager = lazy(() => import('./ResourcesManager').then(m => ({ default: m.ResourcesManager })));
-const JobsManager = lazy(() => import('./JobsManager').then(m => ({ default: m.JobsManager })));
+const QuizImporter = lazyWithRetry(() => import('./QuizImporter').then(m => ({ default: m.QuizImporter })));
+const McqPreviewEditor = lazyWithRetry(() => import('./McqPreviewEditor').then(m => ({ default: m.McqPreviewEditor })));
+const AnnouncementManager = lazyWithRetry(() => import('./AnnouncementManager').then(m => ({ default: m.AnnouncementManager })));
+const BannerManager = lazyWithRetry(() => import('./BannerManager').then(m => ({ default: m.BannerManager })));
+const AuditLogsManager = lazyWithRetry(() => import('./AuditLogsManager').then(m => ({ default: m.AuditLogsManager })));
+const CandidateResponseModal = lazyWithRetry(() => import('./CandidateResponseModal').then(m => ({ default: m.CandidateResponseModal })));
+const EmailManager = lazyWithRetry(() => import('./EmailManager').then(m => ({ default: m.EmailManager })));
+const StudentDoubtsManager = lazyWithRetry(() => import('./StudentDoubtsManager').then(m => ({ default: m.StudentDoubtsManager })));
+const CandidateBookmarksModal = lazyWithRetry(() => import('./CandidateBookmarksModal').then(m => ({ default: m.CandidateBookmarksModal })));
+const QuizPreviewModal = lazyWithRetry(() => import('./QuizPreviewModal').then(m => ({ default: m.QuizPreviewModal })));
+const ResourcesManager = lazyWithRetry(() => import('./ResourcesManager').then(m => ({ default: m.ResourcesManager })));
+const JobsManager = lazyWithRetry(() => import('./JobsManager').then(m => ({ default: m.JobsManager })));
 export type AdminSubTab = 'overview' | 'import' | 'manage' | 'exam_responses' | 'candidates' | 'announcements' | 'mysql' | 'live' | 'users' | 'visitors' | 'banners' | 'audit' | 'emails' | 'discussions' | 'resources' | 'jobs';
 
 interface AdminDashboardProps {

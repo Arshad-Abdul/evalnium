@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useRef, Suspense } from 'react';
 import {
   ShieldCheck,
   BookOpen,
@@ -19,10 +19,11 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { EvalniumLogo } from './brand/EvalniumLogo';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
 
-const AuthModal = lazy(() => import('./auth/AuthModal').then((m) => ({ default: m.AuthModal })));
-const EditProfileModal = lazy(() => import('./auth/EditProfileModal').then((m) => ({ default: m.EditProfileModal })));
-const AboutModal = lazy(() => import('./common/AboutModal').then((m) => ({ default: m.AboutModal })));
+const AuthModal = lazyWithRetry(() => import('./auth/AuthModal').then((m) => ({ default: m.AuthModal })));
+const EditProfileModal = lazyWithRetry(() => import('./auth/EditProfileModal').then((m) => ({ default: m.EditProfileModal })));
+const AboutModal = lazyWithRetry(() => import('./common/AboutModal').then((m) => ({ default: m.AboutModal })));
 
 interface NavbarProps {
   activeTab: 'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'jobs' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin';
