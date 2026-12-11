@@ -103,6 +103,7 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
   const [useCustomOrgType, setUseCustomOrgType] = useState<boolean>(false);
   const [useCustomMode, setUseCustomMode] = useState<boolean>(false);
   const [saving, setSaving] = useState<boolean>(false);
+  const [uploadingFileField, setUploadingFileField] = useState<'officialPdfUrl' | 'applicationFormUrl' | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -307,6 +308,42 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleUploadJobFile = (field: 'officialPdfUrl' | 'applicationFormUrl', file?: File) => {
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      showToast('error', 'File must be under 10 MB.');
+      return;
+    }
+    setUploadingFileField(field);
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const res = await fetch('/api/admin/jobs/upload-file', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ fileName: file.name, dataUrl: String(reader.result || '') }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data?.url) {
+          showToast('error', data?.error || 'Upload failed.');
+        } else {
+          setForm((prev) => ({ ...prev, [field]: data.url }));
+          showToast('success', `Uploaded "${file.name}" successfully.`);
+        }
+      } catch {
+        showToast('error', 'Network error while uploading file.');
+      } finally {
+        setUploadingFileField(null);
+      }
+    };
+    reader.onerror = () => {
+      setUploadingFileField(null);
+      showToast('error', 'Failed to read selected file.');
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -1166,12 +1203,27 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="font-semibold text-slate-700 block">Official Notification PDF URL</label>
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="font-semibold text-slate-700 block">Official Notification PDF URL</label>
+                      <label className="text-[10.5px] font-semibold text-indigo-700 hover:text-indigo-800 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded cursor-pointer">
+                        {uploadingFileField === 'officialPdfUrl' ? 'Uploading...' : '↑ Upload PDF'}
+                        <input
+                          type="file"
+                          accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.webp"
+                          className="hidden"
+                          disabled={uploadingFileField !== null}
+                          onChange={(e) => {
+                            handleUploadJobFile('officialPdfUrl', e.target.files?.[0]);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                    </div>
                     <input
-                      type="url"
+                      type="text"
                       value={form.officialPdfUrl}
                       onChange={(e) => setForm({ ...form, officialPdfUrl: e.target.value })}
-                      placeholder="https://.../notification.pdf"
+                      placeholder="https://.../notification.pdf or upload above"
                       className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-indigo-500"
                     />
                   </div>
@@ -1186,12 +1238,27 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="font-semibold text-slate-700 block">Application Form / Brochure URL</label>
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="font-semibold text-slate-700 block">Offline / Application Form (URL or PDF/DOC)</label>
+                      <label className="text-[10.5px] font-semibold text-emerald-700 hover:text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded cursor-pointer">
+                        {uploadingFileField === 'applicationFormUrl' ? 'Uploading...' : '↑ Upload Offline Form'}
+                        <input
+                          type="file"
+                          accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.webp"
+                          className="hidden"
+                          disabled={uploadingFileField !== null}
+                          onChange={(e) => {
+                            handleUploadJobFile('applicationFormUrl', e.target.files?.[0]);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                    </div>
                     <input
-                      type="url"
+                      type="text"
                       value={form.applicationFormUrl}
                       onChange={(e) => setForm({ ...form, applicationFormUrl: e.target.value })}
-                      placeholder="https://.../application-form.pdf"
+                      placeholder="https://.../application-form.pdf or upload offline form"
                       className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-indigo-500"
                     />
                   </div>

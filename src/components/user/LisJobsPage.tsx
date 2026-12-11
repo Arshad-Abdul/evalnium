@@ -598,7 +598,11 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
             )}
 
             {(selectedJob.selectionProcess || selectedJob.appointmentPeriod) && (
-              <section className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <section
+                className={`bg-white border border-slate-200 rounded-xl p-4 sm:p-5 grid grid-cols-1 ${
+                  selectedJob.selectionProcess && selectedJob.appointmentPeriod ? 'sm:grid-cols-2' : ''
+                } gap-4`}
+              >
                 {selectedJob.selectionProcess && (
                   <div className="space-y-1">
                     <h2 className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">Selection Process</h2>

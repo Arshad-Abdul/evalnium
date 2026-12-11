@@ -153,6 +153,7 @@ app.use(cookieParser(SESSION_SECRET));
 // High-capacity payload parser for anti-cheating proctoring webcam snapshots & promotional banners
 app.use('/api/proctoring', express.json({ limit: '10mb' }));
 app.use('/api/banners', express.json({ limit: '10mb' }));
+app.use('/api/admin/jobs/upload-file', express.json({ limit: '15mb' }));
 // Safe global payload parser mitigating memory exhaustion Denial of Service (CWE-400)
 app.use(express.json({ limit: '2mb' }));
 
@@ -1279,9 +1280,12 @@ async function initDatabase(retryCount = 0) {
     try { await pool.query(`ALTER TABLE lis_jobs ADD COLUMN country VARCHAR(80) DEFAULT 'India';`); } catch { }
     try { await pool.query(`ALTER TABLE lis_jobs ADD COLUMN posts_breakdown_json LONGTEXT DEFAULT NULL;`); } catch { }
     try { await pool.query(`ALTER TABLE lis_jobs ADD COLUMN fee_breakdown_json LONGTEXT DEFAULT NULL;`); } catch { }
-    try { await pool.query(`ALTER TABLE lis_jobs ADD COLUMN selection_process VARCHAR(255) DEFAULT '';`); } catch { }
-    try { await pool.query(`ALTER TABLE lis_jobs ADD COLUMN appointment_period VARCHAR(160) DEFAULT '';`); } catch { }
+    try { await pool.query(`ALTER TABLE lis_jobs ADD COLUMN selection_process VARCHAR(500) DEFAULT '';`); } catch { }
+    try { await pool.query(`ALTER TABLE lis_jobs ADD COLUMN appointment_period VARCHAR(500) DEFAULT '';`); } catch { }
     try { await pool.query(`ALTER TABLE lis_jobs ADD COLUMN required_documents TEXT DEFAULT NULL;`); } catch { }
+    try { await pool.query(`ALTER TABLE lis_jobs MODIFY COLUMN application_mode VARCHAR(255) DEFAULT 'Online';`); } catch { }
+    try { await pool.query(`ALTER TABLE lis_jobs MODIFY COLUMN selection_process VARCHAR(500) DEFAULT '';`); } catch { }
+    try { await pool.query(`ALTER TABLE lis_jobs MODIFY COLUMN appointment_period VARCHAR(500) DEFAULT '';`); } catch { }
 
     // Dynamic Admin-Managed Job Categories
     await pool.query(`
@@ -7862,6 +7866,65 @@ function mapJobRow(row) {
   };
 }
 
+// Serve uploaded job forms / notification PDFs from persistent /uploads/jobs directory (survives Vite rebuilds)
+const JOB_UPLOADS_DIR = path.join(process.cwd(), 'uploads', 'jobs');
+const ALLOWED_JOB_UPLOAD_MIMES = {
+  'application/pdf': 'pdf',
+  'application/msword': 'doc',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/webp': 'webp',
+};
+
+app.get('/api/jobs/files/:filename', (req, res) => {
+  const safeName = path.basename(String(req.params.filename || ''));
+  if (!safeName || !/^[a-zA-Z0-9._-]+$/.test(safeName)) {
+    return res.status(400).end();
+  }
+  const fullPath = path.join(JOB_UPLOADS_DIR, safeName);
+  if (!fs.existsSync(fullPath)) {
+    return res.status(404).end();
+  }
+  res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  return res.sendFile(fullPath);
+});
+
+app.post('/api/admin/jobs/upload-file', authenticateAdmin, async (req, res) => {
+  try {
+    const { fileName, dataUrl } = req.body || {};
+    if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:')) {
+      return res.status(400).json({ error: 'Valid file payload required.' });
+    }
+    const match = /^data:([^;]+);base64,(.+)$/i.exec(dataUrl.trim());
+    if (!match) {
+      return res.status(400).json({ error: 'Invalid base64 data URL.' });
+    }
+    const mime = match[1].toLowerCase().trim();
+    const ext = ALLOWED_JOB_UPLOAD_MIMES[mime];
+    if (!ext) {
+      return res.status(400).json({ error: 'Allowed formats: PDF, DOC, DOCX, PNG, JPG, WebP.' });
+    }
+    const buffer = Buffer.from(match[2], 'base64');
+    if (buffer.length > 10 * 1024 * 1024) {
+      return res.status(413).json({ error: 'File size exceeds 10 MB limit.' });
+    }
+    fs.mkdirSync(JOB_UPLOADS_DIR, { recursive: true });
+    const cleanBase = String(fileName || 'form')
+      .replace(/\.[^.]+$/, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 60) || 'document';
+    const finalName = `${cleanBase}-${Date.now().toString(36)}.${ext}`;
+    fs.writeFileSync(path.join(JOB_UPLOADS_DIR, finalName), buffer);
+    return res.json({ success: true, url: `/api/jobs/files/${finalName}`, fileName: finalName, size: buffer.length });
+  } catch (err) {
+    console.error('[POST /api/admin/jobs/upload-file] error:', err.message);
+    return res.status(500).json({ error: 'Failed to upload document.' });
+  }
+});
+
 // Public: List published jobs, internships, notifications & conferences
 app.get('/api/jobs', async (req, res) => {
   try {
@@ -8192,7 +8255,7 @@ app.post('/api/admin/jobs', authenticateAdmin, async (req, res) => {
         String(b.applicationFee || '').trim().slice(0, 180),
         feeBreakdownArr.length > 0 ? JSON.stringify(feeBreakdownArr) : null,
         String(b.ageLimit || '').trim().slice(0, 80),
-        String(b.applicationMode || 'Online').trim().slice(0, 40),
+        String(b.applicationMode || 'Online').trim().slice(0, 255),
         postedDate,
         normalizeJobDate(b.lastDate),
         normalizeJobDate(b.hardCopyLastDate),
@@ -8200,8 +8263,8 @@ app.post('/api/admin/jobs', authenticateAdmin, async (req, res) => {
         String(b.summary || '').trim(),
         String(b.eligibilityDetails || '').trim(),
         String(b.howToApply || '').trim(),
-        String(b.selectionProcess || '').trim().slice(0, 255),
-        String(b.appointmentPeriod || '').trim().slice(0, 160),
+        String(b.selectionProcess || '').trim().slice(0, 500),
+        String(b.appointmentPeriod || '').trim().slice(0, 500),
         String(b.requiredDocuments || '').trim() || null,
         String(b.applyUrl || '').trim().slice(0, 500),
         String(b.officialPdfUrl || '').trim().slice(0, 500),
@@ -8279,7 +8342,7 @@ app.put('/api/admin/jobs/:id', authenticateAdmin, async (req, res) => {
         String(b.applicationFee || '').trim().slice(0, 180),
         feeBreakdownArr.length > 0 ? JSON.stringify(feeBreakdownArr) : null,
         String(b.ageLimit || '').trim().slice(0, 80),
-        String(b.applicationMode || 'Online').trim().slice(0, 40),
+        String(b.applicationMode || 'Online').trim().slice(0, 255),
         normalizeJobDate(b.postedDate) || getTodayISTDateStr(),
         normalizeJobDate(b.lastDate),
         normalizeJobDate(b.hardCopyLastDate),
@@ -8287,8 +8350,8 @@ app.put('/api/admin/jobs/:id', authenticateAdmin, async (req, res) => {
         String(b.summary || '').trim(),
         String(b.eligibilityDetails || '').trim(),
         String(b.howToApply || '').trim(),
-        String(b.selectionProcess || '').trim().slice(0, 255),
-        String(b.appointmentPeriod || '').trim().slice(0, 160),
+        String(b.selectionProcess || '').trim().slice(0, 500),
+        String(b.appointmentPeriod || '').trim().slice(0, 500),
         String(b.requiredDocuments || '').trim() || null,
         String(b.applyUrl || '').trim().slice(0, 500),
         String(b.officialPdfUrl || '').trim().slice(0, 500),
