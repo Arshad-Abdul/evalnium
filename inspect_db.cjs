@@ -4,7 +4,7 @@ require('dotenv').config();
 const DB_CONFIG = {
   host: process.env.DB_HOST || 'localhost',
   user: process.env.DB_USER || 'root',
-  password: process.env.DB_PASS || 'evalnium@2026',
+  password: process.env.DB_PASS || '',
   database: process.env.DB_NAME || 'evalnium_db',
   port: parseInt(process.env.DB_PORT || '3306', 10),
 };

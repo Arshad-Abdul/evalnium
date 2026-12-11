@@ -106,6 +106,21 @@ app.use((req, res, next) => {
   next();
 });
 
+// CSRF Origin Guard on state-changing API requests (defense-in-depth alongside SameSite=Lax cookies)
+app.use('/api', (req, res, next) => {
+  if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') {
+    return next();
+  }
+  const origin = req.headers.origin;
+  if (!origin) return next();
+  if (allowedOrigins.has(origin)) return next();
+  const allowTunnels = process.env.NODE_ENV !== 'production' || process.env.ALLOW_TUNNEL_ORIGINS === 'true';
+  if (allowTunnels && (origin.endsWith('.trycloudflare.com') || origin.endsWith('.ngrok-free.app'))) {
+    return next();
+  }
+  return res.status(403).json({ success: false, error: 'Cross-site request blocked by CSRF origin policy.' });
+});
+
 app.use(cors({
   origin: function (origin, callback) {
     // Allow non-browser requests or same-origin requests with no origin header (curl, mobile, health checks)
@@ -5722,12 +5737,16 @@ const bannerImageCache = new Map(); // id -> { contentType, buffer, version }
 function toBannerPublicImageUrl(id, rawImageUrl) {
   if (typeof rawImageUrl === 'string' && rawImageUrl.startsWith('data:image/')) {
     const version = crypto.createHash('sha1').update(rawImageUrl).digest('hex').slice(0, 10);
-    return `/api/banners/${id}/image?v=${version}`;
+    const mimeMatch = /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.exec(rawImageUrl);
+    const rawExt = mimeMatch ? mimeMatch[1].toLowerCase() : 'png';
+    const ext = rawExt === 'jpeg' ? 'jpg' : rawExt;
+    // File extension (.png/.webp/.jpg) lets Cloudflare CDN auto-cache banner images at the edge
+    return `/api/banners/${id}/image.${ext}?v=${version}`;
   }
   return rawImageUrl;
 }
 
-app.get('/api/banners/:id/image', async (req, res) => {
+app.get(['/api/banners/:id/image', '/api/banners/:id/image.:ext'], async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
     if (!Number.isFinite(id) || id <= 0) {
@@ -5770,6 +5789,146 @@ app.get('/api/banners/:id/image', async (req, res) => {
   } catch (err) {
     console.error('[GET /api/banners/:id/image] error:', err.message);
     return res.status(500).end();
+  }
+});
+
+// Unified Initial Page Bootstrap: returns quizzes (meta), announcements, and active banners in 1 round-trip
+app.get('/api/bootstrap', async (req, res) => {
+  try {
+    const isAdmin = isAdminAuthenticatedRequest(req);
+    const authenticatedCandidate = getAuthenticatedCandidate(req);
+
+    const quizQuery = isAdmin
+      ? 'SELECT * FROM quizzes ORDER BY created_at DESC'
+      : 'SELECT * FROM quizzes WHERE is_published = 1 ORDER BY created_at DESC';
+
+    const countPromise = (questionCountCache && Date.now() - questionCountCache.at < 60 * 1000)
+      ? Promise.resolve(questionCountCache.questionCountMap)
+      : pool.query('SELECT quiz_id, COUNT(*) AS total FROM questions GROUP BY quiz_id').then(([rows]) => {
+          const map = new Map(rows.map((row) => [row.quiz_id, Number(row.total || 0)]));
+          questionCountCache = { at: Date.now(), questionCountMap: map };
+          return map;
+        });
+
+    const [[quizRows], questionCountMap, [announcementRows], [bannerRows]] = await Promise.all([
+      pool.query(quizQuery),
+      countPromise,
+      pool.query('SELECT * FROM announcements ORDER BY created_at DESC'),
+      pool.query('SELECT * FROM banners WHERE is_active = 1 ORDER BY display_order ASC, id DESC'),
+    ]);
+
+    const quizzes = [];
+    for (const q of quizRows) {
+      let allowedList = null;
+      try { allowedList = q.allowed_emails ? JSON.parse(q.allowed_emails) : null; } catch { allowedList = null; }
+      if (!isAdmin && Array.isArray(allowedList) && allowedList.length > 0) {
+        const callerEmail = authenticatedCandidate?.email?.toLowerCase().trim() || '';
+        if (!callerEmail || !allowedList.some((e) => String(e).toLowerCase().trim() === callerEmail)) continue;
+      }
+      if (!isAdmin && q.publish_at) {
+        const pubMs = parseISTDateMs(q.publish_at);
+        if (!isNaN(pubMs) && Date.now() < pubMs) continue;
+      }
+      quizzes.push({
+        id: q.id,
+        slug: q.slug || undefined,
+        title: q.title,
+        description: q.description,
+        topic: q.topic,
+        category: q.category,
+        difficulty: q.difficulty || 'Medium',
+        timeLimitMinutes: q.time_limit_minutes,
+        passingPercentage: q.passing_percentage,
+        negativeMarks: q.negative_marks,
+        quizType: q.quiz_type,
+        scheduledStartDateTime: q.scheduled_start_datetime,
+        scheduledEndDateTime: q.scheduled_end_datetime,
+        isPublished: Boolean(q.is_published),
+        createdAt: q.created_at,
+        updatedAt: q.updated_at,
+        author: q.author,
+        enableCertificate: Boolean(q.enable_certificate),
+        enableAntiCheating: Boolean(q.enable_anti_cheating),
+        enableCameraProctoring: Boolean(q.enable_camera_proctoring),
+        timingMode: q.timing_mode || 'quiz',
+        sectionalConfig: safeJsonParse(q.sectional_config_json, []),
+        questionTimeLimitSeconds: q.question_time_limit_seconds || 60,
+        preventPreviousSectionReturn: Boolean(q.prevent_prev_section),
+        preventEarlyNextSection: Boolean(q.prevent_early_next_section),
+        preventPreviousQuestionReturn: Boolean(q.prevent_prev_question),
+        preventEarlyNextQuestion: Boolean(q.prevent_early_next_question),
+        preventQuestionCopy: q.prevent_question_copy !== undefined && q.prevent_question_copy !== null ? Boolean(q.prevent_question_copy) : true,
+        preventScreenshot: q.prevent_screenshot !== undefined && q.prevent_screenshot !== null ? Boolean(q.prevent_screenshot) : true,
+        enableWatermark: q.enable_watermark !== undefined && q.enable_watermark !== null ? Boolean(q.enable_watermark) : true,
+        hideResultQuestions: Boolean(q.hide_result_questions),
+        shuffleQuestions: q.shuffle_questions !== undefined ? Boolean(q.shuffle_questions) : true,
+        shuffleOptions: q.shuffle_options !== undefined ? Boolean(q.shuffle_options) : true,
+        enablePracticeMode: Boolean(q.enable_practice_mode),
+        lockOptionOnSelect: Boolean(q.lock_option_on_select),
+        defaultLanguageMode: q.default_language_mode || 'en',
+        hasAccessCode: Boolean(q.access_code),
+        accessCode: isAdmin ? (q.access_code || undefined) : undefined,
+        allowedEmails: isAdmin ? (allowedList || undefined) : undefined,
+        questionViewMode: q.question_view_mode || 'both',
+        maxAttempts: q.max_attempts || 0,
+        allowManualEarlyMove: Boolean(q.allow_manual_early_move),
+        maxTabSwitches: q.max_tab_switches || 3,
+        resultAnnouncementDateTime: q.result_announcement_datetime || undefined,
+        autoEmailResults: q.auto_email_results !== 0 && q.auto_email_results !== false,
+        publishAt: q.publish_at || undefined,
+        customBadge: q.custom_badge || undefined,
+        badgeExpiresAt: q.badge_expires_at || undefined,
+        showBadge: q.show_badge !== 0,
+        showCountdown: q.show_timer !== 0,
+        showDates: q.show_dates !== 0,
+        questionCount: questionCountMap.get(q.id) || 0,
+        questions: [],
+      });
+    }
+
+    const announcements = announcementRows.map((a) => ({
+      id: a.id,
+      title: a.title,
+      message: a.message,
+      category: a.category || 'notice',
+      showTimer: Boolean(a.show_timer),
+      showDate: Boolean(a.show_date),
+      showTime: Boolean(a.show_time),
+      scheduledDateTime: a.scheduled_datetime,
+      targetQuizId: a.target_quiz_id,
+      isActive: Boolean(a.is_active),
+      createdAt: a.created_at,
+    }));
+
+    const bannersBySlot = { hero: [], header_ad: [], footer_ad: [], catalog_ad: [] };
+    for (const r of bannerRows) {
+      const slotType = r.slot_type || 'hero';
+      const item = {
+        id: r.id,
+        title: r.title,
+        subtitle: r.subtitle,
+        imageUrl: toBannerPublicImageUrl(r.id, r.image_url),
+        badgeText: r.badge_text,
+        ctaText: r.cta_text,
+        ctaLink: r.cta_link,
+        quizId: r.quiz_id,
+        slotType,
+        isActive: Boolean(r.is_active),
+        displayOrder: r.display_order,
+        allowDismiss: r.allow_dismiss === null || r.allow_dismiss === undefined ? true : Boolean(r.allow_dismiss),
+        imageOnly: Boolean(r.image_only),
+        createdAt: r.created_at,
+      };
+      if (!bannersBySlot[slotType]) bannersBySlot[slotType] = [];
+      bannersBySlot[slotType].push(item);
+    }
+
+    if (!isAdmin && !authenticatedCandidate) {
+      res.setHeader('Cache-Control', 'public, max-age=15, stale-while-revalidate=60');
+    }
+    return res.json({ quizzes, announcements, banners: bannersBySlot });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
   }
 });
 
@@ -8623,9 +8782,30 @@ app.use((err, req, res, next) => {
   });
 });
 
-app.listen(PORT, '0.0.0.0', () => {
+const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`🚀 Evalnium MySQL Express Backend Server running on http://0.0.0.0:${PORT}`);
 });
+
+// Graceful shutdown: drain active HTTP connections and close MySQL pool cleanly on PM2 restart/stop
+let isShuttingDown = false;
+function gracefulShutdown(signal) {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
+  console.log(`[SHUTDOWN] Received ${signal}. Closing HTTP server and MySQL pool...`);
+  const forceTimer = setTimeout(() => {
+    console.warn('[SHUTDOWN] Forced exit after 8s timeout.');
+    process.exit(0);
+  }, 8000);
+  forceTimer.unref();
+  server.close(async () => {
+    try {
+      if (pool) await pool.end();
+    } catch { }
+    process.exit(0);
+  });
+}
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 
 // Backward-compatibility redirector: Automatically forward any legacy port 5173 requests to port 5175
 try {

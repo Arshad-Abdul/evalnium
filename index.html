@@ -6,6 +6,11 @@
   <script>
     if (window.location.hostname === 'www.evalnium.com') {
       window.location.replace('https://evalnium.com' + window.location.pathname + window.location.search + window.location.hash);
+    } else if (typeof fetch === 'function' && window.location.search.indexOf('skipApi=1') === -1) {
+      // Start fetching unified bootstrap data in parallel with the JS bundle to eliminate client waterfall
+      window.__EVALNIUM_BOOTSTRAP__ = fetch('/api/bootstrap', { credentials: 'include' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .catch(function () { return null; });
     }
   </script>
   <link rel="icon" type="image/png" sizes="32x32" href="/evalnium-icon-32.png" />

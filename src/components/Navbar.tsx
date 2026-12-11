@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import {
   ShieldCheck,
   BookOpen,
@@ -18,10 +18,11 @@ import {
   Briefcase,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { AuthModal } from './auth/AuthModal';
-import { EditProfileModal } from './auth/EditProfileModal';
-import { AboutModal } from './common/AboutModal';
 import { EvalniumLogo } from './brand/EvalniumLogo';
+
+const AuthModal = lazy(() => import('./auth/AuthModal').then((m) => ({ default: m.AuthModal })));
+const EditProfileModal = lazy(() => import('./auth/EditProfileModal').then((m) => ({ default: m.EditProfileModal })));
+const AboutModal = lazy(() => import('./common/AboutModal').then((m) => ({ default: m.AboutModal })));
 
 interface NavbarProps {
   activeTab: 'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'jobs' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin';
@@ -679,10 +680,22 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
       )}
 
-      {/* Authentication, Profile & About Modals */}
-      <AuthModal isOpen={showAuthModal} onClose={() => setShowAuthModal(false)} />
-      <EditProfileModal isOpen={showEditProfileModal} onClose={() => setShowEditProfileModal(false)} />
-      <AboutModal isOpen={showAboutModal} onClose={() => setShowAboutModal(false)} />
+      {/* Authentication, Profile & About Modals (lazy-loaded on demand) */}
+      {showAuthModal && (
+        <Suspense fallback={null}>
+          <AuthModal isOpen={showAuthModal} onClose={() => setShowAuthModal(false)} />
+        </Suspense>
+      )}
+      {showEditProfileModal && (
+        <Suspense fallback={null}>
+          <EditProfileModal isOpen={showEditProfileModal} onClose={() => setShowEditProfileModal(false)} />
+        </Suspense>
+      )}
+      {showAboutModal && (
+        <Suspense fallback={null}>
+          <AboutModal isOpen={showAboutModal} onClose={() => setShowAboutModal(false)} />
+        </Suspense>
+      )}
     </>
   );
 };

@@ -23,19 +23,14 @@ import {
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { Navbar } from './components/Navbar';
 import { EvalniumLogo } from './components/brand/EvalniumLogo';
-import { AdminLockModal } from './components/admin/AdminLockModal';
 import { TopicCatalog } from './components/user/TopicCatalog';
-import { AuthModal } from './components/auth/AuthModal';
-import { EditProfileModal } from './components/auth/EditProfileModal';
-import { QuizInstructionsModal } from './components/user/QuizInstructionsModal';
 import { ScrollToTopButton } from './components/common/ScrollToTopButton';
 import { AnnouncementBanner } from './components/user/AnnouncementBanner';
 import { HeaderAdBanner } from './components/home/HeaderAdBanner';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
-import { LegalPolicyModal, LegalPolicyPage } from './components/common/LegalPolicyModal';
 import { CookieConsentBanner } from './components/common/CookieConsentBanner';
-import { NotFoundView } from './components/common/NotFoundView';
 import { parseISTDateMs } from './utils/countdown';
+import { seedBannerSlot } from './utils/bannerFeed';
 
 // Resilient lazy loader: handles chunk loading retries, legacy port sync, and auto-reload on new deploys
 const lazyWithRetry = <T extends React.ComponentType<any>>(componentImport: () => Promise<{ default: T }>) =>
@@ -83,6 +78,12 @@ const AboutPage = lazyWithRetry(() => import('./components/common/AboutPage').th
 const DoubtsHubView = lazyWithRetry(() => import('./components/user/DoubtsHubView').then(m => ({ default: m.DoubtsHubView })));
 const LisResourcesPage = lazyWithRetry(() => import('./components/user/LisResourcesPage').then(m => ({ default: m.LisResourcesPage })));
 const LisJobsPage = lazyWithRetry(() => import('./components/user/LisJobsPage').then(m => ({ default: m.LisJobsPage })));
+const AdminLockModal = lazyWithRetry(() => import('./components/admin/AdminLockModal').then(m => ({ default: m.AdminLockModal })));
+const AuthModal = lazyWithRetry(() => import('./components/auth/AuthModal').then(m => ({ default: m.AuthModal })));
+const EditProfileModal = lazyWithRetry(() => import('./components/auth/EditProfileModal').then(m => ({ default: m.EditProfileModal })));
+const QuizInstructionsModal = lazyWithRetry(() => import('./components/user/QuizInstructionsModal').then(m => ({ default: m.QuizInstructionsModal })));
+const LegalPolicyModal = lazyWithRetry(() => import('./components/common/LegalPolicyModal').then(m => ({ default: m.LegalPolicyModal })));
+const LegalPolicyPage = lazyWithRetry(() => import('./components/common/LegalPolicyModal').then(m => ({ default: m.LegalPolicyPage })));
 
 function MainAppContent() {
   const { isAdminAuthenticated, logoutAdmin, currentUser } = useAuth();
@@ -385,6 +386,51 @@ function MainAppContent() {
     const isSignedInCandidate = Boolean(currentUserRef.current);
     const isAdmin = Boolean(isAdminAuthRef.current);
 
+    // Fast path: consume the early /api/bootstrap prefetch (or call /api/bootstrap directly)
+    // to hydrate quizzes + announcements + all banner slots in a single HTTP round-trip.
+    let bootstrapData: { quizzes?: Quiz[]; announcements?: Announcement[]; banners?: Record<string, any[]> } | null = null;
+    if (typeof window !== 'undefined' && window.location.search.indexOf('skipApi=1') === -1) {
+      const earlyPromise = (window as any).__EVALNIUM_BOOTSTRAP__;
+      if (earlyPromise) {
+        (window as any).__EVALNIUM_BOOTSTRAP__ = null;
+        bootstrapData = await earlyPromise.catch(() => null);
+      } else if (!options.isBackgroundPoll) {
+        bootstrapData = await fetch('/api/bootstrap', {
+          credentials: 'include',
+          signal: AbortSignal.timeout(20000),
+        }).then(r => (r.ok ? r.json() : null)).catch(() => null);
+      }
+    }
+
+    if (bootstrapData && Array.isArray(bootstrapData.quizzes)) {
+      const normalizedQuizzes = bootstrapData.quizzes.map((q) => ({
+        ...q,
+        difficulty: q.difficulty || 'Medium',
+      }));
+      setQuizzes(normalizedQuizzes);
+      quizzesRef.current = normalizedQuizzes;
+      setIsLoadingQuizzes(false);
+      try { localStorage.setItem('evalnium_quizzes_v3', JSON.stringify(normalizedQuizzes)); } catch { }
+
+      if (Array.isArray(bootstrapData.announcements)) {
+        setAnnouncements(bootstrapData.announcements);
+        try { localStorage.setItem(ANNOUNCEMENTS_KEY, JSON.stringify(bootstrapData.announcements)); } catch { }
+      }
+      if (bootstrapData.banners && typeof bootstrapData.banners === 'object') {
+        const b = bootstrapData.banners;
+        if (Array.isArray(b.hero)) seedBannerSlot('hero', b.hero, 'evalnium_hero_banners_cache');
+        if (Array.isArray(b.header_ad)) seedBannerSlot('header_ad', b.header_ad, 'evalnium_ad_banners_header_ad');
+        if (Array.isArray(b.footer_ad)) seedBannerSlot('footer_ad', b.footer_ad, 'evalnium_ad_banners_footer_ad');
+        if (Array.isArray(b.catalog_ad)) seedBannerSlot('catalog_ad', b.catalog_ad, 'evalnium_catalog_ads_cache');
+      }
+
+      if (isSignedInCandidate || isAdmin) {
+        const cloudResults = await syncResultsFromMySQL({ includeMine: isSignedInCandidate && !isAdmin });
+        if (cloudResults) setAttemptsHistory(cloudResults);
+      }
+      return;
+    }
+
     const [cloudQuizzes, cloudResults, cloudAnns] = await Promise.all([
       syncQuizzesFromMySQL(),
       (isSignedInCandidate || isAdmin)
@@ -538,12 +584,17 @@ function MainAppContent() {
     };
   }, []);
 
-  // Log visit and run heartbeat
+  // Log visit and run heartbeat (deferred 2s so analytics never compete with initial paint)
   useEffect(() => {
-    logPageVisit();
-    sendHeartbeat();
+    const startTimer = setTimeout(() => {
+      logPageVisit();
+      sendHeartbeat();
+    }, 2000);
     const heartbeatTimer = setInterval(sendHeartbeat, 20000);
-    return () => clearInterval(heartbeatTimer);
+    return () => {
+      clearTimeout(startTimer);
+      clearInterval(heartbeatTimer);
+    };
   }, [currentUser, isAdminAuthenticated, activeTab]);
 
   const clearAdminUrlTrigger = () => {
@@ -1240,13 +1291,15 @@ function MainAppContent() {
       </main>
 
       {showAdminLockModal && (
-        <AdminLockModal
-          onUnlock={handleUnlockAdmin}
-          onCancel={() => {
-            setShowAdminLockModal(false);
-            clearAdminUrlTrigger();
-          }}
-        />
+        <Suspense fallback={null}>
+          <AdminLockModal
+            onUnlock={handleUnlockAdmin}
+            onCancel={() => {
+              setShowAdminLockModal(false);
+              clearAdminUrlTrigger();
+            }}
+          />
+        </Suspense>
       )}
 
       {showRevisionHubModal && (
@@ -1259,19 +1312,23 @@ function MainAppContent() {
       )}
 
       {showAuthModal && (
-        <AuthModal
-          isOpen={showAuthModal}
-          onClose={() => setShowAuthModal(false)}
-          onSuccess={() => setShowAuthModal(false)}
-        />
+        <Suspense fallback={null}>
+          <AuthModal
+            isOpen={showAuthModal}
+            onClose={() => setShowAuthModal(false)}
+            onSuccess={() => setShowAuthModal(false)}
+          />
+        </Suspense>
       )}
 
       {showCompleteProfileModal && (
-        <EditProfileModal
-          isOpen={showCompleteProfileModal}
-          onClose={() => setShowCompleteProfileModal(false)}
-          isOnboarding
-        />
+        <Suspense fallback={null}>
+          <EditProfileModal
+            isOpen={showCompleteProfileModal}
+            onClose={() => setShowCompleteProfileModal(false)}
+            isOnboarding
+          />
+        </Suspense>
       )}
 
       {pendingPasscodeQuiz && (
@@ -1516,7 +1573,9 @@ function MainAppContent() {
       />
 
       {legalDoc && (
-        <LegalPolicyModal docType={legalDoc} onClose={() => setLegalDoc(null)} />
+        <Suspense fallback={null}>
+          <LegalPolicyModal docType={legalDoc} onClose={() => setLegalDoc(null)} />
+        </Suspense>
       )}
     </div>
   );

@@ -3,7 +3,6 @@ import type { Quiz, ParseResult, QuizAttemptResult } from '../../types/quiz';
 import type { Announcement } from '../../types/announcement';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { Plus, Trash2, FileDown, Layers, Clock, Megaphone, Database, CheckCircle, Users, Edit, AlertCircle, CheckCircle2, WifiOff, Activity, ChevronDown, ChevronRight, Eye, EyeOff, Trophy, LogOut, Globe, Radio, Laptop, Smartphone, Monitor, ShieldCheck, UserCheck, Search, Filter, RefreshCw, Compass, MapPin, Download, Image as ImageIcon, BarChart2, Calendar, TrendingUp, History, Terminal, Mail, Phone, Briefcase, Building2, GraduationCap, KeyRound, Copy, ExternalLink, ShieldAlert, Bookmark, Share2, Check, X } from 'lucide-react';
-import { getStoredResults, fetchResultsFromServer } from '../../utils/storage';
 import { getStoredResults, fetchResultsFromServer, fetchQuizPaperFromCloud } from '../../utils/storage';
 
 const QuizImporter = lazy(() => import('./QuizImporter').then(m => ({ default: m.QuizImporter })));
@@ -572,7 +571,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const handleRequestDeleteQuiz = (quiz: Quiz) => {
     setPendingDelete({
       title: 'Delete Exam',
-      itemName: `${quiz.title} (${quiz.questions?.length || 0} Questions)`,
       itemName: `${quiz.title} (${quiz.questionCount ?? quiz.questions?.length ?? 0} Questions)`,
       message: `Are you sure you want to permanently delete "${quiz.title}"? All questions and exam configuration for this test will be removed from the catalog and database.`,
       confirmLabel: 'Delete Exam',
@@ -731,8 +729,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
-  const handleEditQuizClick = (quiz: Quiz) => {
-    const handleEditQuizClick = async (rawQuiz: Quiz) => {
+  const handleEditQuizClick = async (rawQuiz: Quiz) => {
       const quiz = await ensureQuizQuestions(rawQuiz);
       const parseRes: ParseResult = {
         existingQuizId: quiz.id,
@@ -819,8 +816,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       setParsedResult({ res: parseRes, sourceName: `Editing: ${quiz.title}` });
     };
 
-    const handleExportJSON = (quiz: Quiz) => {
-      const handlePreviewQuizClick = async (rawQuiz: Quiz) => {
+    const handlePreviewQuizClick = async (rawQuiz: Quiz) => {
         const quiz = await ensureQuizQuestions(rawQuiz);
         setPreviewingQuiz(quiz);
       };
@@ -2912,7 +2908,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 {/* Preview Quiz Button (Student View Sandbox) */}
                                 <button
                                   type="button"
-                                  onClick={() => setPreviewingQuiz(quiz)}
                                   onClick={() => handlePreviewQuizClick(quiz)}
                                   disabled={loadingQuizActionId === quiz.id}
                                   className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 border border-slate-300 flex items-center gap-1 transition-all shadow-2xs cursor-pointer"
@@ -2978,8 +2973,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 {/* WhatsApp Direct Share */}
                                 <a
                                   href={`https://api.whatsapp.com/send?text=${encodeURIComponent(
-                                    `📝 *${quiz.title}*\n📊 ${quiz.questions.length} MCQs | ⏱️ ${quiz.timeLimitMinutes > 0 ? `${quiz.timeLimitMinutes} Mins` : 'Untimed'} | 📚 ${quiz.topic}\n🎯 Free CBT Mock Test on Evalnium\n👉 Attempt Now: ${window.location.origin}/exam/${encodeURIComponent(quiz.slug || quiz.id)}`
-                                      `📝 *${quiz.title}*\n📊 ${quiz.questionCount ?? quiz.questions?.length ?? 0} MCQs | ⏱️ ${quiz.timeLimitMinutes > 0 ? `${quiz.timeLimitMinutes} Mins` : 'Untimed'} | 📚 ${quiz.topic}\n🎯 Free CBT Mock Test on Evalnium\n👉 Attempt Now: ${window.location.origin}/exam/${encodeURIComponent(quiz.slug || quiz.id)}`
+                                    `📝 *${quiz.title}*\n📊 ${quiz.questionCount ?? quiz.questions?.length ?? 0} MCQs | ⏱️ ${quiz.timeLimitMinutes > 0 ? `${quiz.timeLimitMinutes} Mins` : 'Untimed'} | 📚 ${quiz.topic}\n🎯 Free CBT Mock Test on Evalnium\n👉 Attempt Now: ${window.location.origin}/exam/${encodeURIComponent(quiz.slug || quiz.id)}`
                                   )}`}
                                   target="_blank"
                                   rel="noopener noreferrer"
@@ -3298,8 +3292,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             {viewingResult && (
               <CandidateResponseModal
                 attemptResult={viewingResult}
-                quiz={quizzes.find(q => q.id === viewingResult.quizId) || null}
-                onClose={() => setViewingResult(null)}
                 quiz={viewingResultQuiz?.id === viewingResult.quizId ? viewingResultQuiz : (quizzes.find(q => q.id === viewingResult.quizId) || null)}
                 onClose={() => {
                   setViewingResult(null);

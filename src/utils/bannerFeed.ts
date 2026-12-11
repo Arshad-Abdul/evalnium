@@ -100,6 +100,25 @@ export function getCachedBanners(slot: string, apiBaseUrl: string = DEFAULT_API_
   return slots.get(slotKey(apiBaseUrl, slot))?.data ?? null;
 }
 
+/**
+ * Seed a banner slot from the unified `/api/bootstrap` payload so mounted banner components
+ * render immediately without firing separate `/api/banners?slot=...` requests.
+ */
+export function seedBannerSlot(
+  slot: string,
+  data: BannerItem[],
+  cacheKey?: string,
+  apiBaseUrl: string = DEFAULT_API_BASE
+): void {
+  if (!Array.isArray(data)) return;
+  const entry = getEntry(apiBaseUrl, slot);
+  entry.data = data;
+  entry.fetchedAt = Date.now();
+  entry.seq += 1;
+  if (cacheKey) writeLocalCache(cacheKey, data);
+  entry.listeners.forEach((listener) => listener(data));
+}
+
 /** Starts the single shared poller/listeners for a slot. */
 const startSlotFeed = (apiBaseUrl: string, slot: string): (() => void) => {
   const interval = setInterval(() => {
@@ -174,9 +193,28 @@ export function useBannerSlot(slot: string, cacheKey: string, apiBaseUrl?: strin
     });
 
     // Apply whatever the shared cache already holds, then refresh if stale.
+    // If the early /api/bootstrap prefetch is in flight, let it seed this slot instead of firing a duplicate request.
     const cached = getCachedBanners(slot, base);
-    if (cached) setBanners(cached);
-    fetchBannersForSlot(slot, { apiBaseUrl: base });
+    if (cached) {
+      setBanners(cached);
+    } else if (typeof window !== 'undefined' && (window as any).__EVALNIUM_BOOTSTRAP__) {
+      let active = true;
+      Promise.resolve((window as any).__EVALNIUM_BOOTSTRAP__).finally(() => {
+        if (!active) return;
+        const seeded = getCachedBanners(slot, base);
+        if (seeded) {
+          setBanners(seeded);
+        } else {
+          fetchBannersForSlot(slot, { apiBaseUrl: base });
+        }
+      });
+      return () => {
+        active = false;
+        unsubscribe();
+      };
+    } else {
+      fetchBannersForSlot(slot, { apiBaseUrl: base });
+    }
 
     return unsubscribe;
   }, [slot, cacheKey, base]);
