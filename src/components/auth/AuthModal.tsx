@@ -178,6 +178,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
     let cancelled = false;
     let attempts = 0;
 
+    // Lazy-load Google Identity Services script only when the Sign-In/Register modal actually opens
+    if (!(window as any).google?.accounts?.id && !document.querySelector('script[src*="accounts.google.com/gsi/client"]')) {
+      const gsiScript = document.createElement('script');
+      gsiScript.src = 'https://accounts.google.com/gsi/client';
+      gsiScript.async = true;
+      gsiScript.defer = true;
+      document.head.appendChild(gsiScript);
+    }
+
     const tryInitGoogle = () => {
       if (cancelled) return;
       const g = (window as any).google;
