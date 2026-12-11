@@ -679,11 +679,11 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={() => trackJobEvent(selectedJob.id, 'click_pdf')}
-                    className="w-full px-4 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
+                    className="w-full px-4 py-2.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors shadow-2xs"
                   >
                     <FileText className="w-3.5 h-3.5" />
                     <span>Official Notification PDF</span>
-                    <ExternalLink className="w-3 h-3 opacity-80" />
+                    <ExternalLink className="w-3 h-3 opacity-85" />
                   </a>
                 )}
 
@@ -693,11 +693,11 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={() => trackJobEvent(selectedJob.id, 'click_website')}
-                    className="w-full px-4 py-2 rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
+                    className="w-full px-4 py-2 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
                   >
-                    <Globe className="w-3.5 h-3.5 text-slate-500" />
+                    <Globe className="w-3.5 h-3.5 text-sky-600" />
                     <span>Official Website</span>
-                    <ExternalLink className="w-3 h-3 text-slate-400" />
+                    <ExternalLink className="w-3 h-3 text-sky-500" />
                   </a>
                 )}
 
@@ -707,9 +707,9 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={() => trackJobEvent(selectedJob.id, 'click_form')}
-                    className="w-full px-4 py-2 rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
+                    className="w-full px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors shadow-2xs"
                   >
-                    <Download className="w-3.5 h-3.5 text-slate-500" />
+                    <Download className="w-3.5 h-3.5" />
                     <span>{isConference ? 'Download Brochure' : 'Download Application Form'}</span>
                   </a>
                 )}
@@ -720,11 +720,11 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
                     onClick={(e) => toggleSaveJob(e, selectedJob.id)}
                     className={`px-3 py-2 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                       isSaved
-                        ? 'bg-amber-50 border-amber-300 text-amber-800'
-                        : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
+                        ? 'bg-amber-500 border-amber-500 text-white shadow-2xs'
+                        : 'bg-amber-50 hover:bg-amber-100 border-amber-200 text-amber-800'
                     }`}
                   >
-                    <Bookmark className={`w-3.5 h-3.5 ${isSaved ? 'fill-amber-500 text-amber-600' : 'text-slate-500'}`} />
+                    <Bookmark className={`w-3.5 h-3.5 ${isSaved ? 'fill-white text-white' : 'text-amber-600'}`} />
                     <span>{isSaved ? 'Saved' : 'Save Job'}</span>
                   </button>
 
@@ -734,10 +734,10 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
                     className={`px-3 py-2 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                       copiedId === selectedJob.id
                         ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
-                        : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
+                        : 'bg-violet-50 hover:bg-violet-100 border-violet-200 text-violet-800'
                     }`}
                   >
-                    {copiedId === selectedJob.id ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Share2 className="w-3.5 h-3.5 text-slate-500" />}
+                    {copiedId === selectedJob.id ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Share2 className="w-3.5 h-3.5 text-violet-600" />}
                     <span>{copiedId === selectedJob.id ? 'Copied' : 'Share'}</span>
                   </button>
                 </div>
