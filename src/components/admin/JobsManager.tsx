@@ -26,6 +26,9 @@ import {
   type JobInsightsResponse,
   DEFAULT_JOB_CATEGORIES,
   JOB_COLOR_STYLES,
+  SELECTION_PROCESS_OPTIONS,
+  APPOINTMENT_PERIOD_OPTIONS,
+  REQUIRED_DOCUMENTS_PRESETS,
   resolveJobCategoryMeta,
   INDIAN_STATES_LIST,
   APPLICATION_MODES,
@@ -74,6 +77,9 @@ const EMPTY_FORM = {
   summary: '',
   eligibilityDetails: '',
   howToApply: '',
+  selectionProcess: '',
+  appointmentPeriod: '',
+  requiredDocuments: '',
   applyUrl: '',
   officialPdfUrl: '',
   officialWebsiteUrl: '',
@@ -216,6 +222,9 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
       summary: job.summary || '',
       eligibilityDetails: job.eligibilityDetails || '',
       howToApply: job.howToApply || '',
+      selectionProcess: job.selectionProcess || '',
+      appointmentPeriod: job.appointmentPeriod || '',
+      requiredDocuments: job.requiredDocuments || '',
       applyUrl: job.applyUrl || '',
       officialPdfUrl: job.officialPdfUrl || '',
       officialWebsiteUrl: job.officialWebsiteUrl || '',
@@ -263,12 +272,13 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
     updateFeeBreakdown([...form.feeBreakdown, { ...preset }]);
   };
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitJobListing = async (overridePublish?: boolean) => {
     if (!form.title.trim() || !form.organization.trim()) {
       showToast('error', 'Title and Organization are required.');
       return;
     }
+    const finalIsPublished = overridePublish !== undefined ? overridePublish : form.isPublished;
+    const payload = { ...form, isPublished: finalIsPublished };
     setSaving(true);
     try {
       const url = editingId ? `/api/admin/jobs/${encodeURIComponent(editingId)}` : '/api/admin/jobs';
@@ -277,14 +287,19 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
         method,
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify(form),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
       if (!res.ok) {
         showToast('error', data.error || 'Failed to save listing');
       } else {
         setShowModal(false);
-        showToast('success', editingId ? 'Job listing updated.' : 'Job listing published.');
+        showToast(
+          'success',
+          finalIsPublished
+            ? (editingId ? 'Job listing updated & published.' : 'Job listing published live.')
+            : (editingId ? 'Job listing saved as draft.' : 'Job saved as draft.')
+        );
         fetchAll();
       }
     } catch {
@@ -292,6 +307,31 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitJobListing();
+  };
+
+  const toggleCommaChip = (currentVal: string, chip: string) => {
+    const parts = currentVal
+      .split(/\s*\+\s*|\s*,\s*/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const exists = parts.some((p) => p.toLowerCase() === chip.toLowerCase());
+    const next = exists ? parts.filter((p) => p.toLowerCase() !== chip.toLowerCase()) : [...parts, chip];
+    return next.join(' + ');
+  };
+
+  const toggleDocChip = (currentVal: string, doc: string) => {
+    const lines = currentVal
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const exists = lines.some((l) => l.toLowerCase() === doc.toLowerCase());
+    const next = exists ? lines.filter((l) => l.toLowerCase() !== doc.toLowerCase()) : [...lines, doc];
+    return next.join('\n');
   };
 
   const handleTogglePublish = async (job: LisJob) => {
@@ -1136,6 +1176,114 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
                 </div>
               </div>
 
+              {/* Row 8.5: Selection Process, Appointment Period & Required Documents */}
+              <div className="p-3.5 rounded-xl bg-indigo-50/40 border border-indigo-200/70 space-y-3.5">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-700 block">
+                  Selection Process, Appointment Period &amp; Required Documents
+                </span>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  {/* Selection Process */}
+                  <div className="space-y-1.5">
+                    <label className="font-semibold text-slate-700 block">
+                      Selection Process <span className="text-[10px] font-normal text-slate-400">(click presets or type custom)</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={form.selectionProcess}
+                      onChange={(e) => setForm({ ...form, selectionProcess: e.target.value })}
+                      placeholder="e.g., Written Test + Skill Test + Interview (or custom)"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-indigo-500"
+                    />
+                    <div className="flex flex-wrap gap-1 pt-0.5">
+                      {SELECTION_PROCESS_OPTIONS.map((opt) => {
+                        const active = form.selectionProcess.toLowerCase().includes(opt.toLowerCase());
+                        return (
+                          <button
+                            key={opt}
+                            type="button"
+                            onClick={() => setForm({ ...form, selectionProcess: toggleCommaChip(form.selectionProcess, opt) })}
+                            className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold border transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-indigo-600 text-white border-indigo-600'
+                                : 'bg-white text-slate-600 border-slate-200 hover:border-indigo-300 hover:text-indigo-700'
+                            }`}
+                          >
+                            {active ? '✓ ' : '+ '}{opt}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Appointment Period */}
+                  <div className="space-y-1.5">
+                    <label className="font-semibold text-slate-700 block">
+                      Appointment Period / Tenure <span className="text-[10px] font-normal text-slate-400">(preset or custom)</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={form.appointmentPeriod}
+                      onChange={(e) => setForm({ ...form, appointmentPeriod: e.target.value })}
+                      placeholder="e.g., Permanent / Regular, 1 Year (Extendable), 6 Months..."
+                      className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-indigo-500"
+                    />
+                    <div className="flex flex-wrap gap-1 pt-0.5">
+                      {APPOINTMENT_PERIOD_OPTIONS.map((opt) => {
+                        const active = form.appointmentPeriod.trim().toLowerCase() === opt.toLowerCase();
+                        return (
+                          <button
+                            key={opt}
+                            type="button"
+                            onClick={() => setForm({ ...form, appointmentPeriod: active ? '' : opt })}
+                            className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold border transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-emerald-600 text-white border-emerald-600'
+                                : 'bg-white text-slate-600 border-slate-200 hover:border-emerald-300 hover:text-emerald-700'
+                            }`}
+                          >
+                            {opt}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Required Documents */}
+                <div className="space-y-1.5">
+                  <label className="font-semibold text-slate-700 block">
+                    Required Documents <span className="text-[10px] font-normal text-slate-400">(one per line — click presets or type custom)</span>
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={form.requiredDocuments}
+                    onChange={(e) => setForm({ ...form, requiredDocuments: e.target.value })}
+                    placeholder="Updated Resume / CV&#10;BLIS / MLIS Degree & Marksheets&#10;Experience Certificate..."
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-indigo-500"
+                  />
+                  <div className="flex flex-wrap gap-1 pt-0.5">
+                    {REQUIRED_DOCUMENTS_PRESETS.map((doc) => {
+                      const active = form.requiredDocuments.toLowerCase().includes(doc.toLowerCase());
+                      return (
+                        <button
+                          key={doc}
+                          type="button"
+                          onClick={() => setForm({ ...form, requiredDocuments: toggleDocChip(form.requiredDocuments, doc) })}
+                          className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold border transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-slate-900 text-white border-slate-900'
+                              : 'bg-white text-slate-600 border-slate-200 hover:border-slate-400 hover:text-slate-900'
+                          }`}
+                        >
+                          {active ? '✓ ' : '+ '}{doc}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
               {/* Row 9: Descriptions */}
               <div className="space-y-3">
                 <div className="space-y-1">
@@ -1214,7 +1362,7 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
               </div>
             </div>
 
-            <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50/70 flex items-center justify-end gap-2">
+            <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowModal(false)}
@@ -1223,11 +1371,20 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
                 Cancel
               </button>
               <button
-                type="submit"
+                type="button"
                 disabled={saving}
+                onClick={() => submitJobListing(false)}
+                className="px-4 py-2 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 disabled:opacity-50 text-amber-900 text-xs font-semibold cursor-pointer"
+              >
+                {saving ? 'Saving...' : 'Save as Draft'}
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => submitJobListing(true)}
                 className="px-5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
               >
-                {saving ? 'Saving...' : editingId ? 'Save Changes' : 'Publish Listing'}
+                {saving ? 'Publishing...' : editingId ? 'Save & Publish' : 'Publish Live'}
               </button>
             </div>
           </form>

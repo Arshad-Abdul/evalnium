@@ -1279,6 +1279,9 @@ async function initDatabase(retryCount = 0) {
     try { await pool.query(`ALTER TABLE lis_jobs ADD COLUMN country VARCHAR(80) DEFAULT 'India';`); } catch { }
     try { await pool.query(`ALTER TABLE lis_jobs ADD COLUMN posts_breakdown_json LONGTEXT DEFAULT NULL;`); } catch { }
     try { await pool.query(`ALTER TABLE lis_jobs ADD COLUMN fee_breakdown_json LONGTEXT DEFAULT NULL;`); } catch { }
+    try { await pool.query(`ALTER TABLE lis_jobs ADD COLUMN selection_process VARCHAR(255) DEFAULT '';`); } catch { }
+    try { await pool.query(`ALTER TABLE lis_jobs ADD COLUMN appointment_period VARCHAR(160) DEFAULT '';`); } catch { }
+    try { await pool.query(`ALTER TABLE lis_jobs ADD COLUMN required_documents TEXT DEFAULT NULL;`); } catch { }
 
     // Dynamic Admin-Managed Job Categories
     await pool.query(`
@@ -7830,6 +7833,9 @@ function mapJobRow(row) {
     summary: row.summary || '',
     eligibilityDetails: row.eligibility_details || '',
     howToApply: row.how_to_apply || '',
+    selectionProcess: row.selection_process || '',
+    appointmentPeriod: row.appointment_period || '',
+    requiredDocuments: row.required_documents || '',
     applyUrl: row.apply_url || '',
     officialPdfUrl: row.official_pdf_url || '',
     officialWebsiteUrl: row.official_website_url || '',
@@ -7919,6 +7925,19 @@ app.post('/api/jobs/:id/bookmark', async (req, res) => {
       [jobId, email, name, user.role || 'candidate', describeDevice(req), req.ip || '127.0.0.1', nowIso]
     ).catch(() => {});
 
+    // Permanently record in Activity Audit Logs so Admin can track who saved which job
+    const [[jobMeta]] = await pool.query('SELECT title, organization FROM lis_jobs WHERE id = ? OR slug = ? LIMIT 1', [jobId, jobId]);
+    recordAuditLog({
+      eventType: 'job_bookmark',
+      severity: 'info',
+      actorName: name,
+      actorEmail: email,
+      actorRole: user.role || 'student',
+      actionTitle: `🔖 Job Saved: "${jobMeta?.title || jobId}"`,
+      detailsText: `Organization: ${jobMeta?.organization || 'N/A'} | Job ID: ${jobId} | Saved to account bookmarks | Device: ${describeDevice(req)}`,
+      ipAddress: req.ip || '127.0.0.1',
+    });
+
     res.json({ success: true, saved: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -7934,7 +7953,20 @@ app.delete('/api/jobs/:id/bookmark', async (req, res) => {
     }
     const jobId = String(req.params.id || '').trim().slice(0, 100);
     const email = user.email.toLowerCase().trim();
+    const [[jobMeta]] = await pool.query('SELECT title, organization FROM lis_jobs WHERE id = ? OR slug = ? LIMIT 1', [jobId, jobId]);
     await pool.query('DELETE FROM lis_job_bookmarks WHERE user_email = ? AND job_id = ?', [email, jobId]);
+
+    recordAuditLog({
+      eventType: 'job_unbookmark',
+      severity: 'info',
+      actorName: String(user.name || 'Candidate').trim().slice(0, 160),
+      actorEmail: email,
+      actorRole: user.role || 'student',
+      actionTitle: `🗑️ Job Unsaved: "${jobMeta?.title || jobId}"`,
+      detailsText: `Organization: ${jobMeta?.organization || 'N/A'} | Job ID: ${jobId} | Removed from account bookmarks | Device: ${describeDevice(req)}`,
+      ipAddress: req.ip || '127.0.0.1',
+    });
+
     res.json({ success: true, saved: false });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -7964,6 +7996,31 @@ app.post('/api/jobs/:id/track', async (req, res) => {
     if (eventType === 'view') {
       await pool.query('UPDATE lis_jobs SET views_count = COALESCE(views_count, 0) + 1 WHERE id = ? OR slug = ?', [jobId, jobId]);
     }
+
+    // Permanently record job engagement (views, apply/pdf/form clicks, shares) in Activity Audit Logs
+    pool.query('SELECT title, organization FROM lis_jobs WHERE id = ? OR slug = ? LIMIT 1', [jobId, jobId])
+      .then(([[jobMeta]]) => {
+        const eventLabels = {
+          view: '👁️ Job Viewed',
+          click_apply: '🚀 Apply Link Clicked',
+          click_pdf: '📄 Official PDF Clicked',
+          click_website: '🌐 Official Website Clicked',
+          click_form: '📝 Application Form Clicked',
+          share: '🔗 Job Shared',
+        };
+        recordAuditLog({
+          eventType: 'job_activity',
+          severity: 'info',
+          actorName: name,
+          actorEmail: email || null,
+          actorRole: role === 'visitor' ? 'visitor' : (role || 'student'),
+          actionTitle: `${eventLabels[eventType] || '💼 Job Action'}: "${jobMeta?.title || jobId}"`,
+          detailsText: `Action: ${eventType} | Org: ${jobMeta?.organization || 'N/A'} | Job ID: ${jobId} | Device: ${describeDevice(req)}`,
+          ipAddress: req.ip || '127.0.0.1',
+        });
+      })
+      .catch(() => {});
+
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -8103,10 +8160,10 @@ app.post('/api/admin/jobs', authenticateAdmin, async (req, res) => {
         id, slug, category, title, organization, organization_type, location, state, country,
         advt_number, vacancies_count, posts_breakdown_json, qualification, pay_scale, application_fee, fee_breakdown_json, age_limit,
         application_mode, posted_date, last_date, hard_copy_last_date, event_date,
-        summary, eligibility_details, how_to_apply,
+        summary, eligibility_details, how_to_apply, selection_process, appointment_period, required_documents,
         apply_url, official_pdf_url, official_website_url, application_form_url,
         linked_quiz_id, is_featured, is_published, views_count, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
       [
         id,
         slug,
@@ -8133,6 +8190,9 @@ app.post('/api/admin/jobs', authenticateAdmin, async (req, res) => {
         String(b.summary || '').trim(),
         String(b.eligibilityDetails || '').trim(),
         String(b.howToApply || '').trim(),
+        String(b.selectionProcess || '').trim().slice(0, 255),
+        String(b.appointmentPeriod || '').trim().slice(0, 160),
+        String(b.requiredDocuments || '').trim() || null,
         String(b.applyUrl || '').trim().slice(0, 500),
         String(b.officialPdfUrl || '').trim().slice(0, 500),
         String(b.officialWebsiteUrl || '').trim().slice(0, 500),
@@ -8189,7 +8249,7 @@ app.put('/api/admin/jobs/:id', authenticateAdmin, async (req, res) => {
         location = ?, state = ?, country = ?, advt_number = ?, vacancies_count = ?, posts_breakdown_json = ?,
         qualification = ?, pay_scale = ?, application_fee = ?, fee_breakdown_json = ?, age_limit = ?,
         application_mode = ?, posted_date = ?, last_date = ?, hard_copy_last_date = ?, event_date = ?,
-        summary = ?, eligibility_details = ?, how_to_apply = ?,
+        summary = ?, eligibility_details = ?, how_to_apply = ?, selection_process = ?, appointment_period = ?, required_documents = ?,
         apply_url = ?, official_pdf_url = ?, official_website_url = ?, application_form_url = ?,
         linked_quiz_id = ?, is_featured = ?, is_published = ?, updated_at = ?
       WHERE id = ?`,
@@ -8217,6 +8277,9 @@ app.put('/api/admin/jobs/:id', authenticateAdmin, async (req, res) => {
         String(b.summary || '').trim(),
         String(b.eligibilityDetails || '').trim(),
         String(b.howToApply || '').trim(),
+        String(b.selectionProcess || '').trim().slice(0, 255),
+        String(b.appointmentPeriod || '').trim().slice(0, 160),
+        String(b.requiredDocuments || '').trim() || null,
         String(b.applyUrl || '').trim().slice(0, 500),
         String(b.officialPdfUrl || '').trim().slice(0, 500),
         String(b.officialWebsiteUrl || '').trim().slice(0, 500),
@@ -8631,7 +8694,7 @@ app.get('/jobs/:identifier', async (req, res, next) => {
         };
       }
 
-      const seoBodyHtml = `<main style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;"><h1>${escapeHtmlMeta(job.title)} — ${escapeHtmlMeta(job.organization)}</h1><p>${escapeHtmlMeta(pageDesc)}</p><table><tr><th>Organization</th><td>${escapeHtmlMeta(job.organization)}</td></tr><tr><th>Location</th><td>${escapeHtmlMeta(job.location || job.state || 'India')}</td></tr><tr><th>Qualification</th><td>${escapeHtmlMeta(job.qualification || 'As per notification')}</td></tr><tr><th>Pay Scale</th><td>${escapeHtmlMeta(job.pay_scale || 'As per rules')}</td></tr><tr><th>Last Date</th><td>${escapeHtmlMeta(job.last_date || 'See notification')}</td></tr></table><p>${escapeHtmlMeta(job.summary || '')}</p><p>${escapeHtmlMeta(job.eligibility_details || '')}</p><a href="https://evalnium.com/jobs">Browse all LIS Jobs &amp; Notifications</a></main>`;
+      const seoBodyHtml = `<main style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;"><h1>${escapeHtmlMeta(job.title)} — ${escapeHtmlMeta(job.organization)}</h1><p>${escapeHtmlMeta(pageDesc)}</p><table><tr><th>Organization</th><td>${escapeHtmlMeta(job.organization)}</td></tr><tr><th>Location</th><td>${escapeHtmlMeta(job.location || job.state || 'India')}</td></tr><tr><th>Qualification</th><td>${escapeHtmlMeta(job.qualification || 'As per notification')}</td></tr><tr><th>Pay Scale</th><td>${escapeHtmlMeta(job.pay_scale || 'As per rules')}</td></tr>${job.appointment_period ? `<tr><th>Appointment Period</th><td>${escapeHtmlMeta(job.appointment_period)}</td></tr>` : ''}${job.selection_process ? `<tr><th>Selection Process</th><td>${escapeHtmlMeta(job.selection_process)}</td></tr>` : ''}<tr><th>Last Date</th><td>${escapeHtmlMeta(job.last_date || 'See notification')}</td></tr></table><p>${escapeHtmlMeta(job.summary || '')}</p><p>${escapeHtmlMeta(job.eligibility_details || '')}</p>${job.required_documents ? `<h2>Required Documents</h2><p>${escapeHtmlMeta(job.required_documents)}</p>` : ''}<a href="https://evalnium.com/jobs">Browse all LIS Jobs &amp; Notifications</a></main>`;
 
       const html = renderSeoHtml({
         title: pageTitle,

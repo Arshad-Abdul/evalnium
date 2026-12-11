@@ -1215,6 +1215,7 @@ function MainAppContent() {
                   setActiveJobSlug(slug);
                   syncUrl(slug ? `/jobs/${encodeURIComponent(slug)}` : '/jobs');
                 }}
+                onRequireAuth={() => setShowAuthModal(true)}
               />
             </div>
           )}

@@ -46,6 +46,9 @@ export interface LisJob {
   summary: string;
   eligibilityDetails: string;
   howToApply: string;
+  selectionProcess?: string;
+  appointmentPeriod?: string;
+  requiredDocuments?: string;
   applyUrl: string;
   officialPdfUrl: string;
   officialWebsiteUrl: string;
@@ -95,14 +98,57 @@ export interface JobInsightsResponse {
 
 export const JOB_COLOR_STYLES: Record<string, { dotClass: string; badgeClass: string }> = {
   indigo: { dotClass: 'bg-indigo-600', badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200/80' },
-  emerald: { dotClass: 'bg-emerald-600', badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200/80' },
-  amber: { dotClass: 'bg-amber-500', badgeClass: 'bg-amber-50 text-amber-800 border-amber-200/80' },
+  blue: { dotClass: 'bg-blue-600', badgeClass: 'bg-blue-50 text-blue-700 border-blue-200/80' },
   sky: { dotClass: 'bg-sky-600', badgeClass: 'bg-sky-50 text-sky-700 border-sky-200/80' },
-  violet: { dotClass: 'bg-violet-600', badgeClass: 'bg-violet-50 text-violet-700 border-violet-200/80' },
-  rose: { dotClass: 'bg-rose-600', badgeClass: 'bg-rose-50 text-rose-700 border-rose-200/80' },
+  cyan: { dotClass: 'bg-cyan-600', badgeClass: 'bg-cyan-50 text-cyan-800 border-cyan-200/80' },
   teal: { dotClass: 'bg-teal-600', badgeClass: 'bg-teal-50 text-teal-700 border-teal-200/80' },
+  emerald: { dotClass: 'bg-emerald-600', badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200/80' },
+  green: { dotClass: 'bg-green-600', badgeClass: 'bg-green-50 text-green-800 border-green-200/80' },
+  lime: { dotClass: 'bg-lime-600', badgeClass: 'bg-lime-50 text-lime-800 border-lime-200/80' },
+  amber: { dotClass: 'bg-amber-500', badgeClass: 'bg-amber-50 text-amber-800 border-amber-200/80' },
+  orange: { dotClass: 'bg-orange-600', badgeClass: 'bg-orange-50 text-orange-800 border-orange-200/80' },
+  red: { dotClass: 'bg-red-600', badgeClass: 'bg-red-50 text-red-700 border-red-200/80' },
+  rose: { dotClass: 'bg-rose-600', badgeClass: 'bg-rose-50 text-rose-700 border-rose-200/80' },
+  pink: { dotClass: 'bg-pink-600', badgeClass: 'bg-pink-50 text-pink-700 border-pink-200/80' },
+  fuchsia: { dotClass: 'bg-fuchsia-600', badgeClass: 'bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200/80' },
+  purple: { dotClass: 'bg-purple-600', badgeClass: 'bg-purple-50 text-purple-700 border-purple-200/80' },
+  violet: { dotClass: 'bg-violet-600', badgeClass: 'bg-violet-50 text-violet-700 border-violet-200/80' },
   slate: { dotClass: 'bg-slate-600', badgeClass: 'bg-slate-100 text-slate-700 border-slate-200' },
 };
+
+export const SELECTION_PROCESS_OPTIONS = [
+  'Written Test',
+  'CBT Exam',
+  'Interview',
+  'Walk-in Interview',
+  'Skill / Trade Test',
+  'Document Verification',
+  'Merit / Shortlisting',
+  'Presentation / Demo',
+];
+
+export const APPOINTMENT_PERIOD_OPTIONS = [
+  'Permanent / Regular',
+  '1 Year (Contractual)',
+  '1 Year (Extendable)',
+  '2 Years (Contractual)',
+  '6 Months',
+  '11 Months',
+  'Project Duration',
+  'Deputation Basis',
+];
+
+export const REQUIRED_DOCUMENTS_PRESETS = [
+  'Updated Resume / CV',
+  'BLIS / MLIS Degree & Marksheets',
+  '10th & 12th Certificates',
+  'UGC NET / JRF / SET Certificate',
+  'Experience Certificate(s)',
+  'Category / Caste / EWS Certificate',
+  'Photo ID Proof (Aadhaar / PAN)',
+  'Passport-size Photographs',
+  'NOC (if currently employed)',
+];
 
 export const DEFAULT_JOB_CATEGORIES: LisJobCategoryRecord[] = [
   { slug: 'govt_permanent', label: 'Permanent / Govt', shortLabel: 'Permanent', color: 'indigo', schemaType: 'JobPosting', sortOrder: 10, isSystem: true },

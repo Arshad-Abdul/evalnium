@@ -40,9 +40,9 @@ interface LisJobsPageProps {
   quizzes: Quiz[];
   onSelectQuiz: (quiz: Quiz) => void;
   onSyncJobUrl: (slug: string | null) => void;
+  onRequireAuth?: () => void;
 }
 
-const SAVED_JOBS_STORAGE_KEY = 'evalnium_saved_lis_jobs_v1';
 const ITEMS_PER_PAGE = 10;
 
 function readInitialQueryParams() {
@@ -59,6 +59,7 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
   quizzes,
   onSelectQuiz,
   onSyncJobUrl,
+  onRequireAuth,
 }) => {
   const { currentUser } = useAuth();
   const initialQuery = useMemo(() => readInitialQueryParams(), []);
@@ -83,15 +84,7 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  const [savedJobIds, setSavedJobIds] = useState<string[]>(() => {
-    try {
-      const raw = localStorage.getItem(SAVED_JOBS_STORAGE_KEY);
-      const parsed = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
-  });
+  const [savedJobIds, setSavedJobIds] = useState<string[]>([]);
 
   const trackJobEvent = (jobId: string, eventType: 'view' | 'click_apply' | 'click_pdf' | 'click_website' | 'click_form' | 'share') => {
     if (!jobId) return;
@@ -104,9 +97,12 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
     }).catch(() => {});
   };
 
-  // Load account-synced MySQL bookmarks when signed in
+  // Load account-synced MySQL bookmarks when signed in; clear when signed out
   useEffect(() => {
-    if (!currentUser) return;
+    if (!currentUser) {
+      setSavedJobIds([]);
+      return;
+    }
     let active = true;
     fetch('/api/jobs/bookmarks/me', { credentials: 'include' })
       .then((r) => (r.ok ? r.json() : null))
@@ -122,20 +118,22 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
 
   const toggleSaveJob = (e: React.MouseEvent, jobId: string) => {
     e.stopPropagation();
+    if (!currentUser) {
+      if (onRequireAuth) {
+        onRequireAuth();
+      } else {
+        alert('Please sign in to save jobs to your Evalnium account.');
+      }
+      return;
+    }
     const alreadySaved = savedJobIds.includes(jobId);
     const next = alreadySaved ? savedJobIds.filter((id) => id !== jobId) : [...savedJobIds, jobId];
     setSavedJobIds(next);
 
-    if (currentUser) {
-      fetch(`/api/jobs/${encodeURIComponent(jobId)}/bookmark`, {
-        method: alreadySaved ? 'DELETE' : 'POST',
-        credentials: 'include',
-      }).catch(() => {});
-    } else {
-      try {
-        localStorage.setItem(SAVED_JOBS_STORAGE_KEY, JSON.stringify(next));
-      } catch {}
-    }
+    fetch(`/api/jobs/${encodeURIComponent(jobId)}/bookmark`, {
+      method: alreadySaved ? 'DELETE' : 'POST',
+      credentials: 'include',
+    }).catch(() => {});
   };
 
   // Sync ?tab= and ?status= in browser URL when on list view
@@ -596,6 +594,45 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
                 <div className="text-xs sm:text-[13.5px] text-slate-600 leading-relaxed whitespace-pre-line">
                   {selectedJob.eligibilityDetails}
                 </div>
+              </section>
+            )}
+
+            {(selectedJob.selectionProcess || selectedJob.appointmentPeriod) && (
+              <section className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {selectedJob.selectionProcess && (
+                  <div className="space-y-1">
+                    <h2 className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">Selection Process</h2>
+                    <p className="text-xs sm:text-[13.5px] font-semibold text-slate-800 leading-relaxed">
+                      {selectedJob.selectionProcess}
+                    </p>
+                  </div>
+                )}
+                {selectedJob.appointmentPeriod && (
+                  <div className="space-y-1">
+                    <h2 className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Appointment Period / Tenure</h2>
+                    <p className="text-xs sm:text-[13.5px] font-semibold text-slate-800 leading-relaxed">
+                      {selectedJob.appointmentPeriod}
+                    </p>
+                  </div>
+                )}
+              </section>
+            )}
+
+            {selectedJob.requiredDocuments && (
+              <section className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-2">
+                <h2 className="text-sm font-bold text-slate-900">Required Documents</h2>
+                <ul className="space-y-1.5 text-xs sm:text-[13.5px] text-slate-600 leading-relaxed">
+                  {selectedJob.requiredDocuments
+                    .split('\n')
+                    .map((line) => line.trim())
+                    .filter(Boolean)
+                    .map((doc, idx) => (
+                      <li key={idx} className="flex items-start gap-2">
+                        <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-indigo-500 shrink-0" />
+                        <span>{doc}</span>
+                      </li>
+                    ))}
+                </ul>
               </section>
             )}
 
