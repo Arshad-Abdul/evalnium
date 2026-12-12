@@ -121,6 +121,14 @@ function MainAppContent() {
   const examPhaseRef = useRef(examPhase);
   examPhaseRef.current = examPhase;
 
+  const activeTabRef = useRef(activeTab);
+  activeTabRef.current = activeTab;
+
+  // Per-tab scroll restoration memory (Back / return restores last position; new pages & footer links start at top)
+  const tabScrollPositionsRef = useRef<Record<string, number>>({});
+  const forceScrollTopOnNextTabRef = useRef<boolean>(false);
+  const hasMountedScrollEffectRef = useRef<boolean>(false);
+
   const quizzesRef = useRef(quizzes);
   quizzesRef.current = quizzes;
 
@@ -695,9 +703,14 @@ function MainAppContent() {
 
   // Handle browser back and forward navigation (popstate)
   useEffect(() => {
+    if (typeof window !== 'undefined' && 'scrollRestoration' in window.history) {
+      window.history.scrollRestoration = 'manual';
+    }
     const handlePopState = () => {
       // If candidate is actively taking an exam, ExamRunner handles popstate & exit confirmation
       if (examPhaseRef.current === 'running') return;
+      tabScrollPositionsRef.current[activeTabRef.current] = window.scrollY;
+      forceScrollTopOnNextTabRef.current = false;
       applyRouteFromUrl();
     };
     window.addEventListener('popstate', handlePopState);
@@ -705,6 +718,28 @@ function MainAppContent() {
       window.removeEventListener('popstate', handlePopState);
     };
   }, [applyRouteFromUrl]);
+
+  // Restore saved scroll position when returning to a visited tab, or scroll to top on fresh/footer navigation
+  useEffect(() => {
+    if (!hasMountedScrollEffectRef.current) {
+      hasMountedScrollEffectRef.current = true;
+      return;
+    }
+    const forceTop = forceScrollTopOnNextTabRef.current;
+    forceScrollTopOnNextTabRef.current = false;
+    const targetY = forceTop ? 0 : (tabScrollPositionsRef.current[activeTab] ?? 0);
+    const rafId = window.requestAnimationFrame(() => {
+      window.scrollTo({ top: targetY, left: 0, behavior: 'instant' as ScrollBehavior });
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [activeTab]);
+
+  // Always start ExamRunner and ExamResultView cleanly from top of page
+  useEffect(() => {
+    if (examPhase === 'running' || examPhase === 'results') {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+    }
+  }, [examPhase]);
 
   // Dynamic Document Title and SEO Canonical Tag based on current active view/exam
   useEffect(() => {
@@ -794,7 +829,22 @@ function MainAppContent() {
     } catch { }
   }, [examPhase, selectedQuiz, activeTab]);
 
-  const handleTabChange = (tab: 'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'jobs' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin', skipUrlSync = false) => {
+  const handleTabChange = (
+    tab: 'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'jobs' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin',
+    skipUrlSync = false,
+    options?: { scrollToTop?: boolean }
+  ) => {
+    // Clicking the already-active tab smoothly scrolls back to top
+    if (tab === activeTabRef.current && examPhaseRef.current === 'catalog') {
+      if (tab === 'jobs') setActiveJobSlug(null);
+      window.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
+      return;
+    }
+
+    // Save current tab's scroll position before switching so Back / returning lands in the exact same spot
+    tabScrollPositionsRef.current[activeTabRef.current] = window.scrollY;
+    forceScrollTopOnNextTabRef.current = Boolean(options?.scrollToTop);
+
     if (tab === 'admin') {
       if (currentUser && currentUser.role !== 'admin') {
         return;
@@ -1473,7 +1523,7 @@ function MainAppContent() {
                   <li>
                     <a
                       href="/exams"
-                      onClick={(e) => { e.preventDefault(); handleTabChange('user'); }}
+                      onClick={(e) => { e.preventDefault(); handleTabChange('user', false, { scrollToTop: true }); }}
                       className="hover:text-indigo-600 transition-colors cursor-pointer"
                     >
                       Mock Test Catalog
@@ -1482,7 +1532,7 @@ function MainAppContent() {
                   <li>
                     <a
                       href="/resources"
-                      onClick={(e) => { e.preventDefault(); handleTabChange('resources'); }}
+                      onClick={(e) => { e.preventDefault(); handleTabChange('resources', false, { scrollToTop: true }); }}
                       className="hover:text-indigo-600 transition-colors cursor-pointer"
                     >
                       Syllabus &amp; Books
@@ -1491,7 +1541,7 @@ function MainAppContent() {
                   <li>
                     <a
                       href="/jobs"
-                      onClick={(e) => { e.preventDefault(); handleTabChange('jobs'); }}
+                      onClick={(e) => { e.preventDefault(); handleTabChange('jobs', false, { scrollToTop: true }); }}
                       className="hover:text-indigo-600 transition-colors cursor-pointer"
                     >
                       LIS Jobs &amp; Events
@@ -1500,7 +1550,7 @@ function MainAppContent() {
                   <li>
                     <a
                       href="/rankings"
-                      onClick={(e) => { e.preventDefault(); handleTabChange('leaderboard'); }}
+                      onClick={(e) => { e.preventDefault(); handleTabChange('leaderboard', false, { scrollToTop: true }); }}
                       className="hover:text-indigo-600 transition-colors cursor-pointer"
                     >
                       Candidate Rankings
@@ -1509,7 +1559,7 @@ function MainAppContent() {
                   <li>
                     <a
                       href="/doubts"
-                      onClick={(e) => { e.preventDefault(); handleTabChange('doubts'); }}
+                      onClick={(e) => { e.preventDefault(); handleTabChange('doubts', false, { scrollToTop: true }); }}
                       className="hover:text-indigo-600 transition-colors cursor-pointer"
                     >
                       Student Doubts Hub
@@ -1527,7 +1577,7 @@ function MainAppContent() {
                   <li>
                     <a
                       href="/about"
-                      onClick={(e) => { e.preventDefault(); handleTabChange('about'); }}
+                      onClick={(e) => { e.preventDefault(); handleTabChange('about', false, { scrollToTop: true }); }}
                       className="hover:text-indigo-600 transition-colors cursor-pointer"
                     >
                       About Evalnium
@@ -1536,7 +1586,7 @@ function MainAppContent() {
                   <li>
                     <a
                       href="/terms"
-                      onClick={(e) => { e.preventDefault(); handleTabChange('terms'); }}
+                      onClick={(e) => { e.preventDefault(); handleTabChange('terms', false, { scrollToTop: true }); }}
                       className="hover:text-indigo-600 transition-colors cursor-pointer"
                     >
                       Terms &amp; Conditions
@@ -1545,7 +1595,7 @@ function MainAppContent() {
                   <li>
                     <a
                       href="/privacy"
-                      onClick={(e) => { e.preventDefault(); handleTabChange('privacy'); }}
+                      onClick={(e) => { e.preventDefault(); handleTabChange('privacy', false, { scrollToTop: true }); }}
                       className="hover:text-indigo-600 transition-colors cursor-pointer"
                     >
                       Privacy Policy
