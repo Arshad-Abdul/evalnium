@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import type { Quiz, UserAnswer, QuizAttemptResult } from '../../types/quiz';
-import { ChevronLeft, ChevronRight, AlertTriangle, Send, Clock, X, ShieldAlert } from 'lucide-react';
+import { ChevronLeft, ChevronRight, AlertTriangle, Send, Clock, X, ShieldAlert, Loader2 } from 'lucide-react';
 import { ExamHeader } from '../exam/ExamHeader';
 import { QuestionPalette } from '../exam/QuestionPalette';
 import { QuestionCard } from '../exam/QuestionCard';
@@ -26,6 +26,7 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
   const { currentUser } = useAuth();
   const sessionKey = `evalnium_live_exam_${currentUser?.email || candidateName || 'guest'}_${quiz.id}`;
   const isSubmittingRef = React.useRef(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [examStartTime] = useState<number>(() => {
     if (!isPreview) {
@@ -210,14 +211,25 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
   const handleForceSubmit = useCallback(() => {
     if (isSubmittingRef.current) return;
     isSubmittingRef.current = true;
+    setIsSubmitting(true);
     const result = calculateResultsRef.current?.();
     if (result) {
-      Promise.resolve(onFinishExam(result)).then((ok) => {
-        if (ok !== false) clearSession();
-        else isSubmittingRef.current = false;
-      });
+      Promise.resolve(onFinishExam(result))
+        .then((ok) => {
+          if (ok !== false) {
+            clearSession();
+          } else {
+            isSubmittingRef.current = false;
+            setIsSubmitting(false);
+          }
+        })
+        .catch(() => {
+          isSubmittingRef.current = false;
+          setIsSubmitting(false);
+        });
     } else {
       isSubmittingRef.current = false;
+      setIsSubmitting(false);
     }
   }, [clearSession, onFinishExam]);
 
@@ -893,6 +905,7 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
   const handleConfirmSubmit = useCallback(() => {
     if (isSubmittingRef.current) return;
     isSubmittingRef.current = true;
+    setIsSubmitting(true);
     if (!isPreview) {
       fetch('/api/sessions/end', {
         method: 'POST',
@@ -909,10 +922,19 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
     setShowSubmitModal(false);
     setShowExitPromptModal(false);
     const result = calculateResults();
-    Promise.resolve(onFinishExam(result)).then((ok) => {
-      if (ok !== false) clearSession();
-      else isSubmittingRef.current = false;
-    });
+    Promise.resolve(onFinishExam(result))
+      .then((ok) => {
+        if (ok !== false) {
+          clearSession();
+        } else {
+          isSubmittingRef.current = false;
+          setIsSubmitting(false);
+        }
+      })
+      .catch(() => {
+        isSubmittingRef.current = false;
+        setIsSubmitting(false);
+      });
   }, [calculateResults, clearSession, onFinishExam, isPreview, quiz.id, candidateName, currentUser?.name, currentUser?.email]);
 
   const answeredCount = Object.values(userAnswers).filter((a) => {
@@ -945,8 +967,19 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
         answeredCount={answeredCount}
         totalQuestions={activeQuestions.length}
         onToggleMobilePalette={() => setShowMobilePalette(true)}
-        onOpenSubmitModal={() => setShowSubmitModal(true)}
-        onOpenExitModal={() => (isPreview && onExitExam ? onExitExam() : setShowExitPromptModal(true))}
+        onOpenSubmitModal={() => {
+          if (isSubmitting) return;
+          void import('./ExamResultView').catch(() => {});
+          setShowSubmitModal(true);
+        }}
+        onOpenExitModal={() => {
+          if (isSubmitting) return;
+          if (isPreview && onExitExam) onExitExam();
+          else {
+            void import('./ExamResultView').catch(() => {});
+            setShowExitPromptModal(true);
+          }
+        }}
       />
 
       {/* Live AI Proctoring Radar & Anti-Cheating Monitor */}
@@ -1109,11 +1142,16 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
                   </button>
                 ) : (
                   <button
-                    onClick={() => setShowSubmitModal(true)}
-                    className="px-4 sm:px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs flex items-center gap-1.5 whitespace-nowrap transition-all"
+                    onClick={() => {
+                      if (isSubmitting) return;
+                      void import('./ExamResultView').catch(() => {});
+                      setShowSubmitModal(true);
+                    }}
+                    disabled={isSubmitting}
+                    className="px-4 sm:px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-bold text-xs shadow-xs flex items-center gap-1.5 whitespace-nowrap transition-all"
                   >
-                    <Send className="w-4 h-4 shrink-0" />
-                    <span>Submit Exam</span>
+                    {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin shrink-0" /> : <Send className="w-4 h-4 shrink-0" />}
+                    <span>{isSubmitting ? 'Submitting...' : 'Submit Exam'}</span>
                   </button>
                 )}
               </div>
@@ -1255,17 +1293,35 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
             <div className="flex items-center space-x-3 pt-2">
               <button
                 onClick={() => setShowSubmitModal(false)}
-                className="w-1/2 py-2.5 rounded-xl border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-50"
+                disabled={isSubmitting}
+                className="w-1/2 py-2.5 rounded-xl border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-50 disabled:opacity-50"
               >
                 Continue Test
               </button>
               <button
                 onClick={handleConfirmSubmit}
-                className="w-1/2 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs"
+                disabled={isSubmitting}
+                className="w-1/2 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-bold text-xs shadow-xs flex items-center justify-center gap-1.5"
               >
-                Submit Exam Now
+                {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
+                <span>{isSubmitting ? 'Submitting...' : 'Submit Exam Now'}</span>
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Full-Screen Submitting & Grading Overlay — prevents accidental double-submit */}
+      {isSubmitting && (
+        <div className="fixed inset-0 z-[80] bg-slate-900/70 sm:backdrop-blur-xs flex items-center justify-center p-4" role="alertdialog" aria-live="assertive">
+          <div className="bg-white max-w-sm w-full p-6 rounded-2xl border border-slate-200 shadow-2xl text-center space-y-3">
+            <div className="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center mx-auto">
+              <Loader2 className="w-6 h-6 text-emerald-600 animate-spin" />
+            </div>
+            <h3 className="text-base font-bold text-slate-900">Submitting Your Exam...</h3>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              Grading your responses and generating your official scorecard. Please wait a moment — do not close or refresh this page.
+            </p>
           </div>
         </div>
       )}

@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import type { Quiz } from '../../types/quiz';
 import { 
   Clock, HelpCircle, Award, ShieldAlert, Play, ArrowLeft, User, Trophy, RefreshCw, BookOpen,
   AlertTriangle, RotateCcw, Calendar, Shield, FileCheck, Shuffle, Globe, CheckCircle2, Lock,
-  Share2, Check
+  Share2, Check, LogIn, Loader2
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { getQuizTypeDescriptor } from '../../utils/badgeHelper';
@@ -14,7 +14,7 @@ interface QuizInstructionsModalProps {
   defaultCandidateName?: string;
   attemptsUsed?: number;
   onCancel: () => void;
-  onStartExam: (candidateName: string) => void;
+  onStartExam: (candidateName: string) => void | Promise<void>;
   onRequireAuth?: () => void;
 }
 
@@ -28,6 +28,26 @@ export const QuizInstructionsModal: React.FC<QuizInstructionsModalProps> = ({
 }) => {
   const { currentUser } = useAuth();
   const candidateName = currentUser?.name || defaultCandidateName || 'Candidate';
+  const [isStarting, setIsStarting] = useState(false);
+
+  // Preload ExamRunner chunk while candidate reads instructions so Start CBT Assessment opens instantaneously
+  useEffect(() => {
+    void import('./ExamRunner').catch(() => {});
+  }, []);
+
+  const handlePrimaryAction = async () => {
+    if (!currentUser) {
+      onRequireAuth?.();
+      return;
+    }
+    if (isStarting || isLockedBeforeStart || isContestEnded || isAttemptLimitReached) return;
+    setIsStarting(true);
+    try {
+      await Promise.resolve(onStartExam(currentUser?.name || candidateName || 'Candidate'));
+    } finally {
+      setIsStarting(false);
+    }
+  };
   
   const isUntimed = !quiz.timeLimitMinutes || quiz.timeLimitMinutes <= 0;
   const hasPassingCutoff = Boolean(quiz.passingPercentage && quiz.passingPercentage > 0);
@@ -101,8 +121,8 @@ export const QuizInstructionsModal: React.FC<QuizInstructionsModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-[2px] flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto">
-      <div className="bg-white max-w-3xl w-full p-4 sm:p-6 rounded-2xl border border-slate-200 space-y-3 sm:space-y-5 shadow-2xl animate-in fade-in zoom-in-95 duration-150 my-auto max-h-[88dvh] sm:max-h-[90dvh] flex flex-col">
+    <div className="fixed inset-0 z-50 bg-slate-900/60 sm:backdrop-blur-[2px] flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto">
+      <div className="bg-white max-w-3xl w-full p-4 sm:p-6 rounded-2xl border border-slate-200 space-y-3 sm:space-y-5 shadow-2xl my-auto max-h-[88dvh] sm:max-h-[90dvh] flex flex-col">
         
         {/* Header - 100% Mobile Responsive Layout */}
         <div className="border-b border-slate-100 pb-3 sm:pb-4 space-y-2.5 sm:space-y-3 shrink-0">
@@ -176,6 +196,23 @@ export const QuizInstructionsModal: React.FC<QuizInstructionsModalProps> = ({
 
         {/* Scrollable Content Body */}
         <div className="overflow-y-auto space-y-4 sm:space-y-5 pr-1 flex-1">
+          {/* Immediate Guest Sign-In Notice (Visible without scrolling for direct /exam/ link visitors) */}
+          {!currentUser && (
+            <div className="p-2.5 sm:p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2 text-amber-900 text-xs font-semibold min-w-0">
+                <LogIn className="w-4 h-4 text-amber-600 shrink-0" />
+                <span>Sign in required to start this CBT test &amp; save your scorecard.</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => onRequireAuth?.()}
+                className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shrink-0 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                Sign In
+              </button>
+            </div>
+          )}
+
           {/* Quick Stats Strip */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3">
             <div className="p-2 sm:p-3 text-center rounded-xl bg-slate-50/80 border border-slate-200">
@@ -473,11 +510,21 @@ export const QuizInstructionsModal: React.FC<QuizInstructionsModalProps> = ({
           </button>
           <button
             type="button"
-            disabled={!currentUser || isLockedBeforeStart || isContestEnded || isAttemptLimitReached}
-            onClick={() => onStartExam(currentUser?.name || candidateName || 'Candidate')}
+            disabled={isStarting || (Boolean(currentUser) && (isLockedBeforeStart || isContestEnded || isAttemptLimitReached))}
+            onClick={handlePrimaryAction}
             className="flex-[2] min-h-[42px] py-2.5 px-3 sm:px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer text-center"
           >
-            {isLockedBeforeStart ? (
+            {isStarting ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                <span>Loading Exam Paper...</span>
+              </>
+            ) : !currentUser ? (
+              <>
+                <LogIn className="w-4 h-4 shrink-0" />
+                <span>Sign In to Start CBT</span>
+              </>
+            ) : isLockedBeforeStart ? (
               <>
                 <Lock className="w-4 h-4" />
                 <span>Starts {new Date(quiz.scheduledStartDateTime!).toLocaleDateString([], { day: 'numeric', month: 'short' })} at {new Date(quiz.scheduledStartDateTime!).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
