@@ -12,18 +12,18 @@ import { lazyWithRetry } from '../../utils/lazyWithRetry';
 
 import { McqPreviewEditor } from './McqPreviewEditor';
 import { CatalogDisplayManager } from './CatalogDisplayManager';
+import { StudentDoubtsManager } from './StudentDoubtsManager';
+import { BannerManager } from './BannerManager';
+import { AnnouncementManager } from './AnnouncementManager';
+import { EmailManager } from './EmailManager';
+import { ResourcesManager } from './ResourcesManager';
+import { JobsManager } from './JobsManager';
+import { AuditLogsManager } from './AuditLogsManager';
 
 const QuizImporter = lazyWithRetry(() => import('./QuizImporter').then(m => ({ default: m.QuizImporter })));
-const AnnouncementManager = lazyWithRetry(() => import('./AnnouncementManager').then(m => ({ default: m.AnnouncementManager })));
-const BannerManager = lazyWithRetry(() => import('./BannerManager').then(m => ({ default: m.BannerManager })));
-const AuditLogsManager = lazyWithRetry(() => import('./AuditLogsManager').then(m => ({ default: m.AuditLogsManager })));
 const CandidateResponseModal = lazyWithRetry(() => import('./CandidateResponseModal').then(m => ({ default: m.CandidateResponseModal })));
-const EmailManager = lazyWithRetry(() => import('./EmailManager').then(m => ({ default: m.EmailManager })));
-const StudentDoubtsManager = lazyWithRetry(() => import('./StudentDoubtsManager').then(m => ({ default: m.StudentDoubtsManager })));
 const CandidateBookmarksModal = lazyWithRetry(() => import('./CandidateBookmarksModal').then(m => ({ default: m.CandidateBookmarksModal })));
 const QuizPreviewModal = lazyWithRetry(() => import('./QuizPreviewModal').then(m => ({ default: m.QuizPreviewModal })));
-const ResourcesManager = lazyWithRetry(() => import('./ResourcesManager').then(m => ({ default: m.ResourcesManager })));
-const JobsManager = lazyWithRetry(() => import('./JobsManager').then(m => ({ default: m.JobsManager })));
 export type AdminSubTab = 'overview' | 'import' | 'manage' | 'exam_responses' | 'candidates' | 'announcements' | 'mysql' | 'live' | 'users' | 'visitors' | 'banners' | 'catalog_display' | 'audit' | 'emails' | 'discussions' | 'resources' | 'jobs';
 
 interface AdminDashboardProps {
@@ -65,19 +65,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     });
   }, [activeSubTab]);
 
-  // Immediately warm remaining admin sub-modules in background right after Admin Console mounts
-  // so Content & Comms and other tabs open instantaneously without waiting on chunk downloads
+  // Warm QuizImporter chunk in background right after Admin Console mounts
   useEffect(() => {
     const timer = setTimeout(() => {
-      import('./StudentDoubtsManager').catch(() => { });
-      import('./BannerManager').catch(() => { });
-      import('./AnnouncementManager').catch(() => { });
       import('./QuizImporter').catch(() => { });
-      import('./EmailManager').catch(() => { });
-      import('./ResourcesManager').catch(() => { });
-      import('./JobsManager').catch(() => { });
-      import('./AuditLogsManager').catch(() => { });
-    }, 100);
+    }, 300);
     return () => clearTimeout(timer);
   }, []);
   const editorReturnScrollYRef = useRef<number>(0);
