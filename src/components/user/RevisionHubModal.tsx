@@ -179,8 +179,8 @@ export const RevisionHubModal: React.FC<RevisionHubModalProps> = ({ isOpen, onCl
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4">
-      <div className="bg-white max-w-3xl w-full p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-2xl space-y-4 sm:space-y-6 my-auto max-h-[92vh] flex flex-col">
+    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto">
+      <div className="bg-white max-w-3xl w-full p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-2xl space-y-4 sm:space-y-6 my-auto max-h-[88dvh] sm:max-h-[90dvh] flex flex-col">
         
         <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3 sm:pb-4">
           <div className="flex items-center gap-2.5 min-w-0 flex-1">

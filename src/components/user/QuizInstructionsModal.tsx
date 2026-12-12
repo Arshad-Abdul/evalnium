@@ -102,7 +102,7 @@ export const QuizInstructionsModal: React.FC<QuizInstructionsModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-[2px] flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto">
-      <div className="bg-white max-w-3xl w-full p-4 sm:p-6 rounded-2xl border border-slate-200 space-y-4 sm:space-y-5 shadow-2xl animate-in fade-in zoom-in-95 duration-150 my-auto max-h-[96vh] sm:max-h-[90vh] flex flex-col">
+      <div className="bg-white max-w-3xl w-full p-4 sm:p-6 rounded-2xl border border-slate-200 space-y-3 sm:space-y-5 shadow-2xl animate-in fade-in zoom-in-95 duration-150 my-auto max-h-[88dvh] sm:max-h-[90dvh] flex flex-col">
         
         {/* Header - 100% Mobile Responsive Layout */}
         <div className="border-b border-slate-100 pb-3 sm:pb-4 space-y-2.5 sm:space-y-3 shrink-0">
@@ -463,7 +463,7 @@ export const QuizInstructionsModal: React.FC<QuizInstructionsModalProps> = ({
         )}
 
         {/* Action Buttons */}
-        <div className="flex items-center gap-2.5 sm:gap-3 pt-3 border-t border-slate-100 shrink-0">
+        <div className="flex items-center gap-2.5 sm:gap-3 pt-3 pb-safe sm:pb-0 border-t border-slate-100 shrink-0">
           <button
             type="button"
             onClick={onCancel}

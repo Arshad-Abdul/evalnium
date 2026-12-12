@@ -263,13 +263,13 @@ export const QuestionDiscussion: React.FC<QuestionDiscussionProps> = ({
           </div>
 
           {/* Text Input & Actions */}
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
             <input
               type="text"
               placeholder="Ask a doubt, share an explanation, or paste links..."
               value={newComment}
               onChange={(e) => setNewComment(e.target.value)}
-              className="flex-1 px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs focus:border-indigo-600"
+              className="flex-1 min-w-0 w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs focus:border-indigo-600"
             />
 
             {/* Picture Attachment Button */}
@@ -291,9 +291,9 @@ export const QuestionDiscussion: React.FC<QuestionDiscussionProps> = ({
             <button
               type="submit"
               disabled={submitting || (!newComment.trim() && !attachedImage)}
-              className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold shadow-xs flex items-center space-x-1 transition-all cursor-pointer shrink-0"
+              className="px-3 sm:px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold shadow-xs flex items-center gap-1 whitespace-nowrap transition-all cursor-pointer shrink-0"
             >
-              <Send className="w-3.5 h-3.5" />
+              <Send className="w-3.5 h-3.5 shrink-0" />
               <span>{submitting ? 'Posting...' : 'Post'}</span>
             </button>
           </div>
@@ -547,7 +547,7 @@ export const QuestionDiscussion: React.FC<QuestionDiscussionProps> = ({
           onClick={() => setLightboxImage(null)}
         >
           <div
-            className="relative max-w-4xl max-h-[90vh] bg-white rounded-xl p-2 shadow-2xl cursor-default"
+            className="relative max-w-4xl max-h-[88dvh] bg-white rounded-xl p-2 shadow-2xl cursor-default"
             onClick={(e) => e.stopPropagation()}
           >
             <button

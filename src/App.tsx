@@ -1088,7 +1088,7 @@ function MainAppContent() {
   const isExamRunning = activeTab === 'user' && examPhase === 'running';
 
   return (
-    <div className="min-h-screen bg-[#f5f6f8] text-slate-900 flex flex-col font-sans selection:bg-blue-600 selection:text-white">
+    <div className="min-h-[100dvh] bg-[#f5f6f8] text-slate-900 flex flex-col font-sans selection:bg-blue-600 selection:text-white">
       {!isExamRunning && (
         <Navbar
           activeTab={activeTab}

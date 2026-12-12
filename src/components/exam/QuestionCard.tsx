@@ -191,13 +191,13 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
     <div className="portal-card p-5 sm:p-6 bg-white border border-slate-200 space-y-5">
 
       {/* Top Question Status Strip */}
-      <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-        <div className="flex items-center space-x-2.5">
-          <span className="px-2 py-1 rounded bg-slate-900 text-white font-mono font-bold text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="px-2 py-1 rounded bg-slate-900 text-white font-mono font-bold text-xs shrink-0">
             Q.{questionIndex + 1}
           </span>
-          <span className="text-xs text-slate-500 font-mono">
-            of {totalQuestions} Questions
+          <span className="text-xs text-slate-500 font-mono whitespace-nowrap">
+            of {totalQuestions} <span className="hidden xs:inline sm:inline">Questions</span>
           </span>
           {timeSpent > 120 && (
             <span className="hidden sm:inline-flex items-center space-x-1 px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-mono">
@@ -207,12 +207,13 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
           )}
         </div>
 
-        <div className="flex items-center space-x-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <AudioPlayerButton textToRead={question.questionEnglish || question.questionText} />
           {isMarked && (
-            <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-semibold flex items-center space-x-1">
-              <Bookmark className="w-3 h-3 fill-amber-700 text-amber-700" />
-              <span>Marked for Review</span>
+            <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-semibold flex items-center gap-1 whitespace-nowrap">
+              <Bookmark className="w-3 h-3 fill-amber-700 text-amber-700 shrink-0" />
+              <span className="hidden sm:inline">Marked for Review</span>
+              <span className="sm:hidden">Marked</span>
             </span>
           )}
         </div>

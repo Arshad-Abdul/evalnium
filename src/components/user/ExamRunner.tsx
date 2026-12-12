@@ -1075,23 +1075,23 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
             </div>
 
             {/* Bottom Navigation Buttons */}
-            <div className="flex items-center justify-between gap-2 pt-4 border-t border-slate-100">
+            <div className="flex items-center justify-between gap-2 pt-4 pb-safe sm:pb-0 border-t border-slate-100">
               <button
                 onClick={handlePrevQuestion}
                 disabled={!canGoPrev}
-                className="px-3.5 sm:px-4 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition-all"
+                className="px-3 sm:px-4 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 text-xs font-bold flex items-center gap-1 whitespace-nowrap transition-all"
               >
-                <ChevronLeft className="w-4 h-4" />
-                <span>Previous (←)</span>
+                <ChevronLeft className="w-4 h-4 shrink-0" />
+                <span>Previous <span className="hidden sm:inline">(←)</span></span>
               </button>
 
-              <div className="flex items-center space-x-3">
+              <div className="flex items-center gap-2 sm:gap-3">
                 {currentQuestionIndex < activeQuestions.length - 1 ? (
                   <button
                     onClick={handleNextQuestion}
                     disabled={!canGoNext}
                     title={isBlockedBySectionLock ? `Cannot advance — wait for section timer to expire (${sectionTimeRemainingSeconds}s remaining)` : undefined}
-                    className={`px-5 py-2 rounded-lg font-bold text-xs shadow-xs flex items-center space-x-1.5 transition-all ${isBlockedBySectionLock
+                    className={`px-3.5 sm:px-5 py-2 rounded-lg font-bold text-xs shadow-xs flex items-center gap-1 sm:gap-1.5 whitespace-nowrap transition-all ${isBlockedBySectionLock
                         ? 'bg-slate-400 cursor-not-allowed text-white opacity-80'
                         : isLastQuestionOfSection && !isLastSection && quiz.timingMode === 'sectional'
                           ? 'bg-violet-600 hover:bg-violet-700 text-white'
@@ -1102,17 +1102,17 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
                       {isBlockedBySectionLock
                         ? `⏳ Wait (${sectionTimeRemainingSeconds}s)`
                         : isLastQuestionOfSection && !isLastSection && quiz.timingMode === 'sectional'
-                          ? 'Finish Section →'
-                          : 'Save & Next (➔)'}
+                          ? 'Finish Section'
+                          : <>Save &amp; Next <span className="hidden sm:inline">(➔)</span></>}
                     </span>
-                    <ChevronRight className="w-4 h-4" />
+                    <ChevronRight className="w-4 h-4 shrink-0" />
                   </button>
                 ) : (
                   <button
                     onClick={() => setShowSubmitModal(true)}
-                    className="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs flex items-center space-x-1.5 transition-all"
+                    className="px-4 sm:px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs flex items-center gap-1.5 whitespace-nowrap transition-all"
                   >
-                    <Send className="w-4 h-4" />
+                    <Send className="w-4 h-4 shrink-0" />
                     <span>Submit Exam</span>
                   </button>
                 )}
@@ -1147,7 +1147,7 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
                 className="fixed inset-0 bg-slate-900/40 backdrop-blur-[2px]"
                 onClick={() => setShowMobilePalette(false)}
               />
-              <div className="relative z-10 w-[88vw] max-w-[340px] h-full bg-white shadow-2xl flex flex-col">
+              <div className="relative z-10 w-[88vw] max-w-[340px] h-[100dvh] bg-white shadow-2xl flex flex-col pb-safe">
                 <div className="h-14 px-4 border-b border-slate-200 flex items-center justify-between shrink-0">
                   <span className="text-sm font-bold text-slate-900">Question Palette</span>
                   <button
@@ -1223,7 +1223,7 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
       {/* Confirmation Submit Modal */}
       {showSubmitModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto">
-          <div className="bg-white max-w-md w-full p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-2xl space-y-4 sm:space-y-5 my-auto max-h-[92vh]">
+          <div className="bg-white max-w-md w-full p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-2xl space-y-4 sm:space-y-5 my-auto max-h-[88dvh] sm:max-h-[90dvh] overflow-y-auto">
             <div className="flex items-center space-x-3 text-amber-600">
               <AlertTriangle className="w-6 h-6 shrink-0" />
               <h3 className="text-base sm:text-lg font-bold text-slate-900">Confirm Exam Submission?</h3>

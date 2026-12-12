@@ -27,6 +27,7 @@
     background-color: var(--surface-canvas);
     color: var(--text-body);
     min-height: 100vh;
+    min-height: 100dvh;
     overflow-x: hidden;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -148,5 +149,21 @@
   min-height: 40px;
   max-width: 100%;
   overflow: visible;
+}
+
+/* Safe-area bottom padding for iOS notch/home-indicator & Android gesture bars */
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+/* Prevent iOS Safari from auto-zooming the viewport when focusing inputs with font-size < 16px */
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 767px) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+    textarea,
+    select {
+      font-size: 16px !important;
+    }
+  }
 }
 

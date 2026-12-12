@@ -1140,7 +1140,7 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
               type="text"
               value={slug}
               onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/\s+/g, '-').replace(/[^\w\-]/g, ''))}
-              className="flex-1 p-2 rounded-lg bg-white border border-slate-200 text-slate-900 text-xs font-mono font-semibold focus:border-indigo-500 focus:outline-none"
+              className="flex-1 min-w-0 w-full p-2 rounded-lg bg-white border border-slate-200 text-slate-900 text-xs font-mono font-semibold focus:border-indigo-500 focus:outline-none"
               placeholder={title ? title.toLowerCase().trim().replace(/['’]/g, '').replace(/\s+/g, '-').replace(/[^\w\-]/g, '') : 'e.g. five-laws-of-lis'}
             />
           </div>
@@ -2985,7 +2985,7 @@ const QuestionEditorCard = React.memo<QuestionEditorCardProps>(({ q, qIndex, act
                 value={opt.text}
                 onChange={(e) => handleUpdateOptionText(q.tempId || '', opt.id, e.target.value)}
                 placeholder={`Option ${opt.id} text...`}
-                className="flex-1 bg-transparent text-sm text-slate-900 font-semibold focus:outline-none"
+                className="flex-1 min-w-0 w-full bg-transparent text-sm text-slate-900 font-semibold focus:outline-none"
               />
 
               {q.options.length > 2 && (

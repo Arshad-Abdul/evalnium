@@ -996,7 +996,7 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
                       </div>
                     )}
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
                       <input
                         type="text"
                         placeholder={`Reply to Question ${thread.questionId} as ${currentUser.role === 'admin' ? 'Evalnium Admin' : currentUser.name}...`}
@@ -1010,7 +1010,7 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
                             handlePostReply(thread.quizId, thread.questionId, thread.key);
                           }
                         }}
-                        className="flex-1 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none font-medium"
+                        className="flex-1 min-w-0 w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-900 focus:bg-white focus:border-indigo-600 focus:outline-none font-medium"
                       />
 
                       {/* Image Attachment Button */}
@@ -1034,9 +1034,9 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
                           submittingThreadKey === thread.key ||
                           (!attachedImageForThread && !(replyInputMap[thread.key] || '').trim())
                         }
-                        className="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shrink-0 shadow-2xs"
+                        className="px-3 sm:px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white rounded-lg text-xs font-bold flex items-center gap-1 whitespace-nowrap transition-all cursor-pointer shrink-0 shadow-2xs"
                       >
-                        <Send className="w-3 h-3" />
+                        <Send className="w-3 h-3 shrink-0" />
                         <span>{submittingThreadKey === thread.key ? 'Posting...' : 'Reply'}</span>
                       </button>
                     </div>
@@ -1051,7 +1051,7 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
       {/* Ask a New Doubt Modal */}
       {showNewDoubtModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto">
-          <div className="bg-white max-w-lg w-full rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 my-auto max-h-[92vh]">
+          <div className="bg-white max-w-lg w-full rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 my-auto max-h-[88dvh] sm:max-h-[90dvh] overflow-y-auto">
             <div className="flex items-center justify-between gap-2.5 pb-2 border-b border-slate-100">
               <div className="flex items-center gap-2 min-w-0 flex-1">
                 <MessageSquare className="w-5 h-5 text-indigo-600 shrink-0" />
@@ -1179,7 +1179,7 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
           onClick={() => setLightboxImage(null)}
         >
           <div
-            className="relative max-w-4xl max-h-[90vh] bg-white rounded-xl p-2 shadow-2xl cursor-default"
+            className="relative max-w-4xl max-h-[88dvh] bg-white rounded-xl p-2 shadow-2xl cursor-default"
             onClick={(e) => e.stopPropagation()}
           >
             <button

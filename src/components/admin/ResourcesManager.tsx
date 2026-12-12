@@ -765,8 +765,8 @@ export const ResourcesManager: React.FC<ResourcesManagerProps> = ({ quizzes }) =
 
       {/* Create / Edit Modal — Type-Aware (FAQs hide cover image, link, topics & quizzes) */}
       {showModal && (
-        <div className="fixed inset-0 z-[75] bg-slate-900/60 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+        <div className="fixed inset-0 z-[75] bg-slate-900/60 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[88dvh] sm:max-h-[90dvh] flex flex-col overflow-hidden my-auto">
             <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
               <h3 className="text-base font-extrabold text-slate-900">
                 {form.id ? `Edit ${isFaqForm ? 'FAQ' : 'Book / Resource'}` : `Add New ${isFaqForm ? 'FAQ' : 'Book / Resource'}`}

@@ -512,8 +512,8 @@ export const BannerManager: React.FC<BannerManagerProps> = ({ quizzes }) => {
 
       {/* Add / Edit Banner Modal */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs">
-          <div className="bg-white rounded-xl border border-slate-200 shadow-xl max-w-xl w-full p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs overflow-y-auto">
+          <div className="bg-white rounded-xl border border-slate-200 shadow-xl max-w-xl w-full p-5 sm:p-6 space-y-4 max-h-[88dvh] sm:max-h-[90dvh] overflow-y-auto my-auto">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
                 <ImageIcon className="w-4 h-4 text-slate-600" />
@@ -725,13 +725,13 @@ export const BannerManager: React.FC<BannerManagerProps> = ({ quizzes }) => {
                     </label>
                   </div>
                 ) : (
-                  <div className="flex items-center space-x-2">
+                  <div className="flex items-center gap-2 min-w-0">
                     <input
                       type="url"
                       placeholder="https://images.unsplash.com/photo-..."
                       value={imageUrl}
                       onChange={(e) => setImageUrl(e.target.value)}
-                      className="flex-1 p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:border-indigo-600"
+                      className="flex-1 min-w-0 w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:border-indigo-600"
                     />
                     {imageUrl && (
                       <a

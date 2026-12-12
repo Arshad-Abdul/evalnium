@@ -332,7 +332,7 @@ export const ExamHeader: React.FC<ExamHeaderProps> = ({
         </div>
 
         {/* Row 2: Subject + Quiz Type Details + Inline Language Toggle + Palette */}
-        <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100 text-[11px]">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 pt-1 border-t border-slate-100 text-[11px]">
           {/* Left: Subject Pill + Quiz Type Badge + Label */}
           <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
             {topic && (

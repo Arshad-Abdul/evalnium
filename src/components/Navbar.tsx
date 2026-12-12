@@ -441,7 +441,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           />
 
           {/* Right Slide-Over Panel */}
-          <div className="relative z-10 w-[85vw] max-w-[320px] h-full bg-white border-l border-slate-200 shadow-2xl flex flex-col">
+          <div className="relative z-10 w-[85vw] max-w-[320px] h-[100dvh] bg-white border-l border-slate-200 shadow-2xl flex flex-col pb-safe">
             {/* Drawer Header */}
             <div className="h-14 px-4 border-b border-slate-200 flex items-center justify-between shrink-0">
               <EvalniumLogo size="sm" showSubtext={false} />

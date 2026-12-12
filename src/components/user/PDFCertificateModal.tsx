@@ -122,10 +122,10 @@ export const PDFCertificateModal: React.FC<PDFCertificateModalProps> = ({
         </div>
 
         {/* Printable / PDF Certificate Canvas Area */}
-        <div className="p-2 sm:p-8 flex justify-center bg-slate-100 overflow-x-auto">
+        <div className="p-3 sm:p-8 flex justify-start sm:justify-center bg-slate-100 overflow-x-auto">
           <div
             ref={certificateRef}
-            className="w-full max-w-[850px] bg-white border-[12px] border-slate-900 p-8 sm:p-12 rounded-2xl relative shadow-2xl text-center space-y-6 overflow-hidden"
+            className="w-[760px] sm:w-full max-w-[850px] shrink-0 bg-white border-[12px] border-slate-900 p-8 sm:p-12 rounded-2xl relative shadow-2xl text-center space-y-6 overflow-hidden"
             style={{
               backgroundColor: '#ffffff',
               borderColor: '#0f172a',

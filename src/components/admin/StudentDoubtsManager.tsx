@@ -726,7 +726,7 @@ export const StudentDoubtsManager: React.FC<StudentDoubtsManagerProps> = ({ quiz
           onClick={() => setActiveZoomImage(null)}
         >
           <div
-            className="relative max-w-4xl max-h-[90vh] bg-slate-950 rounded-xl overflow-hidden shadow-2xl border border-slate-800"
+            className="relative max-w-4xl max-h-[88dvh] bg-slate-950 rounded-xl overflow-hidden shadow-2xl border border-slate-800"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="absolute top-3 right-3 z-10 flex items-center gap-2">

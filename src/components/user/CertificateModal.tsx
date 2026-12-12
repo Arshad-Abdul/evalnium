@@ -125,10 +125,10 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({ result, onCl
         </div>
 
         {/* Certificate Canvas Area */}
-        <div className="p-2 sm:p-8 bg-slate-100 flex justify-center overflow-x-auto">
+        <div className="p-3 sm:p-8 bg-slate-100 flex justify-start sm:justify-center overflow-x-auto">
           <div
             ref={certRef}
-            className="w-full max-w-[850px] aspect-[1.414/1] bg-[#fffdf9] p-8 sm:p-12 rounded-2xl border-[10px] border-double border-indigo-950 shadow-xl relative flex flex-col justify-between text-slate-900 overflow-hidden font-sans select-none"
+            className="w-[760px] sm:w-full max-w-[850px] shrink-0 aspect-[1.414/1] bg-[#fffdf9] p-8 sm:p-12 rounded-2xl border-[10px] border-double border-indigo-950 shadow-xl relative flex flex-col justify-between text-slate-900 overflow-hidden font-sans select-none"
             style={{ backgroundColor: '#fffdf9', borderColor: '#1e1b4b', color: '#0f172a' }}
           >
             {/* Background Watermark */}
