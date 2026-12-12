@@ -683,7 +683,16 @@ export const Navbar: React.FC<NavbarProps> = ({
 
       {/* Authentication, Profile & About Modals (lazy-loaded on demand) */}
       {showAuthModal && (
-        <Suspense fallback={null}>
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-[70] bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4">
+              <div className="bg-white rounded-xl border border-slate-200 px-5 py-4 shadow-xl flex items-center gap-3 text-xs font-semibold text-slate-700">
+                <div className="w-4 h-4 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin" />
+                <span>Opening Sign In...</span>
+              </div>
+            </div>
+          }
+        >
           <AuthModal isOpen={showAuthModal} onClose={() => setShowAuthModal(false)} />
         </Suspense>
       )}

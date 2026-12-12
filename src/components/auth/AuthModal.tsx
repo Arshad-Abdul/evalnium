@@ -112,6 +112,8 @@ const getEmailSuggestion = (emailStr: string): string | null => {
   return null;
 };
 
+let cachedGoogleClientId: string = (import.meta as any).env?.VITE_GOOGLE_CLIENT_ID || '';
+
 interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -159,16 +161,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
   loginWithGoogleRef.current = loginWithGoogle;
   onCloseRef.current = onClose;
   onSuccessRef.current = onSuccess;
-  const [googleClientId, setGoogleClientId] = useState<string>(
-    () => (import.meta as any).env?.VITE_GOOGLE_CLIENT_ID || ''
-  );
+  const [googleClientId, setGoogleClientId] = useState<string>(() => cachedGoogleClientId);
 
   useEffect(() => {
     if (googleClientId) return;
     fetch('/api/auth/google-config')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (data?.clientId) setGoogleClientId(data.clientId);
+        if (data?.clientId) {
+          cachedGoogleClientId = data.clientId;
+          setGoogleClientId(data.clientId);
+        }
       })
       .catch(() => { });
   }, [googleClientId]);
@@ -177,15 +180,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
     if (!isOpen || step !== 'details' || tab === 'forgot_password' || !googleClientId) return;
     let cancelled = false;
     let attempts = 0;
-
-    // Lazy-load Google Identity Services script only when the Sign-In/Register modal actually opens
-    if (!(window as any).google?.accounts?.id && !document.querySelector('script[src*="accounts.google.com/gsi/client"]')) {
-      const gsiScript = document.createElement('script');
-      gsiScript.src = 'https://accounts.google.com/gsi/client';
-      gsiScript.async = true;
-      gsiScript.defer = true;
-      document.head.appendChild(gsiScript);
-    }
 
     const tryInitGoogle = () => {
       if (cancelled) return;
@@ -229,11 +223,24 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
       }
       if (attempts < 20) {
         attempts++;
-        setTimeout(tryInitGoogle, 250);
+        setTimeout(tryInitGoogle, 200);
       }
     };
 
-    const initTimer = setTimeout(tryInitGoogle, 60);
+    // Lazy-load Google Identity Services script only when the Sign-In/Register modal actually opens
+    let gsiScript = document.querySelector('script[src*="accounts.google.com/gsi/client"]') as HTMLScriptElement | null;
+    if (!(window as any).google?.accounts?.id && !gsiScript) {
+      gsiScript = document.createElement('script');
+      gsiScript.src = 'https://accounts.google.com/gsi/client';
+      gsiScript.async = true;
+      gsiScript.defer = true;
+      gsiScript.addEventListener('load', tryInitGoogle, { once: true });
+      document.head.appendChild(gsiScript);
+    } else if (gsiScript && !(window as any).google?.accounts?.id) {
+      gsiScript.addEventListener('load', tryInitGoogle, { once: true });
+    }
+
+    const initTimer = setTimeout(tryInitGoogle, 30);
     return () => {
       cancelled = true;
       clearTimeout(initTimer);

@@ -130,15 +130,30 @@ function MainAppContent() {
   const currentUserRef = useRef(currentUser);
   currentUserRef.current = currentUser;
 
+  // Idle-preload AuthModal & QuizInstructionsModal after first paint so clicking "Sign In", "Sign in to Start", or any quiz card opens in 0ms
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void import('./components/user/QuizInstructionsModal').catch(() => {});
+      if (!currentUserRef.current) {
+        void import('./components/auth/AuthModal').catch(() => {});
+      }
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   // Synchronize browser URL bar without page reload (HTML5 History API)
-  const syncUrl = (targetPath: string, replace = false) => {
+  const syncUrl = (targetPath: string, replace = false, preserveCatalogFolder = false) => {
     if (typeof window === 'undefined') return;
     const currentFull = window.location.pathname + window.location.hash;
     if (currentFull === targetPath) return;
+    const nextState: Record<string, any> = { path: targetPath };
+    if (preserveCatalogFolder && window.history.state?.catalogFolder) {
+      nextState.catalogFolder = window.history.state.catalogFolder;
+    }
     if (replace) {
-      window.history.replaceState({ path: targetPath }, '', targetPath);
+      window.history.replaceState(nextState, '', targetPath);
     } else {
-      window.history.pushState({ path: targetPath }, '', targetPath);
+      window.history.pushState(nextState, '', targetPath);
     }
   };
 
@@ -891,7 +906,7 @@ function MainAppContent() {
       setPendingPasscodeQuiz(quiz);
       setPasscodeInput('');
       setPasscodeError('');
-      syncUrl(`/exam/${encodeURIComponent(quiz.id)}`);
+      syncUrl(`/exam/${encodeURIComponent(quiz.id)}`, false, true);
       return;
     }
 
@@ -921,8 +936,9 @@ function MainAppContent() {
   const proceedWithQuizStart = (quiz: Quiz) => {
     setSelectedQuiz(quiz);
     setActiveTab('user');
+    examPhaseRef.current = 'instructions';
     setExamPhase('instructions');
-    syncUrl(`/exam/${encodeURIComponent(quiz.slug || quiz.id)}`);
+    syncUrl(`/exam/${encodeURIComponent(quiz.slug || quiz.id)}`, false, true);
   };
 
   const handleVerifyGlobalPasscode = async () => {
@@ -1236,8 +1252,8 @@ function MainAppContent() {
             />
           )}
 
-          {/* Home catalog stays mounted when browsing other tabs (unless taking an exam) for 0ms return; ExamRunner/Instructions/Results always mount/unmount cleanly */}
-          {examPhase === 'catalog' && (
+          {/* Home catalog stays mounted during catalog & instructions overlay (and when browsing other tabs) for 0ms return & preserved folder state */}
+          {(examPhase === 'catalog' || examPhase === 'instructions') && (
             <div className={activeTab === 'user' ? '' : 'hidden'}>
               <AnnouncementBanner
                 announcements={announcements}
@@ -1274,7 +1290,7 @@ function MainAppContent() {
                 examPhaseRef.current = 'catalog';
                 setExamPhase('catalog');
                 setSelectedQuiz(null);
-                syncUrl('/');
+                syncUrl('/', true, true);
               }}
               onRequireAuth={() => setShowAuthModal(true)}
             />
@@ -1322,7 +1338,16 @@ function MainAppContent() {
       )}
 
       {showAuthModal && (
-        <Suspense fallback={null}>
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-[70] bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4">
+              <div className="bg-white rounded-xl border border-slate-200 px-5 py-4 shadow-xl flex items-center gap-3 text-xs font-semibold text-slate-700">
+                <div className="w-4 h-4 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin" />
+                <span>Opening Sign In...</span>
+              </div>
+            </div>
+          }
+        >
           <AuthModal
             isOpen={showAuthModal}
             onClose={() => setShowAuthModal(false)}
