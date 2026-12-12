@@ -85,7 +85,7 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({ result, onCl
   });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-6 bg-slate-950/80 backdrop-blur-sm overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-6 bg-slate-950/80 sm:backdrop-blur-sm overflow-y-auto">
       <div className="relative w-full max-w-4xl bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-200 my-auto">
         {/* Top Control Bar */}
         <div className="flex flex-wrap items-center justify-between gap-2.5 p-3 sm:p-4 bg-slate-900 text-white border-b border-slate-800">

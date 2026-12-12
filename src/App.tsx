@@ -33,6 +33,9 @@ import { parseISTDateMs } from './utils/countdown';
 import { seedBannerSlot } from './utils/bannerFeed';
 import { lazyWithRetry } from './utils/lazyWithRetry';
 
+import { AuthModal } from './components/auth/AuthModal';
+import { QuizInstructionsModal } from './components/user/QuizInstructionsModal';
+
 const AdminDashboard = lazyWithRetry(() => import('./components/admin/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
 const LeaderboardView = lazyWithRetry(() => import('./components/user/LeaderboardView').then(m => ({ default: m.LeaderboardView })));
 const CandidateDashboard = lazyWithRetry(() => import('./components/user/CandidateDashboard').then(m => ({ default: m.CandidateDashboard })));
@@ -45,9 +48,7 @@ const DoubtsHubView = lazyWithRetry(() => import('./components/user/DoubtsHubVie
 const LisResourcesPage = lazyWithRetry(() => import('./components/user/LisResourcesPage').then(m => ({ default: m.LisResourcesPage })));
 const LisJobsPage = lazyWithRetry(() => import('./components/user/LisJobsPage').then(m => ({ default: m.LisJobsPage })));
 const AdminLockModal = lazyWithRetry(() => import('./components/admin/AdminLockModal').then(m => ({ default: m.AdminLockModal })));
-const AuthModal = lazyWithRetry(() => import('./components/auth/AuthModal').then(m => ({ default: m.AuthModal })));
 const EditProfileModal = lazyWithRetry(() => import('./components/auth/EditProfileModal').then(m => ({ default: m.EditProfileModal })));
-const QuizInstructionsModal = lazyWithRetry(() => import('./components/user/QuizInstructionsModal').then(m => ({ default: m.QuizInstructionsModal })));
 const LegalPolicyModal = lazyWithRetry(() => import('./components/common/LegalPolicyModal').then(m => ({ default: m.LegalPolicyModal })));
 const LegalPolicyPage = lazyWithRetry(() => import('./components/common/LegalPolicyModal').then(m => ({ default: m.LegalPolicyPage })));
 
@@ -107,6 +108,7 @@ function MainAppContent() {
   const [pendingPasscodeQuiz, setPendingPasscodeQuiz] = useState<Quiz | null>(null);
   const [passcodeInput, setPasscodeInput] = useState('');
   const [passcodeError, setPasscodeError] = useState('');
+  const [isVerifyingPasscode, setIsVerifyingPasscode] = useState(false);
 
   // Exam Workflow State
   const [selectedQuiz, setSelectedQuiz] = useState<Quiz | null>(null);
@@ -129,17 +131,6 @@ function MainAppContent() {
 
   const currentUserRef = useRef(currentUser);
   currentUserRef.current = currentUser;
-
-  // Idle-preload AuthModal & QuizInstructionsModal after first paint so clicking "Sign In", "Sign in to Start", or any quiz card opens in 0ms
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      void import('./components/user/QuizInstructionsModal').catch(() => {});
-      if (!currentUserRef.current) {
-        void import('./components/auth/AuthModal').catch(() => {});
-      }
-    }, 600);
-    return () => window.clearTimeout(timer);
-  }, []);
 
   // Synchronize browser URL bar without page reload (HTML5 History API)
   const syncUrl = (targetPath: string, replace = false, preserveCatalogFolder = false) => {
@@ -942,13 +933,14 @@ function MainAppContent() {
   };
 
   const handleVerifyGlobalPasscode = async () => {
-    if (!pendingPasscodeQuiz) return;
+    if (!pendingPasscodeQuiz || isVerifyingPasscode) return;
     const entered = passcodeInput.trim();
     if (!entered) {
       setPasscodeError('Please enter the exam passcode.');
       return;
     }
 
+    setIsVerifyingPasscode(true);
     try {
       const res = await fetch(`/api/quizzes/${encodeURIComponent(pendingPasscodeQuiz.id)}/verify-access`, {
         method: 'POST',
@@ -976,6 +968,8 @@ function MainAppContent() {
       }
     } catch {
       setPasscodeError('Unable to verify passcode right now. Please try again.');
+    } finally {
+      setIsVerifyingPasscode(false);
     }
   };
 
@@ -1338,22 +1332,11 @@ function MainAppContent() {
       )}
 
       {showAuthModal && (
-        <Suspense
-          fallback={
-            <div className="fixed inset-0 z-[70] bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4">
-              <div className="bg-white rounded-xl border border-slate-200 px-5 py-4 shadow-xl flex items-center gap-3 text-xs font-semibold text-slate-700">
-                <div className="w-4 h-4 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin" />
-                <span>Opening Sign In...</span>
-              </div>
-            </div>
-          }
-        >
-          <AuthModal
-            isOpen={showAuthModal}
-            onClose={() => setShowAuthModal(false)}
-            onSuccess={() => setShowAuthModal(false)}
-          />
-        </Suspense>
+        <AuthModal
+          isOpen={showAuthModal}
+          onClose={() => setShowAuthModal(false)}
+          onSuccess={() => setShowAuthModal(false)}
+        />
       )}
 
       {showCompleteProfileModal && (
@@ -1401,16 +1384,22 @@ function MainAppContent() {
 
               <div className="flex space-x-3 pt-2">
                 <button
-                  onClick={() => setPendingPasscodeQuiz(null)}
-                  className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 font-bold hover:bg-slate-50 transition-colors"
+                  onClick={() => {
+                    if (isVerifyingPasscode) return;
+                    setPendingPasscodeQuiz(null);
+                    syncUrl('/', true, true);
+                  }}
+                  disabled={isVerifyingPasscode}
+                  className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 font-bold hover:bg-slate-50 disabled:opacity-50 transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={handleVerifyGlobalPasscode}
-                  className="flex-1 px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold transition-colors"
+                  disabled={isVerifyingPasscode}
+                  className="flex-1 px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white font-bold transition-colors cursor-pointer"
                 >
-                  Unlock & Start
+                  {isVerifyingPasscode ? 'Verifying...' : 'Unlock & Start'}
                 </button>
               </div>
             </div>

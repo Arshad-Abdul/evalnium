@@ -20,8 +20,8 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { EvalniumLogo } from './brand/EvalniumLogo';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
+import { AuthModal } from './auth/AuthModal';
 
-const AuthModal = lazyWithRetry(() => import('./auth/AuthModal').then((m) => ({ default: m.AuthModal })));
 const EditProfileModal = lazyWithRetry(() => import('./auth/EditProfileModal').then((m) => ({ default: m.EditProfileModal })));
 const AboutModal = lazyWithRetry(() => import('./common/AboutModal').then((m) => ({ default: m.AboutModal })));
 
@@ -436,7 +436,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         >
           {/* Dimmed Backdrop */}
           <div
-            className="fixed inset-0 bg-slate-900/40 backdrop-blur-[2px]"
+            className="fixed inset-0 bg-slate-900/45 sm:backdrop-blur-[2px]"
             onClick={() => setMobileMenuOpen(false)}
           />
 
@@ -681,23 +681,21 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
       )}
 
-      {/* Authentication, Profile & About Modals (lazy-loaded on demand) */}
+      {/* Authentication (eager, 0ms instant), Profile & About Modals */}
       {showAuthModal && (
+        <AuthModal isOpen={showAuthModal} onClose={() => setShowAuthModal(false)} />
+      )}
+      {showEditProfileModal && (
         <Suspense
           fallback={
-            <div className="fixed inset-0 z-[70] bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4">
+            <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
               <div className="bg-white rounded-xl border border-slate-200 px-5 py-4 shadow-xl flex items-center gap-3 text-xs font-semibold text-slate-700">
                 <div className="w-4 h-4 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin" />
-                <span>Opening Sign In...</span>
+                <span>Loading Profile...</span>
               </div>
             </div>
           }
         >
-          <AuthModal isOpen={showAuthModal} onClose={() => setShowAuthModal(false)} />
-        </Suspense>
-      )}
-      {showEditProfileModal && (
-        <Suspense fallback={null}>
           <EditProfileModal isOpen={showEditProfileModal} onClose={() => setShowEditProfileModal(false)} />
         </Suspense>
       )}

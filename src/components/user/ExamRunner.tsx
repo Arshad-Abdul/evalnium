@@ -1260,7 +1260,7 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
 
       {/* Confirmation Submit Modal */}
       {showSubmitModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 sm:backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto">
           <div className="bg-white max-w-md w-full p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-2xl space-y-4 sm:space-y-5 my-auto max-h-[88dvh] sm:max-h-[90dvh] overflow-y-auto">
             <div className="flex items-center space-x-3 text-amber-600">
               <AlertTriangle className="w-6 h-6 shrink-0" />
@@ -1328,7 +1328,7 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
 
       {/* Back Button / Exit Examination Confirmation Modal */}
       {showExitPromptModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 sm:backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
           <div className="bg-white max-w-md w-full p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-2xl space-y-4 my-auto animate-in fade-in duration-150">
             <div className="w-11 h-11 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 mx-auto">
               <ShieldAlert className="w-5 h-5 shrink-0" />
@@ -1366,17 +1366,20 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
             <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
               <button
                 type="button"
+                disabled={isSubmitting}
                 onClick={() => setShowExitPromptModal(false)}
-                className="w-full sm:w-1/2 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs shadow-xs transition-colors cursor-pointer"
+                className="w-full sm:w-1/2 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-semibold text-xs shadow-xs transition-colors cursor-pointer"
               >
                 Return to Examination
               </button>
               <button
                 type="button"
+                disabled={isSubmitting}
                 onClick={handleConfirmSubmit}
-                className="w-full sm:w-1/2 py-2.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold text-xs transition-colors cursor-pointer"
+                className="w-full sm:w-1/2 py-2.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 disabled:opacity-50 text-rose-700 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >
-                Submit &amp; End Test
+                {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
+                <span>{isSubmitting ? 'Submitting...' : 'Submit & End Test'}</span>
               </button>
             </div>
           </div>
