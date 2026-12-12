@@ -3616,9 +3616,6 @@ app.get('/api/quizzes', async (req, res) => {
       });
     }
 
-    if (!isAdmin && !authenticatedCandidate) {
-      res.setHeader('Cache-Control', 'public, max-age=15, stale-while-revalidate=60');
-    }
     res.json(quizzes);
   } catch (err) {
     res.status(500).json({ error: err.message });
