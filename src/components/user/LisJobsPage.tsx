@@ -183,7 +183,15 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
   // Resolve initialSlug (/jobs/:slug) and track view ONCE per job open
   useEffect(() => {
     if (!initialSlug) {
-      setSelectedJob(null);
+      setSelectedJob((prev) => {
+        if (prev) {
+          const restoreY = listScrollYRef.current;
+          window.requestAnimationFrame(() => {
+            window.scrollTo({ top: restoreY, left: 0, behavior: 'instant' as ScrollBehavior });
+          });
+        }
+        return null;
+      });
       lastTrackedViewRef.current = null;
       return;
     }
@@ -233,21 +241,29 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
     syncListQueryUrl(activeCategory, nextStatus);
   };
 
+  const listScrollYRef = useRef<number>(0);
+
   const handleOpenJob = (job: LisJob) => {
+    listScrollYRef.current = window.scrollY;
     setSelectedJob(job);
     if (lastTrackedViewRef.current !== job.id) {
       lastTrackedViewRef.current = job.id;
       trackJobEvent(job.id, 'view');
     }
     onSyncJobUrl(job.slug || job.id);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.requestAnimationFrame(() => {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+    });
   };
 
   const handleBackToList = () => {
     setSelectedJob(null);
     lastTrackedViewRef.current = null;
     onSyncJobUrl(null);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    const restoreY = listScrollYRef.current;
+    window.requestAnimationFrame(() => {
+      window.scrollTo({ top: restoreY, left: 0, behavior: 'instant' as ScrollBehavior });
+    });
     setTimeout(() => syncListQueryUrl(activeCategory, statusMode), 0);
   };
 

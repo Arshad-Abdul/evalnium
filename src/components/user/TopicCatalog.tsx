@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState, lazy, Suspense } from 'react';
+import React, { useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react';
 import type { Quiz, QuizAttemptResult } from '../../types/quiz';
 import { Search, BookOpen, Clock, Play, History, X, Lock, Award, AlertCircle, LayoutGrid, List, Calendar, Share2, Check, ArrowLeft, FolderOpen, ChevronRight, ChevronDown } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -86,10 +86,24 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
     return null;
   });
 
+  const foldersScrollYRef = useRef<number>(0);
+
   useEffect(() => {
     const handlePopState = (e: PopStateEvent) => {
       const folder = e.state?.catalogFolder ?? null;
-      setSelectedCategory(folder);
+      setSelectedCategory((prev) => {
+        if (prev && !folder) {
+          const restoreY = foldersScrollYRef.current;
+          window.requestAnimationFrame(() => {
+            window.scrollTo({ top: restoreY, left: 0, behavior: 'instant' as ScrollBehavior });
+          });
+        } else if (!prev && folder) {
+          window.requestAnimationFrame(() => {
+            window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+          });
+        }
+        return folder;
+      });
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -101,13 +115,21 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
         window.history.back();
       } else {
         setSelectedCategory(null);
+        const restoreY = foldersScrollYRef.current;
+        window.requestAnimationFrame(() => {
+          window.scrollTo({ top: restoreY, left: 0, behavior: 'instant' as ScrollBehavior });
+        });
       }
       return;
     }
+    foldersScrollYRef.current = window.scrollY;
     setSelectedCategory(folderName);
     if (typeof window !== 'undefined' && window.history.state?.catalogFolder !== folderName) {
       window.history.pushState({ ...(window.history.state || {}), catalogFolder: folderName }, '', window.location.href);
     }
+    window.requestAnimationFrame(() => {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+    });
   };
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [showHistoryModal, setShowHistoryModal] = useState<boolean>(false);

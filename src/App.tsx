@@ -841,9 +841,10 @@ function MainAppContent() {
       return;
     }
 
-    // Save current tab's scroll position before switching so Back / returning lands in the exact same spot
+    // Save current tab's scroll position before switching so Browser Back/Forward lands in the exact same spot;
+    // forward Navbar/Footer navigation always opens the target page cleanly at top (0px).
     tabScrollPositionsRef.current[activeTabRef.current] = window.scrollY;
-    forceScrollTopOnNextTabRef.current = Boolean(options?.scrollToTop);
+    forceScrollTopOnNextTabRef.current = options?.scrollToTop !== false;
 
     if (tab === 'admin') {
       if (currentUser && currentUser.role !== 'admin') {
