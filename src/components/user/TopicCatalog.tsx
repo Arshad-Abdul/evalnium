@@ -1,6 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react';
 import type { Quiz, QuizAttemptResult } from '../../types/quiz';
-import { Search, BookOpen, Clock, Play, History, X, Lock, Award, AlertCircle, LayoutGrid, List, Calendar, Share2, Check, ArrowLeft, FolderOpen, ChevronRight, ChevronDown } from 'lucide-react';
+import {
+  type CatalogDisplaySettings,
+  DEFAULT_CATALOG_DISPLAY_SETTINGS,
+} from '../../types/catalogSettings';
+import { Search, BookOpen, Clock, Play, History, X, Lock, Award, AlertCircle, LayoutGrid, List, Calendar, Share2, Check, ArrowLeft, FolderOpen, ChevronRight, ChevronDown, Radio } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { HeroBannerCarousel } from '../home/HeroBannerCarousel';
 import { CatalogAdCard } from './CatalogAdCard';
@@ -51,6 +55,7 @@ interface TopicCatalogProps {
   quizzes: Quiz[];
   attemptsHistory: QuizAttemptResult[];
   isLoading?: boolean;
+  catalogDisplaySettings?: CatalogDisplaySettings;
   onSelectQuiz: (quiz: Quiz) => void;
   onRequireAuth?: () => void;
 }
@@ -72,9 +77,11 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
   quizzes,
   attemptsHistory,
   isLoading = false,
+  catalogDisplaySettings,
   onSelectQuiz,
   onRequireAuth,
 }) => {
+  const displaySettings = catalogDisplaySettings || DEFAULT_CATALOG_DISPLAY_SETTINGS;
   const { currentUser } = useAuth();
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [selectedTopic, setSelectedTopic] = useState<string>('All');
@@ -257,7 +264,7 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
   const nowMs = Date.now();
 
   const categoryFolders = useMemo(() => {
-    const FORTY_EIGHT_HOURS_MS = 48 * 60 * 60 * 1000;
+    const folderNewWindowMs = Math.max(1, displaySettings.folderNewHours) * 60 * 60 * 1000;
     const preferredOrder = ['Live Contest', 'Daily Quiz', 'PYQ Archive', 'Full Mock Test', 'Topic & Practice Tests'];
     const folderNowMs = Date.now();
     return Object.entries(categoryMap)
@@ -280,7 +287,7 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
             ? parseISTDateMs(item.publishAt)
             : (item.createdAt ? new Date(item.createdAt).getTime() : 0);
           if (!isNaN(refMs) && refMs > 0) {
-            if (folderNowMs >= refMs && folderNowMs - refMs <= FORTY_EIGHT_HOURS_MS) {
+            if (folderNowMs >= refMs && folderNowMs - refMs <= folderNewWindowMs) {
               newCount++;
             }
             if (refMs > latestMs) {
@@ -313,7 +320,71 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
         };
       });
       // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [categoryMap, attemptedQuizIds, currentUser, minuteBucket]);
+  }, [categoryMap, attemptedQuizIds, currentUser, minuteBucket, displaySettings.folderNewHours]);
+
+  // Live & Upcoming Contests (within admin-configured upcomingHoursWindow)
+  const liveAndUpcomingContests = useMemo(() => {
+    if (!displaySettings.showLiveContestsStrip) return [];
+    const now = Date.now();
+    const lookaheadMs = Math.max(1, displaySettings.upcomingHoursWindow) * 60 * 60 * 1000;
+    const list: Array<{ quiz: Quiz; isLive: boolean; startMs: number }> = [];
+
+    for (const q of publishedQuizzes) {
+      if (q.quizType !== 'live_contest' && q.quizType !== 'scheduled_unlock') continue;
+      if (!q.scheduledStartDateTime) continue;
+      const startMs = parseISTDateMs(q.scheduledStartDateTime);
+      if (isNaN(startMs)) continue;
+      const endMs = q.scheduledEndDateTime ? parseISTDateMs(q.scheduledEndDateTime) : 0;
+
+      const isLive =
+        q.quizType === 'live_contest'
+          ? now >= startMs && (!endMs || isNaN(endMs) || now < endMs)
+          : false;
+      const isUpcoming = startMs > now && startMs - now <= lookaheadMs;
+
+      if (isLive || isUpcoming) {
+        list.push({ quiz: q, isLive, startMs });
+      }
+    }
+
+    list.sort((a, b) => {
+      if (a.isLive !== b.isLive) return a.isLive ? -1 : 1;
+      return a.startMs - b.startMs;
+    });
+    return list.slice(0, 4);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [publishedQuizzes, minuteBucket, displaySettings.showLiveContestsStrip, displaySettings.upcomingHoursWindow]);
+
+  // Recently Added Tests (within admin-configured recentDaysWindow, excluding items already in Live strip)
+  const recentlyAddedQuizzes = useMemo(() => {
+    if (!displaySettings.showRecentQuizzesStrip) return [];
+    const now = Date.now();
+    const lookbackMs = Math.max(1, displaySettings.recentDaysWindow) * 24 * 60 * 60 * 1000;
+    const liveIds = new Set(liveAndUpcomingContests.map((item) => item.quiz.id));
+
+    return publishedQuizzes
+      .map((q) => {
+        const refMs = q.publishAt
+          ? parseISTDateMs(q.publishAt)
+          : (q.createdAt ? new Date(q.createdAt).getTime() : 0);
+        return { quiz: q, refMs };
+      })
+      .filter(({ quiz, refMs }) => {
+        if (liveIds.has(quiz.id)) return false;
+        if (!refMs || isNaN(refMs)) return false;
+        return now >= refMs && now - refMs <= lookbackMs;
+      })
+      .sort((a, b) => b.refMs - a.refMs)
+      .slice(0, Math.max(2, displaySettings.recentMaxItems));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    publishedQuizzes,
+    liveAndUpcomingContests,
+    minuteBucket,
+    displaySettings.showRecentQuizzesStrip,
+    displaySettings.recentDaysWindow,
+    displaySettings.recentMaxItems,
+  ]);
 
   const isSearching = searchTerm.trim().length > 0;
   const isInsideFolder = selectedCategory !== null || isSearching;
@@ -613,58 +684,213 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
             </div>
           )
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {categoryFolders.map((folder) => {
-              const meta = getCategoryMeta(folder.name);
-              return (
-                <button
-                  key={folder.name}
-                  type="button"
-                  onClick={() => {
-                    openCategoryFolder(folder.name);
-                    setSelectedTopic('All');
-                    setSelectedDifficulty('All');
-                  }}
-                  className={`portal-card-interactive p-5 sm:p-6 text-left border-l-4 ${meta.accentClass} flex items-center justify-between gap-4 cursor-pointer group`}
-                >
-                  <div className="space-y-2 min-w-0 flex-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <FolderOpen className="w-4 h-4 text-indigo-600 shrink-0" />
-                      <h2 id={`category-${folder.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`} className="text-base font-bold text-slate-900 truncate">
-                        {folder.name}
-                      </h2>
-                      <span className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-semibold border ${meta.badgeClass}`}>
-                        {folder.count} {folder.count === 1 ? 'Paper' : 'Papers'}
-                      </span>
-                      {folder.hasLiveContest ? (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide bg-rose-50 text-rose-700 border border-rose-200">
-                          Live
-                        </span>
-                      ) : folder.newCount > 0 ? (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                          {folder.newCount} new
-                        </span>
-                      ) : null}
-                    </div>
-                    <p className="text-xs text-slate-500 line-clamp-1">
-                      {meta.description}
-                      {folder.unattemptedCount !== null && folder.unattemptedCount > 0 && (
-                        <span className="text-slate-700 font-medium"> · {folder.unattemptedCount} unattempted</span>
-                      )}
-                    </p>
-                    {folder.latestQuiz && (
-                      <p className="text-[11px] text-slate-400 truncate pt-0.5 border-t border-slate-100/80">
-                        Latest: <span className="text-slate-600 font-medium">{folder.latestQuiz.title}</span>
-                        {folder.latestMs > 0 ? ` · ${formatShortAge(folder.latestMs)}` : ''}
-                      </p>
-                    )}
+          <div className="space-y-6">
+            {/* 1. Live & Upcoming Contests Spotlight (Auto-shown only when contests are live or starting soon) */}
+            {liveAndUpcomingContests.length > 0 && (
+              <section aria-label={displaySettings.liveContestsHeading} className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex h-2 w-2 rounded-full bg-rose-600 animate-pulse" />
+                    <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                      {displaySettings.liveContestsHeading}
+                    </h2>
+                    <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 font-mono text-[10px] font-semibold">
+                      {liveAndUpcomingContests.length}
+                    </span>
                   </div>
-                  <div className="w-8 h-8 rounded-lg bg-slate-100 group-hover:bg-indigo-600 group-hover:text-white text-slate-600 flex items-center justify-center shrink-0 transition-colors">
-                    <ChevronRight className="w-4 h-4" />
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {liveAndUpcomingContests.map(({ quiz, isLive }) => {
+                    const quizAttempts = myAttempts.filter((a) => a.quizId === quiz.id);
+                    return (
+                      <div
+                        key={quiz.id}
+                        className={`portal-card p-4 border-l-4 ${isLive ? 'border-l-rose-600 bg-white' : 'border-l-indigo-600 bg-white'} flex flex-col justify-between gap-3`}
+                      >
+                        <div className="space-y-1.5 min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide border ${
+                              isLive
+                                ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                            }`}>
+                              {isLive ? (
+                                <>
+                                  <Radio className="w-3 h-3" />
+                                  <span>Live Now</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Calendar className="w-3 h-3" />
+                                  <span>Upcoming</span>
+                                </>
+                              )}
+                            </span>
+                            <span className="text-[11px] font-medium text-slate-500 truncate">
+                              {resolveCatalogCategory(quiz)}
+                            </span>
+                            <ExamCountdownBadge quiz={quiz} />
+                          </div>
+
+                          <h3 className="text-sm font-bold text-slate-900 leading-snug line-clamp-2">
+                            {quiz.title}
+                          </h3>
+
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 font-mono">
+                            <span>{quiz.questionCount ?? quiz.questions.length} MCQs</span>
+                            <span>·</span>
+                            <span>{quiz.timeLimitMinutes > 0 ? `${quiz.timeLimitMinutes} mins` : 'Untimed'}</span>
+                            {quiz.scheduledStartDateTime && (
+                              <>
+                                <span>·</span>
+                                <span className="font-sans text-slate-600">
+                                  {formatContestScheduleWindow(quiz.scheduledStartDateTime, quiz.scheduledEndDateTime, quiz.quizType === 'live_contest')}
+                                </span>
+                              </>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                          <span className="text-[11px] text-slate-500 truncate">{quiz.topic}</span>
+                          <div className="shrink-0">{renderQuizAction(quiz, quizAttempts, true)}</div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
+            {/* 2. Recently Added Tests Strip (Auto-populated from latest published papers) */}
+            {recentlyAddedQuizzes.length > 0 && (
+              <section aria-label={displaySettings.recentQuizzesHeading} className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                      {displaySettings.recentQuizzesHeading}
+                    </h2>
+                    <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 font-mono text-[10px] font-semibold">
+                      {recentlyAddedQuizzes.length}
+                    </span>
                   </div>
-                </button>
-              );
-            })}
+                  <button
+                    type="button"
+                    onClick={() => openCategoryFolder('__all__')}
+                    className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 transition-colors cursor-pointer"
+                  >
+                    Browse all papers
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {recentlyAddedQuizzes.map(({ quiz, refMs }) => {
+                    const quizAttempts = myAttempts.filter((a) => a.quizId === quiz.id);
+                    const catName = resolveCatalogCategory(quiz);
+                    return (
+                      <div
+                        key={quiz.id}
+                        className="portal-card p-3.5 sm:p-4 bg-white flex flex-col justify-between gap-2.5 hover:border-slate-300 transition-colors"
+                      >
+                        <div className="space-y-1.5 min-w-0">
+                          <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold uppercase tracking-wide text-[9.5px] shrink-0">
+                                New
+                              </span>
+                              <span className="text-slate-500 font-medium truncate">{catName}</span>
+                            </div>
+                            <span className="text-slate-400 font-mono shrink-0">{formatShortAge(refMs)}</span>
+                          </div>
+
+                          <h3 className="text-xs sm:text-sm font-bold text-slate-900 leading-snug line-clamp-2">
+                            {quiz.title}
+                          </h3>
+
+                          <div className="flex items-center gap-2 text-[11px] text-slate-500 font-mono">
+                            <span>{quiz.questionCount ?? quiz.questions.length} MCQs</span>
+                            <span>·</span>
+                            <span>{quiz.timeLimitMinutes > 0 ? `${quiz.timeLimitMinutes}m` : 'Untimed'}</span>
+                          </div>
+                        </div>
+
+                        <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                          <span className="text-[11px] text-slate-500 truncate">{quiz.topic}</span>
+                          <div className="shrink-0">{renderQuizAction(quiz, quizAttempts, true)}</div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
+            {/* 3. Category Folders Grid */}
+            <div className="space-y-2.5">
+              {(liveAndUpcomingContests.length > 0 || recentlyAddedQuizzes.length > 0) && (
+                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                  Browse by Category
+                </h2>
+              )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {categoryFolders.map((folder) => {
+                  const meta = getCategoryMeta(folder.name);
+                  const showLive = displaySettings.showFolderLiveBadge && folder.hasLiveContest;
+                  const showNew = displaySettings.showFolderNewBadge && folder.newCount > 0;
+                  return (
+                    <button
+                      key={folder.name}
+                      type="button"
+                      onClick={() => {
+                        openCategoryFolder(folder.name);
+                        setSelectedTopic('All');
+                        setSelectedDifficulty('All');
+                      }}
+                      className={`portal-card-interactive p-5 sm:p-6 text-left border-l-4 ${meta.accentClass} flex items-center justify-between gap-4 cursor-pointer group`}
+                    >
+                      <div className="space-y-2 min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <FolderOpen className="w-4 h-4 text-indigo-600 shrink-0" />
+                          <h2 id={`category-${folder.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`} className="text-base font-bold text-slate-900 truncate">
+                            {folder.name}
+                          </h2>
+                          <span className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-semibold border ${meta.badgeClass}`}>
+                            {folder.count} {folder.count === 1 ? 'Paper' : 'Papers'}
+                          </span>
+                          {showLive && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide bg-rose-50 text-rose-700 border border-rose-200">
+                              <span className="w-1.5 h-1.5 rounded-full bg-rose-600 animate-pulse" />
+                              Live
+                            </span>
+                          )}
+                          {showNew && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              {folder.newCount} new
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-500 line-clamp-1">
+                          {meta.description}
+                          {folder.unattemptedCount !== null && folder.unattemptedCount > 0 && (
+                            <span className="text-slate-700 font-medium"> · {folder.unattemptedCount} unattempted</span>
+                          )}
+                        </p>
+                        {folder.latestQuiz && (
+                          <p className="text-[11px] text-slate-400 truncate pt-0.5 border-t border-slate-100/80">
+                            Latest: <span className="text-slate-600 font-medium">{folder.latestQuiz.title}</span>
+                            {folder.latestMs > 0 ? ` · ${formatShortAge(folder.latestMs)}` : ''}
+                          </p>
+                        )}
+                      </div>
+                      <div className="w-8 h-8 rounded-lg bg-slate-100 group-hover:bg-indigo-600 group-hover:text-white text-slate-600 flex items-center justify-center shrink-0 transition-colors">
+                        <ChevronRight className="w-4 h-4" />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         )
       ) : filteredQuizzes.length === 0 ? (

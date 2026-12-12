@@ -23,6 +23,7 @@ export async function syncQuizzesFromMySQL(): Promise<Quiz[] | null> {
   const attemptFetch = async () => {
     const res = await fetch(`${getApiBaseUrl()}/quizzes?meta=1`, {
       credentials: 'include',
+      cache: 'no-store',
       signal: AbortSignal.timeout(25000),
     });
     if (!res.ok) return null;

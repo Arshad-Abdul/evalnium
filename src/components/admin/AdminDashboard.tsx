@@ -1,6 +1,10 @@
 import React, { useState, useEffect, useMemo, Suspense } from 'react';
 import type { Quiz, ParseResult, QuizAttemptResult } from '../../types/quiz';
 import type { Announcement } from '../../types/announcement';
+import {
+  type CatalogDisplaySettings,
+  DEFAULT_CATALOG_DISPLAY_SETTINGS,
+} from '../../types/catalogSettings';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { Plus, Trash2, FileDown, Layers, Clock, Megaphone, Database, CheckCircle, Users, Edit, AlertCircle, CheckCircle2, WifiOff, Activity, ChevronDown, ChevronRight, Eye, EyeOff, Trophy, LogOut, Globe, Radio, Laptop, Smartphone, Monitor, ShieldCheck, UserCheck, Search, Filter, RefreshCw, Compass, MapPin, Download, Image as ImageIcon, BarChart2, Calendar, TrendingUp, History, Terminal, Mail, Phone, Briefcase, Building2, GraduationCap, KeyRound, Copy, ExternalLink, ShieldAlert, Bookmark, Share2, Check, X } from 'lucide-react';
 import { getStoredResults, fetchResultsFromServer, fetchQuizPaperFromCloud } from '../../utils/storage';
@@ -18,12 +22,15 @@ const CandidateBookmarksModal = lazyWithRetry(() => import('./CandidateBookmarks
 const QuizPreviewModal = lazyWithRetry(() => import('./QuizPreviewModal').then(m => ({ default: m.QuizPreviewModal })));
 const ResourcesManager = lazyWithRetry(() => import('./ResourcesManager').then(m => ({ default: m.ResourcesManager })));
 const JobsManager = lazyWithRetry(() => import('./JobsManager').then(m => ({ default: m.JobsManager })));
-export type AdminSubTab = 'overview' | 'import' | 'manage' | 'exam_responses' | 'candidates' | 'announcements' | 'mysql' | 'live' | 'users' | 'visitors' | 'banners' | 'audit' | 'emails' | 'discussions' | 'resources' | 'jobs';
+const CatalogDisplayManager = lazyWithRetry(() => import('./CatalogDisplayManager').then(m => ({ default: m.CatalogDisplayManager })));
+export type AdminSubTab = 'overview' | 'import' | 'manage' | 'exam_responses' | 'candidates' | 'announcements' | 'mysql' | 'live' | 'users' | 'visitors' | 'banners' | 'catalog_display' | 'audit' | 'emails' | 'discussions' | 'resources' | 'jobs';
 
 interface AdminDashboardProps {
   quizzes: Quiz[];
   announcements?: Announcement[];
   isActive?: boolean;
+  catalogDisplaySettings?: CatalogDisplaySettings;
+  onUpdateCatalogDisplaySettings?: (next: CatalogDisplaySettings) => void;
   onSaveQuiz: (quiz: Quiz) => void;
   onDeleteQuiz: (id: string) => void;
   onTogglePublish: (quiz: Quiz) => void;
@@ -36,6 +43,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   quizzes,
   announcements = [],
   isActive = true,
+  catalogDisplaySettings = DEFAULT_CATALOG_DISPLAY_SETTINGS,
+  onUpdateCatalogDisplaySettings,
   onSaveQuiz,
   onDeleteQuiz,
   onTogglePublish,
@@ -923,6 +932,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             defaultTab: 'discussions',
             items: [
               { id: 'discussions', label: 'Student Doubts Hub' },
+              { id: 'catalog_display', label: 'Home Discovery' },
               { id: 'banners', label: 'Banners & Ads' },
               { id: 'announcements', label: 'Bulletins & Notices', count: announcements.length },
               { id: 'emails', label: 'Email Campaigns' },
@@ -2834,6 +2844,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 {visitedSubTabs.has('banners') && (
                   <div className={activeSubTab === 'banners' ? '' : 'hidden'}>
                     <BannerManager quizzes={quizzes} />
+                  </div>
+                )}
+
+                {visitedSubTabs.has('catalog_display') && (
+                  <div className={activeSubTab === 'catalog_display' ? '' : 'hidden'}>
+                    <CatalogDisplayManager
+                      quizzes={quizzes}
+                      settings={catalogDisplaySettings}
+                      onUpdateSettings={(next) => onUpdateCatalogDisplaySettings?.(next)}
+                    />
                   </div>
                 )}
 

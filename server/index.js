@@ -3471,6 +3471,7 @@ function invalidateQuestionBankCache() {
 
 app.get('/api/quizzes', async (req, res) => {
   try {
+    res.setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate');
     const isAdmin = isAdminAuthenticatedRequest(req);
     // Optional lightweight mode for admin dashboards that only need catalog metadata
     const metaOnly = req.query.meta === '1' || req.query.meta === 'true';
@@ -5799,7 +5800,97 @@ app.get(['/api/banners/:id/image', '/api/banners/:id/image.:ext'], async (req, r
   }
 });
 
-// Unified Initial Page Bootstrap: returns quizzes (meta), announcements, and active banners in 1 round-trip
+// Catalog Discovery & Spotlight Display Settings (stored in MySQL system_settings)
+const DEFAULT_CATALOG_DISPLAY_SETTINGS = {
+  showLiveContestsStrip: true,
+  liveContestsHeading: 'Live & Upcoming Contests',
+  upcomingHoursWindow: 48,
+  showRecentQuizzesStrip: true,
+  recentQuizzesHeading: 'Recently Added Tests',
+  recentDaysWindow: 7,
+  recentMaxItems: 6,
+  showFolderNewBadge: true,
+  folderNewHours: 72,
+  showFolderLiveBadge: true,
+};
+
+let catalogDisplaySettingsCache = null; // { at, data }
+function normalizeCatalogDisplaySettings(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const clamp = (val, fallback, min, max) => {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.min(max, Math.max(min, Math.round(n)));
+  };
+  const cleanText = (val, fallback, maxLen = 64) => {
+    const s = typeof val === 'string' ? val.trim() : '';
+    return s ? s.slice(0, maxLen) : fallback;
+  };
+  return {
+    showLiveContestsStrip: typeof src.showLiveContestsStrip === 'boolean' ? src.showLiveContestsStrip : DEFAULT_CATALOG_DISPLAY_SETTINGS.showLiveContestsStrip,
+    liveContestsHeading: cleanText(src.liveContestsHeading, DEFAULT_CATALOG_DISPLAY_SETTINGS.liveContestsHeading),
+    upcomingHoursWindow: clamp(src.upcomingHoursWindow, DEFAULT_CATALOG_DISPLAY_SETTINGS.upcomingHoursWindow, 1, 720),
+    showRecentQuizzesStrip: typeof src.showRecentQuizzesStrip === 'boolean' ? src.showRecentQuizzesStrip : DEFAULT_CATALOG_DISPLAY_SETTINGS.showRecentQuizzesStrip,
+    recentQuizzesHeading: cleanText(src.recentQuizzesHeading, DEFAULT_CATALOG_DISPLAY_SETTINGS.recentQuizzesHeading),
+    recentDaysWindow: clamp(src.recentDaysWindow, DEFAULT_CATALOG_DISPLAY_SETTINGS.recentDaysWindow, 1, 90),
+    recentMaxItems: clamp(src.recentMaxItems, DEFAULT_CATALOG_DISPLAY_SETTINGS.recentMaxItems, 2, 12),
+    showFolderNewBadge: typeof src.showFolderNewBadge === 'boolean' ? src.showFolderNewBadge : DEFAULT_CATALOG_DISPLAY_SETTINGS.showFolderNewBadge,
+    folderNewHours: clamp(src.folderNewHours, DEFAULT_CATALOG_DISPLAY_SETTINGS.folderNewHours, 1, 720),
+    showFolderLiveBadge: typeof src.showFolderLiveBadge === 'boolean' ? src.showFolderLiveBadge : DEFAULT_CATALOG_DISPLAY_SETTINGS.showFolderLiveBadge,
+  };
+}
+
+async function getCatalogDisplaySettings() {
+  if (catalogDisplaySettingsCache && Date.now() - catalogDisplaySettingsCache.at < 60 * 1000) {
+    return catalogDisplaySettingsCache.data;
+  }
+  try {
+    const [rows] = await pool.query(
+      "SELECT setting_value FROM system_settings WHERE setting_key = 'catalog_display_settings' LIMIT 1"
+    );
+    const parsed = rows[0]?.setting_value ? JSON.parse(rows[0].setting_value) : {};
+    const normalized = normalizeCatalogDisplaySettings(parsed);
+    catalogDisplaySettingsCache = { at: Date.now(), data: normalized };
+    return normalized;
+  } catch {
+    return { ...DEFAULT_CATALOG_DISPLAY_SETTINGS };
+  }
+}
+
+app.get('/api/catalog-display-settings', async (req, res) => {
+  try {
+    const data = await getCatalogDisplaySettings();
+    res.setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate');
+    return res.json(data);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.put('/api/admin/catalog-display-settings', authenticateAdmin, async (req, res) => {
+  try {
+    const normalized = normalizeCatalogDisplaySettings(req.body);
+    await pool.query(
+      "INSERT INTO system_settings (setting_key, setting_value) VALUES ('catalog_display_settings', ?) ON DUPLICATE KEY UPDATE setting_value = ?",
+      [JSON.stringify(normalized), JSON.stringify(normalized)]
+    );
+    catalogDisplaySettingsCache = { at: Date.now(), data: normalized };
+    recordAuditLog({
+      eventType: 'admin_action',
+      severity: 'info',
+      actorName: 'Admin',
+      actorRole: 'admin',
+      actionTitle: 'Updated Home Catalog Discovery & Spotlight Settings',
+      detailsText: `Live Strip: ${normalized.showLiveContestsStrip ? `ON (${normalized.upcomingHoursWindow}h)` : 'OFF'} | Recent Strip: ${normalized.showRecentQuizzesStrip ? `ON (${normalized.recentDaysWindow}d, max ${normalized.recentMaxItems})` : 'OFF'} | Folder Badges: NEW=${normalized.showFolderNewBadge ? `${normalized.folderNewHours}h` : 'OFF'}, LIVE=${normalized.showFolderLiveBadge ? 'ON' : 'OFF'}`,
+      ipAddress: req.ip || '127.0.0.1'
+    });
+    return res.json({ success: true, settings: normalized });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Unified Initial Page Bootstrap: returns quizzes (meta), announcements, active banners, and catalog display settings in 1 round-trip
 app.get('/api/bootstrap', async (req, res) => {
   try {
     const isAdmin = isAdminAuthenticatedRequest(req);
@@ -5817,11 +5908,12 @@ app.get('/api/bootstrap', async (req, res) => {
           return map;
         });
 
-    const [[quizRows], questionCountMap, [announcementRows], [bannerRows]] = await Promise.all([
+    const [[quizRows], questionCountMap, [announcementRows], [bannerRows], catalogDisplaySettings] = await Promise.all([
       pool.query(quizQuery),
       countPromise,
       pool.query('SELECT * FROM announcements ORDER BY created_at DESC'),
       pool.query('SELECT * FROM banners WHERE is_active = 1 ORDER BY display_order ASC, id DESC'),
+      getCatalogDisplaySettings(),
     ]);
 
     const quizzes = [];
@@ -5931,9 +6023,11 @@ app.get('/api/bootstrap', async (req, res) => {
     }
 
     if (!isAdmin && !authenticatedCandidate) {
-      res.setHeader('Cache-Control', 'public, max-age=15, stale-while-revalidate=60');
+      res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=15, must-revalidate');
+    } else {
+      res.setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate');
     }
-    return res.json({ quizzes, announcements, banners: bannersBySlot });
+    return res.json({ quizzes, announcements, banners: bannersBySlot, catalogDisplaySettings });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }

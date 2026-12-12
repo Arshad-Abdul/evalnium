@@ -2,6 +2,11 @@ import { useState, useEffect, useCallback, useRef, Suspense } from 'react';
 import type { Quiz, QuizAttemptResult } from './types/quiz';
 import type { Announcement } from './types/announcement';
 import {
+  type CatalogDisplaySettings,
+  DEFAULT_CATALOG_DISPLAY_SETTINGS,
+  normalizeCatalogDisplaySettings,
+} from './types/catalogSettings';
+import {
   getStoredQuizzes,
   saveQuiz,
   saveQuizToCloud,
@@ -70,6 +75,21 @@ function MainAppContent() {
   const [isLoadingQuizzes, setIsLoadingQuizzes] = useState<boolean>(true);
   const [attemptsHistory, setAttemptsHistory] = useState<QuizAttemptResult[]>([]);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  const [catalogDisplaySettings, setCatalogDisplaySettings] = useState<CatalogDisplaySettings>(() => {
+    try {
+      const raw = localStorage.getItem('evalnium_catalog_display_settings_v1');
+      return raw ? normalizeCatalogDisplaySettings(JSON.parse(raw)) : DEFAULT_CATALOG_DISPLAY_SETTINGS;
+    } catch {
+      return DEFAULT_CATALOG_DISPLAY_SETTINGS;
+    }
+  });
+  const handleUpdateCatalogDisplaySettings = useCallback((next: CatalogDisplaySettings) => {
+    const normalized = normalizeCatalogDisplaySettings(next);
+    setCatalogDisplaySettings(normalized);
+    try {
+      localStorage.setItem('evalnium_catalog_display_settings_v1', JSON.stringify(normalized));
+    } catch { }
+  }, []);
 
   const [showAdminLockModal, setShowAdminLockModal] = useState<boolean>(false);
   const [showRevisionHubModal, setShowRevisionHubModal] = useState<boolean>(false);
@@ -366,7 +386,7 @@ function MainAppContent() {
     }
   }, []);
 
-  const refreshDataFromMySQL = async (options: { isBackgroundPoll?: boolean } = {}) => {
+  const refreshDataFromMySQL = async (options: { isBackgroundPoll?: boolean; bypassBootstrap?: boolean } = {}) => {
     if (options.isBackgroundPoll) {
       // Never poll while the browser tab is hidden or while a candidate is actively taking an exam
       if (typeof document !== 'undefined' && document.hidden) return;
@@ -378,15 +398,24 @@ function MainAppContent() {
 
     // Fast path: consume the early /api/bootstrap prefetch (or call /api/bootstrap directly)
     // to hydrate quizzes + announcements + all banner slots in a single HTTP round-trip.
-    let bootstrapData: { quizzes?: Quiz[]; announcements?: Announcement[]; banners?: Record<string, any[]> } | null = null;
-    if (typeof window !== 'undefined' && window.location.search.indexOf('skipApi=1') === -1) {
+    // Admin mutations & admin refreshes always bypass /api/bootstrap so newly uploaded/edited quizzes appear in 0ms.
+    let bootstrapData: {
+      quizzes?: Quiz[];
+      announcements?: Announcement[];
+      banners?: Record<string, any[]>;
+      catalogDisplaySettings?: CatalogDisplaySettings;
+    } | null = null;
+    if (!options.bypassBootstrap && typeof window !== 'undefined' && window.location.search.indexOf('skipApi=1') === -1) {
       const earlyPromise = (window as any).__EVALNIUM_BOOTSTRAP__;
       if (earlyPromise) {
         (window as any).__EVALNIUM_BOOTSTRAP__ = null;
-        bootstrapData = await earlyPromise.catch(() => null);
-      } else if (!options.isBackgroundPoll) {
+        if (!isAdmin) {
+          bootstrapData = await earlyPromise.catch(() => null);
+        }
+      } else if (!options.isBackgroundPoll && !isAdmin) {
         bootstrapData = await fetch('/api/bootstrap', {
           credentials: 'include',
+          cache: 'no-cache',
           signal: AbortSignal.timeout(20000),
         }).then(r => (r.ok ? r.json() : null)).catch(() => null);
       }
@@ -413,6 +442,9 @@ function MainAppContent() {
         if (Array.isArray(b.footer_ad)) seedBannerSlot('footer_ad', b.footer_ad, 'evalnium_ad_banners_footer_ad');
         if (Array.isArray(b.catalog_ad)) seedBannerSlot('catalog_ad', b.catalog_ad, 'evalnium_catalog_ads_cache');
       }
+      if (bootstrapData.catalogDisplaySettings) {
+        handleUpdateCatalogDisplaySettings(bootstrapData.catalogDisplaySettings);
+      }
 
       if (isSignedInCandidate || isAdmin) {
         const cloudResults = await syncResultsFromMySQL({ includeMine: isSignedInCandidate && !isAdmin });
@@ -421,12 +453,17 @@ function MainAppContent() {
       return;
     }
 
-    const [cloudQuizzes, cloudResults, cloudAnns] = await Promise.all([
+    const [cloudQuizzes, cloudResults, cloudAnns, cloudDisplaySettings] = await Promise.all([
       syncQuizzesFromMySQL(),
       (isSignedInCandidate || isAdmin)
         ? syncResultsFromMySQL({ includeMine: isSignedInCandidate && !isAdmin })
         : Promise.resolve(null),
       syncAnnouncementsFromMySQL(),
+      !options.isBackgroundPoll
+        ? fetch('/api/catalog-display-settings', { credentials: 'include', cache: 'no-store' })
+            .then((r) => (r.ok ? r.json() : null))
+            .catch(() => null)
+        : Promise.resolve(null),
     ]);
 
     if (cloudQuizzes) {
@@ -436,6 +473,7 @@ function MainAppContent() {
     setIsLoadingQuizzes(false);
     if (cloudResults) setAttemptsHistory(cloudResults);
     if (cloudAnns) setAnnouncements(cloudAnns);
+    if (cloudDisplaySettings) handleUpdateCatalogDisplaySettings(cloudDisplaySettings);
   };
 
   useEffect(() => {
@@ -889,14 +927,16 @@ function MainAppContent() {
   const handleSaveQuiz = async (quiz: Quiz) => {
     const updated = saveQuiz(quiz, true);
     setQuizzes(updated);
+    quizzesRef.current = updated;
     await saveQuizToCloud(quiz);
-    await refreshDataFromMySQL();
+    await refreshDataFromMySQL({ bypassBootstrap: true });
   };
 
   const handleDeleteQuiz = (id: string) => {
     const updated = deleteQuiz(id);
     setQuizzes(updated);
-    refreshDataFromMySQL();
+    quizzesRef.current = updated;
+    refreshDataFromMySQL({ bypassBootstrap: true });
   };
 
   const handleTogglePublish = async (quiz: Quiz) => {
@@ -910,8 +950,8 @@ function MainAppContent() {
     // 2. Persist directly to MySQL in background
     await toggleQuizPublishInCloud(quiz.id, nextState);
 
-    // 3. Re-sync from MySQL cleanly
-    await refreshDataFromMySQL();
+    // 3. Re-sync directly from MySQL (bypassing /api/bootstrap cache)
+    await refreshDataFromMySQL({ bypassBootstrap: true });
   };
 
   const handleSaveAnnouncement = (ann: Announcement) => {
@@ -1192,6 +1232,8 @@ function MainAppContent() {
                 quizzes={quizzes}
                 announcements={announcements}
                 isActive={activeTab === 'admin'}
+                catalogDisplaySettings={catalogDisplaySettings}
+                onUpdateCatalogDisplaySettings={handleUpdateCatalogDisplaySettings}
                 onSaveQuiz={handleSaveQuiz}
                 onDeleteQuiz={handleDeleteQuiz}
                 onTogglePublish={handleTogglePublish}
@@ -1309,6 +1351,7 @@ function MainAppContent() {
                 quizzes={candidateVisibleQuizzes}
                 attemptsHistory={attemptsHistory}
                 isLoading={isLoadingQuizzes}
+                catalogDisplaySettings={catalogDisplaySettings}
                 onSelectQuiz={handleSelectQuiz}
                 onRequireAuth={() => setShowAuthModal(true)}
               />

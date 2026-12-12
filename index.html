@@ -8,7 +8,7 @@
       window.location.replace('https://evalnium.com' + window.location.pathname + window.location.search + window.location.hash);
     } else if (typeof fetch === 'function' && window.location.search.indexOf('skipApi=1') === -1) {
       // Start fetching unified bootstrap data in parallel with the JS bundle to eliminate client waterfall
-      window.__EVALNIUM_BOOTSTRAP__ = fetch('/api/bootstrap', { credentials: 'include' })
+      window.__EVALNIUM_BOOTSTRAP__ = fetch('/api/bootstrap', { credentials: 'include', cache: 'no-cache' })
         .then(function (r) { return r.ok ? r.json() : null; })
         .catch(function () { return null; });
     }
