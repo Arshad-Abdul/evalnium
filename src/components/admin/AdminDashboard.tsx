@@ -64,9 +64,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     });
   }, [activeSubTab]);
 
-  // Background-preload admin sub-module chunks right after Admin Console opens so switching tabs never flashes "Loading Admin Module..."
+  // Background-preload McqPreviewEditor & all admin sub-module chunks right after Admin Console opens
+  // so clicking Edit Exam or switching tabs never stalls on "Loading Exam Editor..."
   useEffect(() => {
-    const timer = setTimeout(() => {
+    const fastTimer = setTimeout(() => {
+      import('./McqPreviewEditor').catch(() => { });
+      import('./CatalogDisplayManager').catch(() => { });
+      import('./QuizImporter').catch(() => { });
+    }, 400);
+    const restTimer = setTimeout(() => {
       import('./StudentDoubtsManager').catch(() => { });
       import('./BannerManager').catch(() => { });
       import('./AnnouncementManager').catch(() => { });
@@ -74,9 +80,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       import('./ResourcesManager').catch(() => { });
       import('./JobsManager').catch(() => { });
       import('./AuditLogsManager').catch(() => { });
-      import('./QuizImporter').catch(() => { });
-    }, 3000);
-    return () => clearTimeout(timer);
+    }, 1500);
+    return () => {
+      clearTimeout(fastTimer);
+      clearTimeout(restTimer);
+    };
   }, []);
   const [liveSessions, setLiveSessions] = useState<any[]>([]);
   const [registeredUsers, setRegisteredUsers] = useState<Array<{
@@ -103,6 +111,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [viewingResultQuiz, setViewingResultQuiz] = useState<Quiz | null>(null);
 
   const ensureQuizQuestions = async (quiz: Quiz): Promise<Quiz> => {
+    // Warm McqPreviewEditor chunk in parallel with question paper fetch so there is zero sequential waterfall
+    void import('./McqPreviewEditor').catch(() => { });
     if (Array.isArray(quiz.questions) && quiz.questions.length > 0) return quiz;
     setLoadingQuizActionId(quiz.id);
     try {
