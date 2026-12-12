@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, Suspense } from 'react';
+import React, { useState, useEffect, useMemo, useRef, Suspense } from 'react';
 import type { Quiz, ParseResult, QuizAttemptResult } from '../../types/quiz';
 import type { Announcement } from '../../types/announcement';
 import {
@@ -10,8 +10,10 @@ import { Plus, Trash2, FileDown, Layers, Clock, Megaphone, Database, CheckCircle
 import { getStoredResults, fetchResultsFromServer, fetchQuizPaperFromCloud } from '../../utils/storage';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
 
+import { McqPreviewEditor } from './McqPreviewEditor';
+import { CatalogDisplayManager } from './CatalogDisplayManager';
+
 const QuizImporter = lazyWithRetry(() => import('./QuizImporter').then(m => ({ default: m.QuizImporter })));
-const McqPreviewEditor = lazyWithRetry(() => import('./McqPreviewEditor').then(m => ({ default: m.McqPreviewEditor })));
 const AnnouncementManager = lazyWithRetry(() => import('./AnnouncementManager').then(m => ({ default: m.AnnouncementManager })));
 const BannerManager = lazyWithRetry(() => import('./BannerManager').then(m => ({ default: m.BannerManager })));
 const AuditLogsManager = lazyWithRetry(() => import('./AuditLogsManager').then(m => ({ default: m.AuditLogsManager })));
@@ -22,7 +24,6 @@ const CandidateBookmarksModal = lazyWithRetry(() => import('./CandidateBookmarks
 const QuizPreviewModal = lazyWithRetry(() => import('./QuizPreviewModal').then(m => ({ default: m.QuizPreviewModal })));
 const ResourcesManager = lazyWithRetry(() => import('./ResourcesManager').then(m => ({ default: m.ResourcesManager })));
 const JobsManager = lazyWithRetry(() => import('./JobsManager').then(m => ({ default: m.JobsManager })));
-const CatalogDisplayManager = lazyWithRetry(() => import('./CatalogDisplayManager').then(m => ({ default: m.CatalogDisplayManager })));
 export type AdminSubTab = 'overview' | 'import' | 'manage' | 'exam_responses' | 'candidates' | 'announcements' | 'mysql' | 'live' | 'users' | 'visitors' | 'banners' | 'catalog_display' | 'audit' | 'emails' | 'discussions' | 'resources' | 'jobs';
 
 interface AdminDashboardProps {
@@ -64,28 +65,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     });
   }, [activeSubTab]);
 
-  // Background-preload McqPreviewEditor & all admin sub-module chunks right after Admin Console opens
-  // so clicking Edit Exam or switching tabs never stalls on "Loading Exam Editor..."
+  // Immediately warm remaining admin sub-modules in background right after Admin Console mounts
+  // so Content & Comms and other tabs open instantaneously without waiting on chunk downloads
   useEffect(() => {
-    const fastTimer = setTimeout(() => {
-      import('./McqPreviewEditor').catch(() => { });
-      import('./CatalogDisplayManager').catch(() => { });
-      import('./QuizImporter').catch(() => { });
-    }, 400);
-    const restTimer = setTimeout(() => {
+    const timer = setTimeout(() => {
       import('./StudentDoubtsManager').catch(() => { });
       import('./BannerManager').catch(() => { });
       import('./AnnouncementManager').catch(() => { });
+      import('./QuizImporter').catch(() => { });
       import('./EmailManager').catch(() => { });
       import('./ResourcesManager').catch(() => { });
       import('./JobsManager').catch(() => { });
       import('./AuditLogsManager').catch(() => { });
-    }, 1500);
-    return () => {
-      clearTimeout(fastTimer);
-      clearTimeout(restTimer);
-    };
+    }, 100);
+    return () => clearTimeout(timer);
   }, []);
+  const editorReturnScrollYRef = useRef<number>(0);
   const [liveSessions, setLiveSessions] = useState<any[]>([]);
   const [registeredUsers, setRegisteredUsers] = useState<Array<{
     uid: string;
@@ -111,8 +106,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [viewingResultQuiz, setViewingResultQuiz] = useState<Quiz | null>(null);
 
   const ensureQuizQuestions = async (quiz: Quiz): Promise<Quiz> => {
-    // Warm McqPreviewEditor chunk in parallel with question paper fetch so there is zero sequential waterfall
-    void import('./McqPreviewEditor').catch(() => { });
     if (Array.isArray(quiz.questions) && quiz.questions.length > 0) return quiz;
     setLoadingQuizActionId(quiz.id);
     try {
@@ -863,7 +856,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         })),
         errors: [],
       };
+      editorReturnScrollYRef.current = window.scrollY;
       setParsedResult({ res: parseRes, sourceName: `Editing: ${quiz.title}` });
+      window.requestAnimationFrame(() => {
+        window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+      });
     };
 
     const handlePreviewQuizClick = async (rawQuiz: Quiz) => {
@@ -885,15 +882,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
       if (parsedResult) {
         return (
-          <Suspense fallback={<div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-xs font-semibold text-slate-500">Loading Exam Editor...</div>}>
-            <McqPreviewEditor
-              parseResult={parsedResult.res}
-              sourceFileName={parsedResult.sourceName}
-              onBack={() => setParsedResult(null)}
-              onSaveQuiz={handleSaveAndClear}
-              registeredEmails={registeredUsers.map(u => u.email)}
-            />
-          </Suspense>
+          <McqPreviewEditor
+            parseResult={parsedResult.res}
+            sourceFileName={parsedResult.sourceName}
+            onBack={() => {
+              setParsedResult(null);
+              const restoreY = editorReturnScrollYRef.current;
+              window.requestAnimationFrame(() => {
+                window.scrollTo({ top: restoreY, left: 0, behavior: 'instant' as ScrollBehavior });
+              });
+            }}
+            onSaveQuiz={handleSaveAndClear}
+            registeredEmails={registeredUsers.map(u => u.email)}
+          />
         );
       }
 
@@ -2862,7 +2863,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <CatalogDisplayManager
                       quizzes={quizzes}
                       settings={catalogDisplaySettings}
-                      onUpdateSettings={(next) => onUpdateCatalogDisplaySettings?.(next)}
+                      onUpdateSettings={onUpdateCatalogDisplaySettings || (() => {})}
                     />
                   </div>
                 )}

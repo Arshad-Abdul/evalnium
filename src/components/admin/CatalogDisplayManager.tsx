@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Radio, Clock, FolderOpen, Save, RotateCcw, CheckCircle2, AlertCircle, SlidersHorizontal } from 'lucide-react';
 import type { Quiz } from '../../types/quiz';
 import {
@@ -22,24 +22,25 @@ export const CatalogDisplayManager: React.FC<CatalogDisplayManagerProps> = ({
   const [form, setForm] = useState<CatalogDisplaySettings>(settings);
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const onUpdateRef = useRef(onUpdateSettings);
+  onUpdateRef.current = onUpdateSettings;
 
+  // Fetch latest persisted settings from MySQL once on mount (never overwrite user edits on re-render)
   useEffect(() => {
-    setForm(settings);
-  }, [settings]);
-
-  // Fetch latest persisted settings from MySQL on mount
-  useEffect(() => {
+    let active = true;
     fetch('/api/catalog-display-settings', { credentials: 'include', cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (data) {
-          const normalized = normalizeCatalogDisplaySettings(data);
-          setForm(normalized);
-          onUpdateSettings(normalized);
-        }
+        if (!active || !data) return;
+        const normalized = normalizeCatalogDisplaySettings(data);
+        setForm(normalized);
+        onUpdateRef.current(normalized);
       })
       .catch(() => {});
-  }, [onUpdateSettings]);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const liveStats = useMemo(() => {
     const now = Date.now();

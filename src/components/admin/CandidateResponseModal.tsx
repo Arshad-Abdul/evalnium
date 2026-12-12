@@ -1,7 +1,7 @@
 import React from 'react';
 import { X, Check, XCircle, MinusCircle, AlertCircle, BookOpen, HelpCircle } from 'lucide-react';
 import type { Quiz, QuizAttemptResult, Question, Option, UserAnswer } from '../../types/quiz';
-import { getItemPrefix, cleanItemText } from '../../utils/parsers';
+import { getItemPrefix, cleanItemText } from '../../utils/listFormat';
 import { FormattedQuestionStem } from '../common/FormattedQuestionStem';
 
 interface CandidateResponseModalProps {
