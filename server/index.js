@@ -8636,8 +8636,8 @@ function renderSeoHtml({ title, description, canonicalUrl, extraJsonLd, seoBodyH
 
   if (seoBodyHtml) {
     html = html.replace(
-      /<div id="root">[\s\S]*?<\/div>\s*(?=<script)/i,
-      `<div id="root">${seoBodyHtml}</div>\n  `
+      /<div id="root">[\s\S]*?<\/div>\s*(?=<\/body>|<script)/i,
+      `<div id="root">${seoBodyHtml}</div>\n`
     );
   }
 
