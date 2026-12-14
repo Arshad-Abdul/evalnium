@@ -41,7 +41,7 @@ export const QuizImporter: React.FC<QuizImporterProps> = ({ onParsedResult }) =>
                 title: jsonObj.title,
                 topic: jsonObj.topic,
                 questions: jsonObj.questions.map((q: any, i: number) => ({
-                  tempId: `json_${i}`,
+                  tempId: `q_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`,
                   questionText: q.questionText || q.question || '',
                   options: Array.isArray(q.options) ? q.options : [],
                   correctOptionId: q.correctOptionId || q.answer || 'A',

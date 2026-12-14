@@ -3920,14 +3920,36 @@ app.post('/api/quizzes', authenticateAdmin, async (req, res) => {
     // Replace questions (batched multi-row INSERTs instead of one round-trip per question/option)
     await connection.query('DELETE FROM questions WHERE quiz_id = ?', [q.id]);
     const questionList = Array.isArray(q.questions) ? q.questions : [];
-    const questionRowsToInsert = questionList.map((quest) => [
-      quest.id, q.id, quest.questionText, quest.passage || null, quest.questionEnglish || null, quest.questionHindi || null, quest.correctOptionId || null, quest.explanation || null, quest.explanationEnglish || null, quest.explanationHindi || null, quest.topic || q.topic, quest.marks || 1,
-      quest.questionType || 'mcq', quest.imageUrl || null, JSON.stringify(quest.listI || []), JSON.stringify(quest.listII || []), quest.listITitle || null, quest.listIITitle || null, quest.listIOrder || 'alpha_upper', quest.listIIOrder || 'roman_upper', JSON.stringify(quest.correctOptionIds || [quest.correctOptionId || 'A'])
-    ]);
+
+    // Guard against primary-key collisions with OTHER quizzes (e.g. re-imported JSON files)
+    // without touching valid IDs belonging to the current quiz (preserves all historical responses/bookmarks).
+    const incomingIds = questionList.map((quest) => quest?.id).filter(Boolean);
+    const collidingIds = new Set();
+    if (incomingIds.length > 0) {
+      const [existingOtherRows] = await connection.query(
+        'SELECT id FROM questions WHERE id IN (?)',
+        [incomingIds]
+      );
+      for (const row of existingOtherRows) {
+        collidingIds.add(String(row.id));
+      }
+    }
+    const usedIdsInBatch = new Set();
+    const questionRowsToInsert = [];
     const optionRowsToInsert = [];
-    for (const quest of questionList) {
+    for (let idx = 0; idx < questionList.length; idx++) {
+      const quest = questionList[idx];
+      let resolvedId = quest.id ? String(quest.id).trim() : '';
+      if (!resolvedId || collidingIds.has(resolvedId) || usedIdsInBatch.has(resolvedId)) {
+        resolvedId = `${q.id}_q_${idx}_${crypto.randomBytes(3).toString('hex')}`;
+      }
+      usedIdsInBatch.add(resolvedId);
+      questionRowsToInsert.push([
+        resolvedId, q.id, quest.questionText, quest.passage || null, quest.questionEnglish || null, quest.questionHindi || null, quest.correctOptionId || null, quest.explanation || null, quest.explanationEnglish || null, quest.explanationHindi || null, quest.topic || q.topic, quest.marks || 1,
+        quest.questionType || 'mcq', quest.imageUrl || null, JSON.stringify(quest.listI || []), JSON.stringify(quest.listII || []), quest.listITitle || null, quest.listIITitle || null, quest.listIOrder || 'alpha_upper', quest.listIIOrder || 'roman_upper', JSON.stringify(quest.correctOptionIds || [quest.correctOptionId || 'A'])
+      ]);
       for (const opt of (Array.isArray(quest.options) ? quest.options : [])) {
-        optionRowsToInsert.push([quest.id, opt.id, opt.text, opt.imageUrl || null]);
+        optionRowsToInsert.push([resolvedId, opt.id, opt.text, opt.imageUrl || null]);
       }
     }
     // Chunk to stay well under max_allowed_packet when questions embed base64 images
