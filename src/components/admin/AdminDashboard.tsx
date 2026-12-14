@@ -153,6 +153,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       mobileTotal: number;
       avgDurationSeconds: number;
     };
+    filteredSummary?: {
+      total: number;
+      registered: number;
+      guests: number;
+      desktop: number;
+      mobile: number;
+      avgDurationSeconds: number;
+    };
     dailyTrend?: Array<{ date: string; total: number; registered: number; guests: number }>;
     topPages?: Array<{ page: string; count: number }>;
     topCountries?: Array<{ country: string; count: number }>;
@@ -2228,13 +2236,29 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       {(() => {
                         const activeCount = visitorsData?.activeVisitors?.length || 0;
                         const summary = visitorsData?.summary;
-                        const totalLogs = visitorsData?.recentVisitorLogs?.length || 0;
-                        const registeredCount = visitorsData?.recentVisitorLogs?.filter(v => v.isRegistered).length || 0;
-                        const guestCount = totalLogs - registeredCount;
-                        const desktopCount = visitorsData?.recentVisitorLogs?.filter(v => v.deviceType === 'Desktop').length || 0;
-                        const mobileCount = visitorsData?.recentVisitorLogs?.filter(v => v.deviceType === 'Mobile' || v.deviceType === 'Tablet').length || 0;
-                        const avgDuration = summary?.avgDurationSeconds || 0;
-                        const avgDurationStr = avgDuration > 60 ? `${Math.floor(avgDuration / 60)}m ${avgDuration % 60}s` : `${avgDuration}s`;
+                        const filtered = visitorsData?.filteredSummary;
+                        const totalLogs = filtered
+                          ? filtered.total
+                          : (visitorTimeRange === 'all' && summary ? summary.totalStoredSessions : (visitorsData?.recentVisitorLogs?.length || 0));
+                        const registeredCount = filtered
+                          ? filtered.registered
+                          : (visitorTimeRange === 'all' && summary ? summary.registeredTotal : (visitorsData?.recentVisitorLogs?.filter(v => v.isRegistered).length || 0));
+                        const guestCount = filtered
+                          ? filtered.guests
+                          : Math.max(0, totalLogs - registeredCount);
+                        const desktopCount = filtered
+                          ? filtered.desktop
+                          : (visitorTimeRange === 'all' && summary ? summary.desktopTotal : (visitorsData?.recentVisitorLogs?.filter(v => v.deviceType === 'Desktop').length || 0));
+                        const mobileCount = filtered
+                          ? filtered.mobile
+                          : (visitorTimeRange === 'all' && summary ? summary.mobileTotal : (visitorsData?.recentVisitorLogs?.filter(v => v.deviceType === 'Mobile' || v.deviceType === 'Tablet').length || 0));
+                        const avgDuration = filtered ? filtered.avgDurationSeconds : (summary?.avgDurationSeconds || 0);
+                        const avgDurationStr =
+                          avgDuration >= 3600
+                            ? `${Math.floor(avgDuration / 3600)}h ${Math.floor((avgDuration % 3600) / 60)}m`
+                            : avgDuration >= 60
+                              ? `${Math.floor(avgDuration / 60)}m ${avgDuration % 60}s`
+                              : `${avgDuration}s`;
 
                         return (
                           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-4">
@@ -2443,8 +2467,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           <div className="space-y-2">
                             {visitorsData?.topPages && visitorsData.topPages.length > 0 ? (
                               visitorsData.topPages.slice(0, 5).map((p, idx) => {
-                                const total = visitorsData?.recentVisitorLogs?.length || 1;
-                                const pct = Math.round((p.count / total) * 100);
+                                const total =
+                                  visitorsData?.filteredSummary?.total ||
+                                  (visitorTimeRange === 'all' ? visitorsData?.summary?.totalStoredSessions : 0) ||
+                                  visitorsData?.recentVisitorLogs?.length ||
+                                  1;
+                                const pct = Math.min(100, Math.round((p.count / total) * 100));
                                 return (
                                   <div key={idx} className="space-y-1">
                                     <div className="flex items-center justify-between text-xs font-semibold">
@@ -2476,8 +2504,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           <div className="space-y-2">
                             {visitorsData?.topCountries && visitorsData.topCountries.length > 0 ? (
                               visitorsData.topCountries.slice(0, 5).map((c, idx) => {
-                                const total = visitorsData?.recentVisitorLogs?.length || 1;
-                                const pct = Math.round((c.count / total) * 100);
+                                const total =
+                                  visitorsData?.filteredSummary?.total ||
+                                  (visitorTimeRange === 'all' ? visitorsData?.summary?.totalStoredSessions : 0) ||
+                                  visitorsData?.recentVisitorLogs?.length ||
+                                  1;
+                                const pct = Math.min(100, Math.round((c.count / total) * 100));
                                 return (
                                   <div key={idx} className="space-y-1">
                                     <div className="flex items-center justify-between text-xs font-semibold">

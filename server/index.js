@@ -4531,6 +4531,7 @@ app.get('/api/admin/visitors', async (req, res) => {
     const [
       [baseRows],
       [[summaryCounts]],
+      [[filteredCounts]],
       [dailyTrend],
       [topPages],
       [topCountries],
@@ -4555,9 +4556,20 @@ app.get('/api/admin/visitors', async (req, res) => {
           SUM(IF(is_registered = 0, 1, 0)) as guestTotal,
           SUM(IF(device_type = 'Desktop', 1, 0)) as desktopTotal,
           SUM(IF(device_type IN ('Mobile', 'Tablet'), 1, 0)) as mobileTotal,
-          AVG(duration_seconds) as avgDurationSeconds
+          AVG(LEAST(GREATEST(COALESCE(duration_seconds, 0), 0), 7200)) as avgDurationSeconds
         FROM visitor_logs
       `, [todayStart, yesterdayStart, yesterdayEnd, sevenDaysAgo, thirtyDaysAgo]),
+      pool.query(`
+        SELECT
+          COUNT(*) as total,
+          SUM(IF(is_registered = 1, 1, 0)) as registered,
+          SUM(IF(is_registered = 0, 1, 0)) as guests,
+          SUM(IF(device_type = 'Desktop', 1, 0)) as desktop,
+          SUM(IF(device_type IN ('Mobile', 'Tablet'), 1, 0)) as mobile,
+          AVG(LEAST(GREATEST(COALESCE(duration_seconds, 0), 0), 7200)) as avgDurationSeconds
+        FROM visitor_logs
+        ${whereClause}
+      `, whereParams),
       pool.query(`
         SELECT 
           LEFT(last_seen, 10) as date,
@@ -4635,16 +4647,24 @@ app.get('/api/admin/visitors', async (req, res) => {
         durationSeconds: r.duration_seconds || 0
       })),
       summary: {
-        totalStoredSessions: summaryCounts?.totalStoredSessions || 0,
-        todayCount: summaryCounts?.todayCount || 0,
-        yesterdayCount: summaryCounts?.yesterdayCount || 0,
-        last7DaysCount: summaryCounts?.last7DaysCount || 0,
-        last30DaysCount: summaryCounts?.last30DaysCount || 0,
-        registeredTotal: summaryCounts?.registeredTotal || 0,
-        guestTotal: summaryCounts?.guestTotal || 0,
-        desktopTotal: summaryCounts?.desktopTotal || 0,
-        mobileTotal: summaryCounts?.mobileTotal || 0,
-        avgDurationSeconds: Math.round(summaryCounts?.avgDurationSeconds || 0)
+        totalStoredSessions: Number(summaryCounts?.totalStoredSessions || 0),
+        todayCount: Number(summaryCounts?.todayCount || 0),
+        yesterdayCount: Number(summaryCounts?.yesterdayCount || 0),
+        last7DaysCount: Number(summaryCounts?.last7DaysCount || 0),
+        last30DaysCount: Number(summaryCounts?.last30DaysCount || 0),
+        registeredTotal: Number(summaryCounts?.registeredTotal || 0),
+        guestTotal: Number(summaryCounts?.guestTotal || 0),
+        desktopTotal: Number(summaryCounts?.desktopTotal || 0),
+        mobileTotal: Number(summaryCounts?.mobileTotal || 0),
+        avgDurationSeconds: Math.round(Number(summaryCounts?.avgDurationSeconds || 0))
+      },
+      filteredSummary: {
+        total: Number(filteredCounts?.total || 0),
+        registered: Number(filteredCounts?.registered || 0),
+        guests: Number(filteredCounts?.guests || 0),
+        desktop: Number(filteredCounts?.desktop || 0),
+        mobile: Number(filteredCounts?.mobile || 0),
+        avgDurationSeconds: Math.round(Number(filteredCounts?.avgDurationSeconds || 0))
       },
       dailyTrend,
       topPages,
