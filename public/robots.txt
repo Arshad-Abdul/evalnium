@@ -49,3 +49,4 @@ Disallow: /admin
 
 # Sitemap & AI Index
 Sitemap: https://evalnium.com/sitemap.xml
+# LLMs / AI Search Index: https://evalnium.com/llms.txt

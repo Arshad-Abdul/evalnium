@@ -1,37 +1,39 @@
-# Evalnium — Library & Information Science (LIS) CBT Mock Test Platform
+# Evalnium — Library & Information Science (LIS) CBT Mock Tests, Study Portal & LIS Jobs
 
-> Evalnium (https://evalnium.com) is India's dedicated Computer-Based Testing (CBT) mock examination and assessment platform for Library and Information Science (LIS) competitive exams, built by Arshad Abdul (Library Assistant, IIT Hyderabad).
+> Evalnium (https://evalnium.com) is India's dedicated Computer-Based Testing (CBT) mock examination, LIS study resources, and verified Library Science job notification platform, built by Arshad Abdul (Library Assistant, IIT Hyderabad).
 
 ## Overview
-Evalnium provides an authentic NTA-style CBT exam interface for Library & Information Science students, researchers, and working library professionals preparing for national and state-level librarian recruitments.
+Evalnium provides an authentic NTA-style CBT exam interface, curated UGC NET LIS Units 1–10 syllabus and book guides, and live Library & Information Science recruitment notifications for students, researchers, and working library professionals across India.
 
-## Examinations Covered
-- **UGC NET / JRF** (Paper II – Library & Information Science)
-- **KVS & NVS Librarian** Recruitment Exams
+## Examinations & Degrees Covered
+- **UGC NET / JRF** (Paper I & Paper II – Library & Information Science, Code 59)
+- **KVS, NVS, DSSSB, EMRS, RSMSSB, RPSC, MPPSC, UPPSC, and Bihar Librarian** Recruitment Exams
 - **State SET / SLET** (Library & Information Science)
-- **Central & State University** Librarian, Assistant Librarian, Library Assistant, and Library Trainee / YLA Exams (IITs, NITs, DU, BBAU, Central Universities)
-- **BLIS & MLIS** Academic Practice & Revision Quizzes
+- **Central & State University / IIT / NIT / DRDO / ISRO** Librarian, Deputy Librarian, Assistant Librarian, College Librarian, Library Assistant, Knowledge Resource Centre (KRC), and Library Trainee Exams
+- **DLIS, BLIS, MLIS, CUET PG LIS, IGNOU BLIS/MLIS, Delhi University LIS, and PhD LIS** Preparation
 
-## Core Capabilities
-- **Authentic CBT Simulation**: Question palette, Mark for Review, Clear Response, and realistic exam navigation.
-- **Bilingual Support**: Instant English & Hindi question/option switching where available.
-- **Flexible Timing Modes**: Full-exam countdown, sectional timers, and per-question timers.
-- **Instant Analytics & Rankings**: Automated scorecards, detailed answer explanations, All-India leaderboards, and shareable practice certificates.
-- **Doubts Hub**: Community Q&A and discussion forum for tricky LIS concepts and previous year questions (PYQs).
-- **Free Access**: Core mock tests and PYQ practice sets are free for LIS aspirants.
+## Core LIS Subjects & Standards Covered
+- S. R. Ranganathan's Five Laws of Library Science, Library Legislation, IFLA, ILA, RRRLF, National Library of India, National Library Week
+- Knowledge Organization: Colon Classification (CC), Dewey Decimal Classification (DDC 23rd Ed.), UDC, AACR2, RDA, MARC 21, Dublin Core, OPAC
+- Library Automation & Digital Libraries: Koha, DSpace, SOUL, INFLIBNET, DELNET, AI in Libraries, Institutional Repositories
+- Research Methodology, Bibliometrics, Scientometrics, Altmetrics, and Information Sources & Services
+
+## Core Platform Capabilities
+- **Authentic CBT Simulation**: Question palette, Mark for Review, Clear Response, bilingual English & Hindi switching, and sectional/per-question timers.
+- **Instant Analytics & Rankings**: Automated scorecards, detailed answer explanations, All-India leaderboards, and verified practice certificates.
+- **LIS Jobs & Events Portal**: Verified Librarian, Assistant Librarian, Deputy Librarian, Library Assistant, and IIT/NIT Library Trainee vacancies, walk-in interviews, admissions, and LIS conferences.
+- **Doubts Hub**: Community Q&A and discussion forum for tricky LIS MCQs and previous year questions (PYQs).
+- **Free Access**: Core mock tests, PYQ question bank, resources, and job alerts are free for LIS aspirants.
 
 ## Key URLs
 - Home: https://evalnium.com/
 - Exam Catalog & Mock Tests: https://evalnium.com/exams
+- LIS Jobs, Librarian Vacancies, Traineeships & Conferences: https://evalnium.com/jobs
 - LIS Books, UGC NET Units 1–10 Syllabus & Study Guides: https://evalnium.com/resources
 - All-India Rankings & Leaderboard: https://evalnium.com/rankings
 - LIS Doubts & Discussions Hub: https://evalnium.com/doubts
 - About Evalnium & Author: https://evalnium.com/about
-- XML Sitemap (all published exams): https://evalnium.com/sitemap.xml
+- XML Sitemap (all published exams & jobs): https://evalnium.com/sitemap.xml
 
-## Frequently Asked Questions
-- **What is Evalnium?** Evalnium is a specialized online CBT mock test platform for Library & Information Science exams such as UGC NET LIS, KVS Librarian, NVS Librarian, and SET.
-- **Is Evalnium free?** Yes, Evalnium offers free mock tests, PYQ practice papers, leaderboards, and practice certificates for LIS candidates.
-- **Does Evalnium support Hindi and English?** Yes, Evalnium supports bilingual (English and Hindi) question rendering on supported tests.
-- **Contact**: evalniumlis@gmail.com
-
+## Contact
+- Email: evalniumlis@gmail.com
