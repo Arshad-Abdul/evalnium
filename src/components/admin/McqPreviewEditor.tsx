@@ -97,6 +97,9 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
   const [quizType, setQuizType] = useState<'practice' | 'live_contest' | 'scheduled_unlock' | 'unranked_practice'>(parseResult.quizType || 'practice');
   const [scheduledStartDateTime, setScheduledStartDateTime] = useState<string>(parseResult.scheduledStartDateTime || '');
   const [scheduledEndDateTime, setScheduledEndDateTime] = useState<string>(parseResult.scheduledEndDateTime || '');
+  const [contestEndBehavior, setContestEndBehavior] = useState<'strict_cutoff' | 'allow_full_duration'>(
+    parseResult.contestEndBehavior === 'strict_cutoff' ? 'strict_cutoff' : 'allow_full_duration'
+  );
   const [defaultLanguageMode, setDefaultLanguageMode] = useState<'en' | 'hi' | 'dual'>(parseResult.defaultLanguageMode || 'en');
   const [publishAt, setPublishAt] = useState<string>(parseResult.publishAt || '');
   const [publishMode, setPublishMode] = useState<'immediate' | 'scheduled' | 'draft'>(() => {
@@ -507,6 +510,7 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
       quizType,
       scheduledStartDateTime: (quizType === 'practice' || quizType === 'unranked_practice') ? undefined : (scheduledStartDateTime || undefined),
       scheduledEndDateTime: quizType === 'live_contest' ? (scheduledEndDateTime || undefined) : undefined,
+      contestEndBehavior: quizType === 'live_contest' ? contestEndBehavior : undefined,
       publishAt: activeMode === 'scheduled' ? (publishAt || undefined) : undefined,
       customBadge: customBadge.trim() || undefined,
       badgeExpiresAt: badgeExpiresAt || undefined,
@@ -1354,7 +1358,55 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
                     </span>
                   </div>
                 )}
-                <p className="text-[10px] text-slate-500 mt-1 font-medium">Exam portal locks permanently for new submissions after this time.</p>
+                <p className="text-[10px] text-slate-500 mt-1 font-medium">New entries stop after this time. Choose closing rule below.</p>
+              </div>
+
+              {/* Admin Control: Contest Closing Behavior (Option A vs Option B) */}
+              <div className="md:col-span-2 p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                <label className="block text-[11px] font-bold text-slate-800 uppercase tracking-wider">
+                  Closing Time Rule (For Candidates Already Taking the Exam)
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setContestEndBehavior('allow_full_duration')}
+                    className={`text-left p-3 rounded-lg border transition-all cursor-pointer ${
+                      contestEndBehavior === 'allow_full_duration'
+                        ? 'bg-indigo-50 border-indigo-500 ring-1 ring-indigo-500'
+                        : 'bg-white border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-900">Allow Full Exam Duration</span>
+                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        Recommended
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">
+                      Entry closes at End Time, but candidates who started before closing time get their full {timeLimitMinutes || 60} mins to finish and submit.
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setContestEndBehavior('strict_cutoff')}
+                    className={`text-left p-3 rounded-lg border transition-all cursor-pointer ${
+                      contestEndBehavior === 'strict_cutoff'
+                        ? 'bg-rose-50 border-rose-500 ring-1 ring-rose-500'
+                        : 'bg-white border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-900">Strict Hard Cutoff</span>
+                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 border border-rose-200">
+                        Auto-Submit
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">
+                      Everyone&apos;s timer caps at the exact Closing Time and auto-submits sharply when the contest window closes.
+                    </p>
+                  </button>
+                </div>
               </div>
 
               {/* Date Conflict Alert Banner */}

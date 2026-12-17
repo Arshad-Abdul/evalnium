@@ -794,6 +794,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         quizType: quiz.quizType,
         scheduledStartDateTime: quiz.scheduledStartDateTime,
         scheduledEndDateTime: quiz.scheduledEndDateTime,
+        contestEndBehavior: quiz.contestEndBehavior || 'allow_full_duration',
         publishAt: quiz.publishAt,
         customBadge: quiz.customBadge,
         badgeExpiresAt: quiz.badgeExpiresAt,

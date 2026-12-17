@@ -98,6 +98,7 @@ export interface Quiz {
   showBadge?: boolean; // Card toggle: show/hide badge (default true)
   showCountdown?: boolean; // Card toggle: show/hide countdown timer (default true)
   showDates?: boolean; // Card toggle: show/hide dates on card (default true)
+  contestEndBehavior?: 'strict_cutoff' | 'allow_full_duration'; // Live contest closing rule
 
 }
 export interface UserAnswer {
@@ -191,6 +192,7 @@ export interface ParseResult {
   showBadge?: boolean;
   showCountdown?: boolean;
   showDates?: boolean;
+  contestEndBehavior?: 'strict_cutoff' | 'allow_full_duration';
 
   questions: ParsedQuestion[];
   errors: string[];

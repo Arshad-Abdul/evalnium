@@ -258,6 +258,48 @@ export const QuizInstructionsModal: React.FC<QuizInstructionsModalProps> = ({
             </div>
           </div>
 
+          {/* Live Contest Closing Policy Notice (Option A vs Option B) */}
+          {quiz.quizType === 'live_contest' && quiz.scheduledEndDateTime && !isContestEnded && (() => {
+            const isStrictCutoff = quiz.contestEndBehavior === 'strict_cutoff';
+            const endDateStr = new Date(endMs || quiz.scheduledEndDateTime).toLocaleString('en-IN', {
+              day: 'numeric',
+              month: 'short',
+              hour: '2-digit',
+              minute: '2-digit',
+              timeZone: 'Asia/Kolkata',
+            });
+            const minsUntilClose = endMs > now ? Math.max(1, Math.floor((endMs - now) / 60000)) : 0;
+            const isCappedNow = isStrictCutoff && !isUntimed && minsUntilClose > 0 && minsUntilClose < quiz.timeLimitMinutes;
+
+            return (
+              <div className={`p-3 rounded-xl border text-xs flex items-start gap-2.5 ${
+                isStrictCutoff
+                  ? 'bg-rose-50/80 border-rose-200 text-rose-900'
+                  : 'bg-indigo-50/70 border-indigo-200 text-indigo-900'
+              }`}>
+                <Clock className={`w-4 h-4 shrink-0 mt-0.5 ${isStrictCutoff ? 'text-rose-600' : 'text-indigo-600'}`} />
+                <div className="space-y-0.5 leading-relaxed">
+                  <span className="font-bold block">
+                    {isStrictCutoff ? 'Strict Cutoff Contest Window' : 'Full Exam Duration Guaranteed'}
+                  </span>
+                  {isStrictCutoff ? (
+                    <span className="text-[11px] block">
+                      This contest closes sharply at <strong>{endDateStr} IST</strong> and auto-submits at closing time.
+                      {isCappedNow && (
+                        <> Only <strong>{minsUntilClose} mins</strong> remain before cutoff — your exam timer will be capped to {minsUntilClose} mins.</>
+                      )}
+                    </span>
+                  ) : (
+                    <span className="text-[11px] block">
+                      Entry closes at <strong>{endDateStr} IST</strong>. Once you start before closing time, you will receive the full{' '}
+                      <strong>{isUntimed ? 'assessment window' : `${quiz.timeLimitMinutes} minutes`}</strong> to complete and submit your paper.
+                    </span>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+
           {/* Configured Exam Settings & Rules Grid (All 11+ Granular Settings) */}
           <div className="p-4 rounded-xl bg-slate-50/80 border border-slate-200 space-y-3">
             <h4 className="font-bold text-slate-900 flex items-center gap-1.5 text-xs uppercase tracking-wide">

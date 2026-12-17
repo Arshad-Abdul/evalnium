@@ -7,6 +7,7 @@ import { QuestionCard } from '../exam/QuestionCard';
 import { ProctoringMonitor } from '../exam/ProctoringMonitor';
 import { useAuth } from '../../context/AuthContext';
 import { ForensicWatermark } from '../common/AntiPiracyGuard';
+import { parseISTDateMs } from '../../utils/countdown';
 
 interface ExamRunnerProps {
   quiz: Quiz;
@@ -27,6 +28,7 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
   const sessionKey = `evalnium_live_exam_${currentUser?.email || candidateName || 'guest'}_${quiz.id}`;
   const isSubmittingRef = React.useRef(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const [examStartTime] = useState<number>(() => {
     if (!isPreview) {
@@ -208,30 +210,49 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
   const activeQuestionsCountRef = React.useRef(activeQuestions.length);
   activeQuestionsCountRef.current = activeQuestions.length;
 
+  const endServerSession = useCallback(() => {
+    if (isPreview) return;
+    fetch('/api/sessions/end', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      keepalive: true,
+      body: JSON.stringify({
+        quizId: quiz.id,
+        candidateName: candidateName || currentUser?.name || 'Candidate',
+        candidateEmail: currentUser?.email || null,
+      }),
+    }).catch(() => {});
+  }, [isPreview, quiz.id, candidateName, currentUser?.name, currentUser?.email]);
+
   const handleForceSubmit = useCallback(() => {
     if (isSubmittingRef.current) return;
     isSubmittingRef.current = true;
     setIsSubmitting(true);
+    setSubmitError(null);
     const result = calculateResultsRef.current?.();
     if (result) {
       Promise.resolve(onFinishExam(result))
         .then((ok) => {
           if (ok !== false) {
+            endServerSession();
             clearSession();
           } else {
             isSubmittingRef.current = false;
             setIsSubmitting(false);
+            setSubmitError('Unable to submit your exam to the server. Your answers are safely saved — please click Retry Submit.');
           }
         })
         .catch(() => {
           isSubmittingRef.current = false;
           setIsSubmitting(false);
+          setSubmitError('Network error while submitting your exam. Your answers are safely saved — please click Retry Submit.');
         });
     } else {
       isSubmittingRef.current = false;
       setIsSubmitting(false);
     }
-  }, [clearSession, onFinishExam]);
+  }, [clearSession, endServerSession, onFinishExam]);
 
   // Keep handleForceSubmitRef in sync after it's defined
   handleForceSubmitRef.current = handleForceSubmit;
@@ -488,10 +509,22 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
     }
 
     let timer: ReturnType<typeof setInterval> | null = null;
+    const contestCutoffMs =
+      quiz.quizType === 'live_contest' &&
+      quiz.contestEndBehavior === 'strict_cutoff' &&
+      quiz.scheduledEndDateTime
+        ? parseISTDateMs(quiz.scheduledEndDateTime)
+        : 0;
+
     const updateTimer = () => {
-      const elapsedSeconds = Math.floor((Date.now() - examStartTime) / 1000);
-      const totalLimitSeconds = quiz.timeLimitMinutes * 60;
-      const remaining = Math.max(0, totalLimitSeconds - elapsedSeconds);
+      const nowMs = Date.now();
+      const totalLimitMs = quiz.timeLimitMinutes * 60 * 1000;
+      const personalDeadlineMs = examStartTime + totalLimitMs;
+      const effectiveDeadlineMs =
+        contestCutoffMs > 0 && !isNaN(contestCutoffMs)
+          ? Math.min(personalDeadlineMs, contestCutoffMs)
+          : personalDeadlineMs;
+      const remaining = Math.max(0, Math.ceil((effectiveDeadlineMs - nowMs) / 1000));
       setTimeRemainingSeconds(remaining);
 
       if (remaining <= 0) {
@@ -509,7 +542,7 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
     return () => {
       if (timer) clearInterval(timer);
     };
-  }, [examStartTime, quiz.timeLimitMinutes, isUntimed, handleForceSubmit]);
+  }, [examStartTime, quiz.timeLimitMinutes, quiz.quizType, quiz.contestEndBehavior, quiz.scheduledEndDateTime, isUntimed, handleForceSubmit]);
 
   // Keep latest live exam state in a ref so the 10s heartbeat interval is never torn down on 1s ticks
   const heartbeatStateRef = React.useRef({ timeRemainingSeconds, userAnswers, tabSwitchCount });
@@ -906,36 +939,27 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
     if (isSubmittingRef.current) return;
     isSubmittingRef.current = true;
     setIsSubmitting(true);
-    if (!isPreview) {
-      fetch('/api/sessions/end', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        keepalive: true,
-        body: JSON.stringify({
-          quizId: quiz.id,
-          candidateName: candidateName || currentUser?.name || 'Candidate',
-          candidateEmail: currentUser?.email || null,
-        }),
-      }).catch(() => {});
-    }
+    setSubmitError(null);
     setShowSubmitModal(false);
     setShowExitPromptModal(false);
     const result = calculateResults();
     Promise.resolve(onFinishExam(result))
       .then((ok) => {
         if (ok !== false) {
+          endServerSession();
           clearSession();
         } else {
           isSubmittingRef.current = false;
           setIsSubmitting(false);
+          setSubmitError('Unable to submit your exam to the server. Your answers are safely saved — please check your connection or click Retry Submit.');
         }
       })
       .catch(() => {
         isSubmittingRef.current = false;
         setIsSubmitting(false);
+        setSubmitError('Network error while submitting your exam. Your answers are safely saved — please click Retry Submit.');
       });
-  }, [calculateResults, clearSession, onFinishExam, isPreview, quiz.id, candidateName, currentUser?.name, currentUser?.email]);
+  }, [calculateResults, clearSession, endServerSession, onFinishExam]);
 
   const answeredCount = Object.values(userAnswers).filter((a) => {
     if (a.selectedOptionIds && a.selectedOptionIds.length > 0) return true;
@@ -981,6 +1005,24 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
           }
         }}
       />
+
+      {/* Visible Submission Error Alert inside ExamRunner (never hidden behind sticky header) */}
+      {submitError && (
+        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-300 text-rose-900 text-xs font-semibold flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-sm">
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+            <span>{submitError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={handleConfirmSubmit}
+            disabled={isSubmitting}
+            className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shrink-0 cursor-pointer disabled:opacity-50"
+          >
+            Retry Submit
+          </button>
+        </div>
+      )}
 
       {/* Live AI Proctoring Radar & Anti-Cheating Monitor */}
       {!isPreview && Boolean(quiz.enableAntiCheating) && (
