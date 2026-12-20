@@ -249,33 +249,33 @@ export const RevisionHubView: React.FC<RevisionHubViewProps> = ({
       </div>
 
       {/* Revision Hub Mode Switcher: Saved Bookmarks vs Auto Mistake Notebook */}
-      <div className="bg-white border border-slate-200 rounded-xl p-1.5 inline-flex items-center gap-1.5 shadow-2xs">
+      <div className="bg-white border border-slate-200 rounded-xl p-1.5 grid grid-cols-2 sm:inline-flex w-full sm:w-auto items-center gap-1.5 shadow-2xs">
         <button
           type="button"
           onClick={() => setActiveHubTab('bookmarks')}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+          className={`inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 sm:py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer min-w-0 ${
             activeHubTab === 'bookmarks'
               ? 'bg-slate-900 text-white shadow-2xs'
               : 'text-slate-600 hover:bg-slate-100'
           }`}
         >
-          <Bookmark className="w-4 h-4" />
-          <span>Saved Bookmarks</span>
-          <span className={`text-[11px] px-1.5 py-0.2 rounded font-mono ${activeHubTab === 'bookmarks' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'}`}>
+          <Bookmark className="w-4 h-4 shrink-0" />
+          <span className="truncate">Bookmarks</span>
+          <span className={`text-[11px] px-1.5 py-0.2 rounded font-mono shrink-0 ${activeHubTab === 'bookmarks' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'}`}>
             {entries.length}
           </span>
         </button>
         <button
           type="button"
           onClick={() => setActiveHubTab('mistakes')}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+          className={`inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 sm:py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer min-w-0 ${
             activeHubTab === 'mistakes'
               ? 'bg-slate-900 text-white shadow-2xs'
               : 'text-slate-600 hover:bg-slate-100'
           }`}
         >
-          <RotateCcw className="w-4 h-4" />
-          <span>Mistake Notebook</span>
+          <RotateCcw className="w-4 h-4 shrink-0" />
+          <span className="truncate">Mistake Notebook</span>
         </button>
       </div>
 

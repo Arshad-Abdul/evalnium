@@ -266,7 +266,7 @@ export const MistakeNotebookManager: React.FC = () => {
       )}
 
       {/* Sub-tab Switcher */}
-      <div className="bg-white border border-slate-200 rounded-xl p-1.5 inline-flex flex-wrap items-center gap-1.5">
+      <div className="bg-white border border-slate-200 rounded-xl p-1.5 flex w-full sm:w-auto sm:inline-flex items-center gap-1.5 overflow-x-auto">
         {([
           { id: 'analytics', label: 'Analytics & Hardest Qs', icon: BarChart3 },
           { id: 'students', label: `Student Ledger (${overview?.students.length || 0})`, icon: Users },
@@ -277,11 +277,11 @@ export const MistakeNotebookManager: React.FC = () => {
             <button
               key={t.id}
               onClick={() => setSubTab(t.id)}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-colors ${
+              className={`inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 rounded-lg text-xs font-bold transition-colors shrink-0 ${
                 subTab === t.id ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
               }`}
             >
-              <Icon className="w-3.5 h-3.5" />
+              <Icon className="w-3.5 h-3.5 shrink-0" />
               {t.label}
             </button>
           );
@@ -324,14 +324,14 @@ export const MistakeNotebookManager: React.FC = () => {
                 <h3 className="text-sm font-bold text-slate-900">Most Missed Questions (Portal-Wide Intelligence)</h3>
                 <p className="text-xs text-slate-500">Questions where the highest number of students made mistakes — great for identifying tough topics or verifying answer keys.</p>
               </div>
-              <div className="relative min-w-[220px]">
+              <div className="relative w-full sm:w-64">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={hardestSearch}
                   onChange={(e) => setHardestSearch(e.target.value)}
                   placeholder="Filter questions or exams..."
-                  className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg"
+                  className="w-full pl-8 pr-3 py-2 sm:py-1.5 text-base sm:text-xs bg-slate-50 border border-slate-200 rounded-lg"
                 />
               </div>
             </div>
@@ -458,14 +458,14 @@ export const MistakeNotebookManager: React.FC = () => {
               <h3 className="text-sm font-bold text-slate-900">Student-Wise Mistake Ledger</h3>
               <p className="text-xs text-slate-500">Click Inspect to view any student&apos;s exact wrong questions, last chosen options, and re-test history.</p>
             </div>
-            <div className="relative min-w-[220px]">
+            <div className="relative w-full sm:w-64">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={studentSearch}
                 onChange={(e) => setStudentSearch(e.target.value)}
                 placeholder="Search student name or email..."
-                className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg"
+                className="w-full pl-8 pr-3 py-2 sm:py-1.5 text-base sm:text-xs bg-slate-50 border border-slate-200 rounded-lg"
               />
             </div>
           </div>
@@ -548,13 +548,13 @@ export const MistakeNotebookManager: React.FC = () => {
               </label>
             ))}
 
-            <div className="grid grid-cols-2 gap-3 pt-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">Mastery Threshold</label>
                 <select
                   value={settingsForm.masteryThreshold}
                   onChange={(e) => setSettingsForm((p) => ({ ...p, masteryThreshold: Number(e.target.value) }))}
-                  className="w-full text-xs border border-slate-200 rounded-lg px-2.5 py-2 bg-slate-50"
+                  className="w-full text-base sm:text-xs border border-slate-200 rounded-lg px-2.5 py-2 bg-slate-50"
                 >
                   <option value={1}>1× Correct in Re-Test</option>
                   <option value={2}>2× Consecutive Correct</option>
@@ -569,7 +569,7 @@ export const MistakeNotebookManager: React.FC = () => {
                   max={100}
                   value={settingsForm.maxQuestionsPerRetest}
                   onChange={(e) => setSettingsForm((p) => ({ ...p, maxQuestionsPerRetest: Number(e.target.value) || 25 }))}
-                  className="w-full text-xs border border-slate-200 rounded-lg px-2.5 py-2 bg-slate-50"
+                  className="w-full text-base sm:text-xs border border-slate-200 rounded-lg px-2.5 py-2 bg-slate-50"
                 />
               </div>
             </div>
@@ -583,13 +583,13 @@ export const MistakeNotebookManager: React.FC = () => {
                 <h3 className="text-sm font-bold text-slate-900">Re-Test Rules &amp; Content Anti-Piracy</h3>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">Answer Reveal Mode</label>
                   <select
                     value={settingsForm.revealMode}
                     onChange={(e) => setSettingsForm((p) => ({ ...p, revealMode: e.target.value as 'instant' | 'end_of_test' }))}
-                    className="w-full text-xs border border-slate-200 rounded-lg px-2.5 py-2 bg-slate-50"
+                    className="w-full text-base sm:text-xs border border-slate-200 rounded-lg px-2.5 py-2 bg-slate-50"
                   >
                     <option value="instant">Instant Feedback + Explanation</option>
                     <option value="end_of_test">End-of-Test Review Only</option>
@@ -600,7 +600,7 @@ export const MistakeNotebookManager: React.FC = () => {
                   <select
                     value={settingsForm.timerMode}
                     onChange={(e) => setSettingsForm((p) => ({ ...p, timerMode: e.target.value as 'off' | 'per_question' | 'total' }))}
-                    className="w-full text-xs border border-slate-200 rounded-lg px-2.5 py-2 bg-slate-50"
+                    className="w-full text-base sm:text-xs border border-slate-200 rounded-lg px-2.5 py-2 bg-slate-50"
                   >
                     <option value="off">Untimed (Stress-Free)</option>
                     <option value="per_question">Per-Question Countdown</option>
@@ -618,7 +618,7 @@ export const MistakeNotebookManager: React.FC = () => {
                     max={300}
                     value={settingsForm.secondsPerQuestion}
                     onChange={(e) => setSettingsForm((p) => ({ ...p, secondsPerQuestion: Number(e.target.value) || 60 }))}
-                    className="w-full text-xs border border-slate-200 rounded-lg px-2.5 py-2 bg-slate-50"
+                    className="w-full text-base sm:text-xs border border-slate-200 rounded-lg px-2.5 py-2 bg-slate-50"
                   />
                 </div>
               )}
@@ -688,17 +688,17 @@ export const MistakeNotebookManager: React.FC = () => {
       {selectedStudent && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-2 sm:p-4">
           <div className="bg-white w-full max-w-4xl max-h-[90dvh] rounded-2xl border border-slate-200 shadow-2xl flex flex-col overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
-              <div>
-                <h3 className="text-sm sm:text-base font-bold text-slate-900">{selectedStudent.name}</h3>
-                <p className="text-xs text-slate-500">{selectedStudent.email} • {selectedStudent.items.length} mistakes • {selectedStudent.sessions.length} re-tests</p>
+            <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-200 flex items-center justify-between gap-2 bg-slate-50">
+              <div className="min-w-0 flex-1">
+                <h3 className="text-sm sm:text-base font-bold text-slate-900 truncate">{selectedStudent.name}</h3>
+                <p className="text-[11px] sm:text-xs text-slate-500 break-all sm:truncate">{selectedStudent.email} • {selectedStudent.items.length} mistakes • {selectedStudent.sessions.length} re-tests</p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                 <button
                   onClick={exportStudentCsv}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                  className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100"
                 >
-                  <Download className="w-3.5 h-3.5" /> Export CSV
+                  <Download className="w-3.5 h-3.5 shrink-0" /> <span className="hidden sm:inline">Export CSV</span><span className="sm:hidden">CSV</span>
                 </button>
                 <button
                   onClick={() => setSelectedStudent(null)}
