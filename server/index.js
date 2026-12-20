@@ -6816,14 +6816,13 @@ function formatRetestSessionRow(s) {
 
 function isQuizResultHiddenForMistakes(quizRow) {
   if (!quizRow) return false;
-  // If results are not shown immediately AND either release_results_after_close is off or contest is still open
-  const showImm = quizRow.show_results_immediately;
-  if (showImm === 0 || showImm === false) {
-    const releaseAfterClose = quizRow.release_results_after_close === 1 || quizRow.release_results_after_close === true;
-    if (!releaseAfterClose) return true;
-    if (quizRow.closes_at) {
-      const closeMs = new Date(quizRow.closes_at).getTime();
-      if (Number.isFinite(closeMs) && Date.now() < closeMs) return true;
+  if (quizRow.hide_result_questions === 1 || quizRow.hide_result_questions === true) {
+    return true;
+  }
+  if (quizRow.result_announcement_datetime) {
+    const releaseMs = new Date(quizRow.result_announcement_datetime).getTime();
+    if (Number.isFinite(releaseMs) && Date.now() < releaseMs) {
+      return true;
     }
   }
   return false;
@@ -6847,7 +6846,7 @@ async function collectMistakesFromSubmission({
   if (!normEmail) return 0;
 
   const [quizRows] = await pool.query(
-    'SELECT id, title, topic, show_results_immediately, release_results_after_close, closes_at FROM quizzes WHERE id = ? LIMIT 1',
+    'SELECT id, title, topic, hide_result_questions, result_announcement_datetime FROM quizzes WHERE id = ? LIMIT 1',
     [quizId]
   );
   if (quizRows.length === 0) return 0;
@@ -7631,7 +7630,9 @@ app.post('/api/admin/mistakes/backfill', authenticateAdmin, async (req, res) => 
           overrideSettings: backfillSettings,
         });
         totalMistakesSynced += count;
-      } catch { /* ignore individual quiz errors */ }
+      } catch (rowErr) {
+        console.error('[Backfill Mistake Row Error]:', r.id, rowErr.message);
+      }
     }
 
     recordAuditLog({
