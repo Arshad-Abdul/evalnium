@@ -1049,6 +1049,53 @@ async function initDatabase(retryCount = 0) {
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
     `);
 
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS user_mistakes (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        uid VARCHAR(120) NOT NULL,
+        candidate_email VARCHAR(255) NOT NULL,
+        candidate_name VARCHAR(255),
+        quiz_id VARCHAR(120) NOT NULL,
+        quiz_title VARCHAR(255),
+        question_id VARCHAR(120) NOT NULL,
+        question_json LONGTEXT NOT NULL,
+        last_selected_option VARCHAR(100) DEFAULT NULL,
+        wrong_count INT DEFAULT 1,
+        retest_attempts INT DEFAULT 0,
+        consecutive_correct INT DEFAULT 0,
+        status VARCHAR(20) DEFAULT 'active',
+        first_missed_at VARCHAR(50),
+        last_missed_at VARCHAR(50),
+        mastered_at VARCHAR(50) DEFAULT NULL,
+        UNIQUE KEY uniq_mistake_email_q (candidate_email, question_id),
+        INDEX idx_mistakes_uid_status (uid, status),
+        INDEX idx_mistakes_email_status (candidate_email, status),
+        INDEX idx_mistakes_question (question_id),
+        INDEX idx_mistakes_quiz (quiz_id)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `);
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS mistake_retest_sessions (
+        id VARCHAR(120) PRIMARY KEY,
+        uid VARCHAR(120) NOT NULL,
+        candidate_email VARCHAR(255) NOT NULL,
+        candidate_name VARCHAR(255),
+        quiz_filter VARCHAR(255) DEFAULT 'all',
+        total_questions INT DEFAULT 0,
+        correct_count INT DEFAULT 0,
+        wrong_count INT DEFAULT 0,
+        mastered_count INT DEFAULT 0,
+        accuracy INT DEFAULT 0,
+        time_spent_seconds INT DEFAULT 0,
+        answers_json LONGTEXT,
+        started_at VARCHAR(50),
+        completed_at VARCHAR(50),
+        INDEX idx_retest_email_completed (candidate_email, completed_at),
+        INDEX idx_retest_uid (uid)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `);
+
     // Check if banners initial seed has ever been executed
     // Once seed flag is set, user deletions are permanent and will NEVER be resurrected on server restart
     const [seedFlagRows] = await pool.query("SELECT setting_value FROM system_settings WHERE setting_key = 'banners_seed_completed'");
@@ -1899,6 +1946,7 @@ app.use('/api', (req, res, next) => {
       req.path.endsWith('/paper') ||
       req.path.endsWith('/review') ||
       req.path.startsWith('/bookmarks') ||
+      req.path.startsWith('/mistakes') ||
       req.path.startsWith('/discussions') ||
       (req.path.startsWith('/admin') && req.method !== 'GET');
 
@@ -3304,6 +3352,17 @@ async function autoFinalizeExpiredSession(session) {
     });
 
     console.log(`[Auto-Submit] Successfully auto-finalized expired exam session for ${session.candidateName} on quiz "${quiz.title}" (${computedPercentage}%)`);
+
+    if (session.candidateEmail) {
+      collectMistakesFromSubmission({
+        quizId: quiz.id,
+        quizTitle: quiz.title,
+        candidateEmail: session.candidateEmail,
+        candidateName: session.candidateName,
+        userAnswers: session.userAnswers || {},
+        ipAddress: '127.0.0.1',
+      }).catch(() => {});
+    }
   } catch (err) {
     console.error('[autoFinalizeExpiredSession error]:', err.message);
   }
@@ -5308,6 +5367,16 @@ app.post('/api/results', async (req, res) => {
           }
         })
         .catch(() => {});
+
+      // Non-blocking Auto Mistake Notebook collection (zero impact on submit latency)
+      collectMistakesFromSubmission({
+        quizId: r.quizId,
+        quizTitle: r.quizTitle,
+        candidateEmail: effectiveCandidateEmail,
+        candidateName: effectiveCandidateName,
+        userAnswers: r.userAnswers || {},
+        ipAddress: req.ip || '127.0.0.1',
+      }).catch(() => {});
     }
 
     res.json({
@@ -6631,6 +6700,951 @@ app.get('/api/admin/qotd/bank-search', authenticateAdmin, async (req, res) => {
       explanationHindi: r.explanation_hindi || null,
     }));
     return res.json(results);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// =========================================================================
+// AUTO MISTAKE NOTEBOOK (Wrong Questions Re-Practice & Full Admin Suite)
+// =========================================================================
+
+const DEFAULT_MISTAKE_SETTINGS = {
+  enabled: true,
+  autoCollectOnSubmit: true,
+  includeSkippedQuestions: false,
+  excludeHiddenResultQuizzes: true,
+  masteryThreshold: 1,
+  maxQuestionsPerRetest: 25,
+  shuffleQuestions: true,
+  shuffleOptions: true,
+  revealMode: 'instant', // 'instant' | 'end_of_test'
+  timerMode: 'off', // 'off' | 'per_question' | 'total'
+  secondsPerQuestion: 60,
+  lockOptionOnSelect: false,
+  allowStudentDismiss: true,
+  preventCopy: true,
+  preventScreenshot: true,
+  forensicWatermark: true,
+};
+
+let mistakeSettingsCache = null;
+
+function sanitizeMistakeSettings(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const threshold = Number(src.masteryThreshold);
+  const maxQ = Number(src.maxQuestionsPerRetest);
+  const secPerQ = Number(src.secondsPerQuestion);
+  return {
+    enabled: src.enabled !== false,
+    autoCollectOnSubmit: src.autoCollectOnSubmit !== false,
+    includeSkippedQuestions: src.includeSkippedQuestions === true,
+    excludeHiddenResultQuizzes: src.excludeHiddenResultQuizzes !== false,
+    masteryThreshold: [1, 2, 3].includes(threshold) ? threshold : DEFAULT_MISTAKE_SETTINGS.masteryThreshold,
+    maxQuestionsPerRetest: Number.isFinite(maxQ) ? Math.min(100, Math.max(5, Math.round(maxQ))) : DEFAULT_MISTAKE_SETTINGS.maxQuestionsPerRetest,
+    shuffleQuestions: src.shuffleQuestions !== false,
+    shuffleOptions: src.shuffleOptions !== false,
+    revealMode: src.revealMode === 'end_of_test' ? 'end_of_test' : 'instant',
+    timerMode: ['off', 'per_question', 'total'].includes(src.timerMode) ? src.timerMode : 'off',
+    secondsPerQuestion: Number.isFinite(secPerQ) ? Math.min(300, Math.max(15, Math.round(secPerQ))) : 60,
+    lockOptionOnSelect: src.lockOptionOnSelect === true,
+    allowStudentDismiss: src.allowStudentDismiss !== false,
+    preventCopy: src.preventCopy !== false,
+    preventScreenshot: src.preventScreenshot !== false,
+    forensicWatermark: src.forensicWatermark !== false,
+  };
+}
+
+async function getMistakeSettings() {
+  if (mistakeSettingsCache && Date.now() - mistakeSettingsCache.at < 30 * 1000) {
+    return mistakeSettingsCache.value;
+  }
+  try {
+    const [rows] = await pool.query("SELECT setting_value FROM system_settings WHERE setting_key = 'mistake_notebook_settings' LIMIT 1");
+    let parsed = {};
+    if (rows.length > 0 && rows[0].setting_value) {
+      try { parsed = JSON.parse(rows[0].setting_value); } catch { parsed = {}; }
+    }
+    const clean = sanitizeMistakeSettings(parsed);
+    mistakeSettingsCache = { at: Date.now(), value: clean };
+    return clean;
+  } catch {
+    return { ...DEFAULT_MISTAKE_SETTINGS };
+  }
+}
+
+function formatMistakeRow(r) {
+  let qObj = {};
+  try { qObj = JSON.parse(r.question_json || '{}'); } catch { qObj = {}; }
+  return {
+    id: r.id,
+    uid: r.uid,
+    candidateEmail: r.candidate_email,
+    candidateName: r.candidate_name || 'Student',
+    quizId: r.quiz_id,
+    quizTitle: r.quiz_title || 'Practice Assessment',
+    questionId: r.question_id,
+    question: qObj,
+    lastSelectedOption: r.last_selected_option || null,
+    wrongCount: Number(r.wrong_count || 1),
+    retestAttempts: Number(r.retest_attempts || 0),
+    consecutiveCorrect: Number(r.consecutive_correct || 0),
+    status: r.status || 'active',
+    firstMissedAt: r.first_missed_at || '',
+    lastMissedAt: r.last_missed_at || '',
+    masteredAt: r.mastered_at || null,
+  };
+}
+
+function formatRetestSessionRow(s) {
+  return {
+    id: s.id,
+    uid: s.uid,
+    candidateEmail: s.candidate_email,
+    candidateName: s.candidate_name || 'Student',
+    quizFilter: s.quiz_filter || 'all',
+    totalQuestions: Number(s.total_questions || 0),
+    correctCount: Number(s.correct_count || 0),
+    wrongCount: Number(s.wrong_count || 0),
+    masteredCount: Number(s.mastered_count || 0),
+    accuracy: Number(s.accuracy || 0),
+    timeSpentSeconds: Number(s.time_spent_seconds || 0),
+    startedAt: s.started_at || '',
+    completedAt: s.completed_at || '',
+  };
+}
+
+function isQuizResultHiddenForMistakes(quizRow) {
+  if (!quizRow) return false;
+  // If results are not shown immediately AND either release_results_after_close is off or contest is still open
+  const showImm = quizRow.show_results_immediately;
+  if (showImm === 0 || showImm === false) {
+    const releaseAfterClose = quizRow.release_results_after_close === 1 || quizRow.release_results_after_close === true;
+    if (!releaseAfterClose) return true;
+    if (quizRow.closes_at) {
+      const closeMs = new Date(quizRow.closes_at).getTime();
+      if (Number.isFinite(closeMs) && Date.now() < closeMs) return true;
+    }
+  }
+  return false;
+}
+
+async function collectMistakesFromSubmission({
+  quizId,
+  quizTitle,
+  candidateEmail,
+  candidateName,
+  userAnswers,
+  ipAddress = '127.0.0.1',
+  skipAuditLog = false,
+  overrideSettings = null,
+}) {
+  if (!quizId || !candidateEmail || !userAnswers || typeof userAnswers !== 'object') return 0;
+  const settings = overrideSettings || await getMistakeSettings();
+  if (!settings.enabled || !settings.autoCollectOnSubmit) return 0;
+
+  const normEmail = String(candidateEmail).toLowerCase().trim();
+  if (!normEmail) return 0;
+
+  const [quizRows] = await pool.query(
+    'SELECT id, title, topic, show_results_immediately, release_results_after_close, closes_at FROM quizzes WHERE id = ? LIMIT 1',
+    [quizId]
+  );
+  if (quizRows.length === 0) return 0;
+  const quiz = quizRows[0];
+
+  if (settings.excludeHiddenResultQuizzes && isQuizResultHiddenForMistakes(quiz)) {
+    return 0;
+  }
+
+  const [questionRows] = await pool.query('SELECT * FROM questions WHERE quiz_id = ?', [quizId]);
+  if (questionRows.length === 0) return 0;
+
+  const missedItems = [];
+  for (const q of questionRows) {
+    const uAns = userAnswers[q.id];
+    const qType = q.question_type || 'mcq';
+    let isCorrect = false;
+    let isSkipped = true;
+    let selectedLabel = null;
+
+    if (qType === 'msq') {
+      const selectedArr = Array.isArray(uAns?.selectedOptionIds)
+        ? uAns.selectedOptionIds.map((x) => String(x).trim().toUpperCase()).filter(Boolean)
+        : [];
+      let correctArr = [];
+      try {
+        const parsed = typeof q.correct_option_ids_json === 'string'
+          ? JSON.parse(q.correct_option_ids_json)
+          : q.correct_option_ids_json;
+        if (Array.isArray(parsed)) correctArr = parsed.map((x) => String(x).trim().toUpperCase()).filter(Boolean);
+      } catch { /* ignore */ }
+      if (correctArr.length === 0 && q.correct_option_id) {
+        correctArr = [String(q.correct_option_id).trim().toUpperCase()];
+      }
+      isSkipped = selectedArr.length === 0;
+      if (!isSkipped && correctArr.length > 0) {
+        const selSet = new Set(selectedArr);
+        const corSet = new Set(correctArr);
+        isCorrect = selSet.size === corSet.size && [...selSet].every((x) => corSet.has(x));
+        selectedLabel = [...selSet].sort().join(',');
+      }
+    } else {
+      const selected = uAns?.selectedOptionId || null;
+      isSkipped = selected === null || selected === undefined || String(selected).trim() === '';
+      if (!isSkipped && q.correct_option_id) {
+        selectedLabel = String(selected).trim().toUpperCase();
+        isCorrect = selectedLabel === String(q.correct_option_id).trim().toUpperCase();
+      }
+    }
+
+    if (isCorrect) continue;
+    if (isSkipped && !settings.includeSkippedQuestions) continue;
+    if (!q.correct_option_id && !q.correct_option_ids_json) continue;
+
+    missedItems.push({ q, selectedLabel: isSkipped ? 'SKIPPED' : selectedLabel });
+  }
+
+  if (missedItems.length === 0) return 0;
+
+  // Resolve UID from users table (fallback to email)
+  let resolvedUid = normEmail;
+  try {
+    const [uRows] = await pool.query('SELECT uid FROM users WHERE email = ? LIMIT 1', [normEmail]);
+    if (uRows.length > 0 && uRows[0].uid) resolvedUid = String(uRows[0].uid);
+  } catch { /* ignore */ }
+
+  // Batch fetch options for missed questions
+  const missedIds = missedItems.map((m) => m.q.id);
+  const optMap = new Map();
+  const [optRows] = await pool.query(
+    'SELECT question_id, option_letter, option_text FROM options WHERE question_id IN (?) ORDER BY option_letter ASC',
+    [missedIds]
+  );
+  for (const o of optRows) {
+    if (!optMap.has(o.question_id)) optMap.set(o.question_id, []);
+    optMap.get(o.question_id).push({ id: o.option_letter, text: o.option_text });
+  }
+
+  const nowIso = new Date().toISOString();
+  const effectiveTitle = quizTitle || quiz.title || 'Practice Assessment';
+
+  for (const { q, selectedLabel } of missedItems) {
+    let correctIdsArr = [];
+    try {
+      const parsed = typeof q.correct_option_ids_json === 'string'
+        ? JSON.parse(q.correct_option_ids_json)
+        : q.correct_option_ids_json;
+      if (Array.isArray(parsed)) correctIdsArr = parsed;
+    } catch { /* ignore */ }
+    if (correctIdsArr.length === 0 && q.correct_option_id) {
+      correctIdsArr = [q.correct_option_id];
+    }
+
+    const qSnapshot = {
+      id: q.id,
+      questionType: q.question_type || 'mcq',
+      questionText: q.question_text || q.question_english || '',
+      questionEnglish: q.question_english || q.question_text || '',
+      questionHindi: q.question_hindi || undefined,
+      options: optMap.get(q.id) || [],
+      correctOptionId: q.correct_option_id || correctIdsArr[0] || '',
+      correctOptionIds: correctIdsArr,
+      explanation: q.explanation || q.explanation_english || '',
+      explanationEnglish: q.explanation_english || q.explanation || '',
+      explanationHindi: q.explanation_hindi || undefined,
+      topic: q.topic || quiz.topic || 'General',
+      marks: Number(q.marks || 1),
+    };
+
+    await pool.query(
+      `INSERT INTO user_mistakes (
+        uid, candidate_email, candidate_name, quiz_id, quiz_title, question_id, question_json,
+        last_selected_option, wrong_count, retest_attempts, consecutive_correct, status,
+        first_missed_at, last_missed_at, mastered_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 0, 0, 'active', ?, ?, NULL)
+      ON DUPLICATE KEY UPDATE
+        uid = VALUES(uid),
+        candidate_name = COALESCE(NULLIF(VALUES(candidate_name), ''), candidate_name),
+        quiz_id = VALUES(quiz_id),
+        quiz_title = VALUES(quiz_title),
+        question_json = VALUES(question_json),
+        last_selected_option = VALUES(last_selected_option),
+        wrong_count = wrong_count + 1,
+        consecutive_correct = 0,
+        status = 'active',
+        last_missed_at = VALUES(last_missed_at),
+        mastered_at = NULL`,
+      [
+        resolvedUid,
+        normEmail,
+        candidateName || 'Student',
+        quizId,
+        effectiveTitle,
+        q.id,
+        JSON.stringify(qSnapshot),
+        selectedLabel,
+        nowIso,
+        nowIso,
+      ]
+    );
+  }
+
+  if (!skipAuditLog) {
+    recordAuditLog({
+      eventType: 'mistake_collected',
+      severity: 'info',
+      actorName: candidateName || 'Student',
+      actorEmail: normEmail,
+      actorRole: 'student',
+      actionTitle: `Auto-Collected ${missedItems.length} Mistake${missedItems.length > 1 ? 's' : ''}: "${effectiveTitle}"`,
+      detailsText: `Captured ${missedItems.length} wrong question(s) into ${candidateName || normEmail}'s Mistake Notebook for future 1-click re-practice.`,
+      ipAddress,
+    });
+  }
+
+  return missedItems.length;
+}
+
+const mistakesLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 60, message: 'Too many Mistake Notebook requests. Please slow down.' });
+
+// Student: Fetch own Mistake Notebook + settings + stats + recent re-test sessions
+app.get('/api/mistakes', async (req, res) => {
+  const candidate = getAuthenticatedCandidate(req);
+  if (!candidate || !candidate.email) {
+    return res.status(401).json({ error: 'Authentication required to access Mistake Notebook.' });
+  }
+  try {
+    const settings = await getMistakeSettings();
+    const normEmail = String(candidate.email).toLowerCase().trim();
+
+    if (!settings.enabled) {
+      return res.json({
+        settings,
+        stats: { activeCount: 0, masteredCount: 0, dismissedCount: 0, totalCount: 0, recoveryRate: 0, retestCount: 0, avgRetestAccuracy: 0 },
+        items: [],
+        recentSessions: [],
+      });
+    }
+
+    const [[mistakeRows], [sessionRows]] = await Promise.all([
+      pool.query(
+        'SELECT * FROM user_mistakes WHERE candidate_email = ? ORDER BY last_missed_at DESC LIMIT 500',
+        [normEmail]
+      ),
+      pool.query(
+        'SELECT * FROM mistake_retest_sessions WHERE candidate_email = ? ORDER BY completed_at DESC LIMIT 20',
+        [normEmail]
+      ),
+    ]);
+
+    const items = mistakeRows.map(formatMistakeRow);
+    const recentSessions = sessionRows.map(formatRetestSessionRow);
+
+    let activeCount = 0;
+    let masteredCount = 0;
+    let dismissedCount = 0;
+    for (const it of items) {
+      if (it.status === 'active') activeCount++;
+      else if (it.status === 'mastered') masteredCount++;
+      else if (it.status === 'dismissed') dismissedCount++;
+    }
+    const denominator = activeCount + masteredCount;
+    const recoveryRate = denominator > 0 ? Math.round((masteredCount / denominator) * 100) : 0;
+    const avgRetestAccuracy = recentSessions.length > 0
+      ? Math.round(recentSessions.reduce((acc, s) => acc + s.accuracy, 0) / recentSessions.length)
+      : 0;
+
+    return res.json({
+      settings,
+      stats: {
+        activeCount,
+        masteredCount,
+        dismissedCount,
+        totalCount: items.length,
+        recoveryRate,
+        retestCount: recentSessions.length,
+        avgRetestAccuracy,
+      },
+      items,
+      recentSessions,
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Student: Update status of own mistake ('active' | 'mastered' | 'dismissed')
+app.patch('/api/mistakes/:questionId/status', mistakesLimiter, async (req, res) => {
+  const candidate = getAuthenticatedCandidate(req);
+  if (!candidate || !candidate.email) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+  try {
+    const settings = await getMistakeSettings();
+    const normEmail = String(candidate.email).toLowerCase().trim();
+    const questionId = String(req.params.questionId || '').trim();
+    const status = String(req.body?.status || '').trim();
+    if (!['active', 'mastered', 'dismissed'].includes(status)) {
+      return res.status(400).json({ error: 'Invalid status value.' });
+    }
+    if (status === 'dismissed' && !settings.allowStudentDismiss) {
+      return res.status(403).json({ error: 'Dismissing mistakes is disabled by the administrator.' });
+    }
+
+    const nowIso = new Date().toISOString();
+    const masteredAt = status === 'mastered' ? nowIso : null;
+    const [result] = await pool.query(
+      'UPDATE user_mistakes SET status = ?, mastered_at = ?, consecutive_correct = ? WHERE candidate_email = ? AND question_id = ?',
+      [status, masteredAt, status === 'mastered' ? settings.masteryThreshold : 0, normEmail, questionId]
+    );
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ error: 'Mistake entry not found.' });
+    }
+
+    recordAuditLog({
+      eventType: 'mistake_status_changed',
+      severity: 'info',
+      actorName: candidate.name || 'Student',
+      actorEmail: normEmail,
+      actorRole: 'student',
+      actionTitle: `Mistake Marked as ${status.toUpperCase()} (${questionId})`,
+      detailsText: `Student updated mistake status for question ${questionId} to "${status}".`,
+      ipAddress: req.ip || '127.0.0.1',
+    });
+
+    return res.json({ success: true, questionId, status });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Student: Delete own mistake
+app.delete('/api/mistakes/:questionId', mistakesLimiter, async (req, res) => {
+  const candidate = getAuthenticatedCandidate(req);
+  if (!candidate || !candidate.email) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+  try {
+    const settings = await getMistakeSettings();
+    if (!settings.allowStudentDismiss) {
+      return res.status(403).json({ error: 'Removing mistakes is disabled by the administrator.' });
+    }
+    const normEmail = String(candidate.email).toLowerCase().trim();
+    const questionId = String(req.params.questionId || '').trim();
+    const [result] = await pool.query(
+      'DELETE FROM user_mistakes WHERE candidate_email = ? AND question_id = ?',
+      [normEmail, questionId]
+    );
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ error: 'Mistake entry not found.' });
+    }
+
+    recordAuditLog({
+      eventType: 'mistake_status_changed',
+      severity: 'info',
+      actorName: candidate.name || 'Student',
+      actorEmail: normEmail,
+      actorRole: 'student',
+      actionTitle: `Removed Mistake from Notebook (${questionId})`,
+      detailsText: `Student permanently removed question ${questionId} from their Mistake Notebook.`,
+      ipAddress: req.ip || '127.0.0.1',
+    });
+
+    return res.json({ success: true });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Student: Submit a 1-click Mistake Re-Test session
+app.post('/api/mistakes/retest/submit', mistakesLimiter, async (req, res) => {
+  const candidate = getAuthenticatedCandidate(req);
+  if (!candidate || !candidate.email) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+  try {
+    const settings = await getMistakeSettings();
+    if (!settings.enabled) {
+      return res.status(403).json({ error: 'Mistake Notebook is currently disabled.' });
+    }
+
+    const normEmail = String(candidate.email).toLowerCase().trim();
+    const uid = String(candidate.uid || normEmail);
+    const quizFilter = String(req.body?.quizFilter || 'all').slice(0, 250);
+    const timeSpentSeconds = Math.max(0, Math.round(Number(req.body?.timeSpentSeconds) || 0));
+    const startedAt = typeof req.body?.startedAt === 'string' ? req.body.startedAt : new Date().toISOString();
+    const answers = Array.isArray(req.body?.answers) ? req.body.answers : [];
+
+    if (answers.length === 0) {
+      return res.status(400).json({ error: 'No answers provided for Mistake Re-Test.' });
+    }
+
+    const qIds = [...new Set(answers.map((a) => String(a?.questionId || '').trim()).filter(Boolean))].slice(0, 120);
+    if (qIds.length === 0) {
+      return res.status(400).json({ error: 'Invalid question IDs.' });
+    }
+
+    const [mistakeRows] = await pool.query(
+      'SELECT * FROM user_mistakes WHERE candidate_email = ? AND question_id IN (?)',
+      [normEmail, qIds]
+    );
+    const mistakeByQid = new Map(mistakeRows.map((r) => [r.question_id, r]));
+
+    let correctCount = 0;
+    let wrongCount = 0;
+    let masteredCount = 0;
+    const nowIso = new Date().toISOString();
+    const evaluatedDetails = [];
+
+    for (const ans of answers) {
+      const qId = String(ans?.questionId || '').trim();
+      const row = mistakeByQid.get(qId);
+      if (!row) continue;
+
+      let qObj = {};
+      try { qObj = JSON.parse(row.question_json || '{}'); } catch { qObj = {}; }
+
+      const isMsq = qObj.questionType === 'multiple_select' || qObj.questionType === 'msq' || (Array.isArray(qObj.correctOptionIds) && qObj.correctOptionIds.length > 1);
+      let isCorrect = false;
+      let selectedLabel = null;
+
+      if (isMsq) {
+        const selArr = Array.isArray(ans?.selectedOptionIds)
+          ? ans.selectedOptionIds.map((x) => String(x).trim().toUpperCase()).filter(Boolean)
+          : (ans?.selectedOptionId ? [String(ans.selectedOptionId).trim().toUpperCase()] : []);
+        const corArr = Array.isArray(qObj.correctOptionIds) && qObj.correctOptionIds.length > 0
+          ? qObj.correctOptionIds.map((x) => String(x).trim().toUpperCase()).filter(Boolean)
+          : (qObj.correctOptionId ? [String(qObj.correctOptionId).trim().toUpperCase()] : []);
+        const selSet = new Set(selArr);
+        const corSet = new Set(corArr);
+        selectedLabel = [...selSet].sort().join(',') || null;
+        isCorrect = selSet.size > 0 && selSet.size === corSet.size && [...selSet].every((x) => corSet.has(x));
+      } else {
+        const sel = ans?.selectedOptionId ? String(ans.selectedOptionId).trim().toUpperCase() : null;
+        const cor = qObj.correctOptionId ? String(qObj.correctOptionId).trim().toUpperCase() : '';
+        selectedLabel = sel;
+        isCorrect = Boolean(sel && cor && sel === cor);
+      }
+
+      const prevStreak = Number(row.consecutive_correct || 0);
+      const nextStreak = isCorrect ? prevStreak + 1 : 0;
+      const becameMastered = isCorrect && nextStreak >= settings.masteryThreshold;
+      const nextStatus = becameMastered ? 'mastered' : 'active';
+
+      if (isCorrect) {
+        correctCount++;
+        if (becameMastered && row.status !== 'mastered') masteredCount++;
+        await pool.query(
+          `UPDATE user_mistakes
+           SET retest_attempts = retest_attempts + 1,
+               consecutive_correct = ?,
+               status = ?,
+               mastered_at = CASE WHEN ? = 'mastered' THEN COALESCE(mastered_at, ?) ELSE mastered_at END
+           WHERE id = ?`,
+          [nextStreak, nextStatus, nextStatus, nowIso, row.id]
+        );
+      } else {
+        wrongCount++;
+        await pool.query(
+          `UPDATE user_mistakes
+           SET retest_attempts = retest_attempts + 1,
+               wrong_count = wrong_count + 1,
+               consecutive_correct = 0,
+               status = 'active',
+               last_selected_option = COALESCE(?, last_selected_option),
+               last_missed_at = ?,
+               mastered_at = NULL
+           WHERE id = ?`,
+          [selectedLabel, nowIso, row.id]
+        );
+      }
+
+      evaluatedDetails.push({
+        questionId: qId,
+        selected: selectedLabel,
+        isCorrect,
+        nextStatus,
+        consecutiveCorrect: nextStreak,
+      });
+    }
+
+    const totalQuestions = correctCount + wrongCount;
+    const accuracy = totalQuestions > 0 ? Math.round((correctCount / totalQuestions) * 100) : 0;
+    const sessionId = `retest_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+
+    await pool.query(
+      `INSERT INTO mistake_retest_sessions (
+        id, uid, candidate_email, candidate_name, quiz_filter, total_questions,
+        correct_count, wrong_count, mastered_count, accuracy, time_spent_seconds,
+        answers_json, started_at, completed_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        sessionId, uid, normEmail, candidate.name || 'Student', quizFilter, totalQuestions,
+        correctCount, wrongCount, masteredCount, accuracy, timeSpentSeconds,
+        JSON.stringify(evaluatedDetails), startedAt, nowIso,
+      ]
+    );
+
+    recordAuditLog({
+      eventType: 'mistake_retest_completed',
+      severity: accuracy >= 70 ? 'success' : 'info',
+      actorName: candidate.name || 'Student',
+      actorEmail: normEmail,
+      actorRole: 'student',
+      actionTitle: `Mistake Re-Test Completed: ${candidate.name || normEmail} scored ${correctCount}/${totalQuestions} (${accuracy}%)`,
+      detailsText: `Filter: ${quizFilter} | Mastered: ${masteredCount} Qs | Wrong: ${wrongCount} Qs | Time: ${timeSpentSeconds}s | Threshold: ${settings.masteryThreshold}x correct.`,
+      ipAddress: req.ip || '127.0.0.1',
+    });
+
+    return res.json({
+      success: true,
+      session: {
+        id: sessionId,
+        uid,
+        candidateEmail: normEmail,
+        candidateName: candidate.name || 'Student',
+        quizFilter,
+        totalQuestions,
+        correctCount,
+        wrongCount,
+        masteredCount,
+        accuracy,
+        timeSpentSeconds,
+        startedAt,
+        completedAt: nowIso,
+      },
+      evaluatedDetails,
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Admin: Full Mistake Notebook Overview, Analytics, Hardest Questions & Student Ledger
+app.get('/api/admin/mistakes/overview', authenticateAdmin, async (req, res) => {
+  try {
+    const settings = await getMistakeSettings();
+
+    const [
+      [kpiRows],
+      [sessionKpiRows],
+      [hardestRows],
+      [quizRows],
+      [studentRows],
+      [studentSessionRows],
+      [recentSessionRows],
+    ] = await Promise.all([
+      pool.query(`
+        SELECT
+          COUNT(*) AS total_rows,
+          SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) AS active_count,
+          SUM(CASE WHEN status = 'mastered' THEN 1 ELSE 0 END) AS mastered_count,
+          COUNT(DISTINCT candidate_email) AS unique_students
+        FROM user_mistakes
+      `),
+      pool.query(`
+        SELECT
+          COUNT(*) AS total_sessions,
+          COALESCE(AVG(accuracy), 0) AS avg_accuracy,
+          COALESCE(SUM(mastered_count), 0) AS total_mastered_via_retest
+        FROM mistake_retest_sessions
+      `),
+      pool.query(`
+        SELECT
+          question_id,
+          MAX(quiz_id) AS quiz_id,
+          MAX(quiz_title) AS quiz_title,
+          MAX(question_json) AS question_json,
+          COUNT(DISTINCT candidate_email) AS unique_students,
+          SUM(wrong_count) AS total_wrongs,
+          SUM(CASE WHEN status = 'mastered' THEN 1 ELSE 0 END) AS mastered_students,
+          MAX(last_missed_at) AS last_missed_at
+        FROM user_mistakes
+        GROUP BY question_id
+        ORDER BY unique_students DESC, total_wrongs DESC
+        LIMIT 50
+      `),
+      pool.query(`
+        SELECT
+          quiz_id,
+          MAX(quiz_title) AS quiz_title,
+          COUNT(*) AS total_mistakes,
+          SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) AS active_mistakes,
+          SUM(CASE WHEN status = 'mastered' THEN 1 ELSE 0 END) AS mastered_mistakes,
+          COUNT(DISTINCT candidate_email) AS unique_students
+        FROM user_mistakes
+        GROUP BY quiz_id
+        ORDER BY total_mistakes DESC
+        LIMIT 50
+      `),
+      pool.query(`
+        SELECT
+          MAX(uid) AS uid,
+          candidate_email,
+          MAX(candidate_name) AS candidate_name,
+          SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) AS active_count,
+          SUM(CASE WHEN status = 'mastered' THEN 1 ELSE 0 END) AS mastered_count,
+          COUNT(*) AS total_count,
+          SUM(wrong_count) AS total_wrong_events,
+          MAX(last_missed_at) AS last_missed_at
+        FROM user_mistakes
+        GROUP BY candidate_email
+        ORDER BY active_count DESC, last_missed_at DESC
+        LIMIT 200
+      `),
+      pool.query(`
+        SELECT
+          candidate_email,
+          COUNT(*) AS retest_count,
+          COALESCE(AVG(accuracy), 0) AS avg_accuracy
+        FROM mistake_retest_sessions
+        GROUP BY candidate_email
+      `),
+      pool.query(`
+        SELECT * FROM mistake_retest_sessions ORDER BY completed_at DESC LIMIT 40
+      `),
+    ]);
+
+    const kpi = kpiRows[0] || {};
+    const skpi = sessionKpiRows[0] || {};
+    const totalActive = Number(kpi.active_count || 0);
+    const totalMastered = Number(kpi.mastered_count || 0);
+    const overallDenom = totalActive + totalMastered;
+
+    const sessionByEmail = new Map(
+      studentSessionRows.map((r) => [
+        String(r.candidate_email || '').toLowerCase(),
+        { retestCount: Number(r.retest_count || 0), avgAccuracy: Math.round(Number(r.avg_accuracy || 0)) },
+      ])
+    );
+
+    const hardestQuestions = hardestRows.map((r) => {
+      let qObj = {};
+      try { qObj = JSON.parse(r.question_json || '{}'); } catch { qObj = {}; }
+      const uniq = Number(r.unique_students || 0);
+      const mast = Number(r.mastered_students || 0);
+      return {
+        questionId: r.question_id,
+        quizId: r.quiz_id,
+        quizTitle: r.quiz_title || 'Practice Assessment',
+        questionText: qObj.questionEnglish || qObj.questionText || qObj.textEnglish || qObj.text || 'Question text unavailable',
+        topic: qObj.topic || 'General',
+        uniqueStudents: uniq,
+        totalWrongs: Number(r.total_wrongs || 0),
+        masteredStudents: mast,
+        recoveryRate: uniq > 0 ? Math.round((mast / uniq) * 100) : 0,
+        lastMissedAt: r.last_missed_at || '',
+      };
+    });
+
+    const quizBreakdown = quizRows.map((r) => {
+      const act = Number(r.active_mistakes || 0);
+      const mast = Number(r.mastered_mistakes || 0);
+      const denom = act + mast;
+      return {
+        quizId: r.quiz_id,
+        quizTitle: r.quiz_title || 'Practice Assessment',
+        totalMistakes: Number(r.total_mistakes || 0),
+        activeMistakes: act,
+        masteredMistakes: mast,
+        uniqueStudents: Number(r.unique_students || 0),
+        recoveryRate: denom > 0 ? Math.round((mast / denom) * 100) : 0,
+      };
+    });
+
+    const students = studentRows.map((r) => {
+      const email = String(r.candidate_email || '').toLowerCase();
+      const act = Number(r.active_count || 0);
+      const mast = Number(r.mastered_count || 0);
+      const denom = act + mast;
+      const sess = sessionByEmail.get(email) || { retestCount: 0, avgAccuracy: 0 };
+      return {
+        uid: r.uid || email,
+        candidateEmail: email,
+        candidateName: r.candidate_name || 'Student',
+        activeCount: act,
+        masteredCount: mast,
+        totalCount: Number(r.total_count || 0),
+        totalWrongEvents: Number(r.total_wrong_events || 0),
+        recoveryRate: denom > 0 ? Math.round((mast / denom) * 100) : 0,
+        retestCount: sess.retestCount,
+        avgRetestAccuracy: sess.avgAccuracy,
+        lastMissedAt: r.last_missed_at || '',
+      };
+    });
+
+    return res.json({
+      settings,
+      kpis: {
+        totalActiveMistakes: totalActive,
+        totalMasteredMistakes: totalMastered,
+        totalMistakeRows: Number(kpi.total_rows || 0),
+        overallRecoveryRate: overallDenom > 0 ? Math.round((totalMastered / overallDenom) * 100) : 0,
+        uniqueStudentsWithMistakes: Number(kpi.unique_students || 0),
+        totalRetestSessions: Number(skpi.total_sessions || 0),
+        avgRetestAccuracy: Math.round(Number(skpi.avg_accuracy || 0)),
+        totalQuestionsMasteredViaRetest: Number(skpi.total_mastered_via_retest || 0),
+      },
+      hardestQuestions,
+      quizBreakdown,
+      students,
+      recentSessions: recentSessionRows.map(formatRetestSessionRow),
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Admin: Student-level Drill-Down
+app.get('/api/admin/mistakes/student', authenticateAdmin, async (req, res) => {
+  try {
+    const email = String(req.query.email || '').toLowerCase().trim();
+    if (!email) return res.status(400).json({ error: 'Student email is required.' });
+
+    const [[mistakeRows], [sessionRows]] = await Promise.all([
+      pool.query('SELECT * FROM user_mistakes WHERE candidate_email = ? ORDER BY last_missed_at DESC LIMIT 500', [email]),
+      pool.query('SELECT * FROM mistake_retest_sessions WHERE candidate_email = ? ORDER BY completed_at DESC LIMIT 50', [email]),
+    ]);
+
+    return res.json({
+      email,
+      items: mistakeRows.map(formatMistakeRow),
+      sessions: sessionRows.map(formatRetestSessionRow),
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Admin: Update Mistake Notebook global settings
+app.put('/api/admin/mistakes/settings', authenticateAdmin, async (req, res) => {
+  try {
+    const next = sanitizeMistakeSettings(req.body);
+    await pool.query(
+      `INSERT INTO system_settings (setting_key, setting_value)
+       VALUES ('mistake_notebook_settings', ?)
+       ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`,
+      [JSON.stringify(next)]
+    );
+    mistakeSettingsCache = { at: Date.now(), value: next };
+
+    recordAuditLog({
+      eventType: 'mistake_settings_updated',
+      severity: 'info',
+      actorName: 'Admin',
+      actorRole: 'admin',
+      actionTitle: `Updated Mistake Notebook Settings (Enabled: ${next.enabled ? 'ON' : 'OFF'})`,
+      detailsText: `AutoCollect: ${next.autoCollectOnSubmit}, IncludeSkipped: ${next.includeSkippedQuestions}, MasteryThreshold: ${next.masteryThreshold}x, Reveal: ${next.revealMode}, Timer: ${next.timerMode}, AntiCopy: ${next.preventCopy}, ScreenshotShield: ${next.preventScreenshot}, Watermark: ${next.forensicWatermark}.`,
+      ipAddress: req.ip || '127.0.0.1',
+    });
+
+    return res.json({ success: true, settings: next });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Admin: Update a specific mistake item status
+app.patch('/api/admin/mistakes/item/:id', authenticateAdmin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const status = String(req.body?.status || '').trim();
+    if (!Number.isFinite(id) || !['active', 'mastered', 'dismissed'].includes(status)) {
+      return res.status(400).json({ error: 'Invalid mistake ID or status.' });
+    }
+    const nowIso = new Date().toISOString();
+    await pool.query(
+      'UPDATE user_mistakes SET status = ?, mastered_at = ? WHERE id = ?',
+      [status, status === 'mastered' ? nowIso : null, id]
+    );
+    recordAuditLog({
+      eventType: 'admin_action',
+      severity: 'info',
+      actorName: 'Admin',
+      actorRole: 'admin',
+      actionTitle: `Admin Updated Mistake #${id} Status → ${status.toUpperCase()}`,
+      detailsText: `Administrator updated mistake record #${id} status to "${status}".`,
+      ipAddress: req.ip || '127.0.0.1',
+    });
+    return res.json({ success: true });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Admin: Delete a specific mistake item
+app.delete('/api/admin/mistakes/item/:id', authenticateAdmin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isFinite(id)) return res.status(400).json({ error: 'Invalid mistake ID.' });
+    await pool.query('DELETE FROM user_mistakes WHERE id = ?', [id]);
+    recordAuditLog({
+      eventType: 'admin_action',
+      severity: 'warning',
+      actorName: 'Admin',
+      actorRole: 'admin',
+      actionTitle: `Admin Deleted Mistake Record #${id}`,
+      detailsText: `Removed mistake record #${id} from user_mistakes.`,
+      ipAddress: req.ip || '127.0.0.1',
+    });
+    return res.json({ success: true });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Admin: One-click historical backfill from existing results table
+app.post('/api/admin/mistakes/backfill', authenticateAdmin, async (req, res) => {
+  try {
+    const settings = await getMistakeSettings();
+    const limit = Math.min(1000, Math.max(10, Number(req.body?.limit) || 500));
+    const [resultRows] = await pool.query(
+      `SELECT id, quiz_id, quiz_title, candidate_name, candidate_email, user_answers_json
+       FROM results
+       WHERE candidate_email IS NOT NULL AND candidate_email != '' AND wrong_answers > 0
+       ORDER BY attempted_at DESC
+       LIMIT ?`,
+      [limit]
+    );
+
+    let scannedResults = 0;
+    let totalMistakesSynced = 0;
+    const backfillSettings = { ...settings, enabled: true, autoCollectOnSubmit: true };
+
+    for (const r of resultRows) {
+      let answersObj = null;
+      try {
+        answersObj = typeof r.user_answers_json === 'string' ? JSON.parse(r.user_answers_json) : r.user_answers_json;
+      } catch { answersObj = null; }
+      if (!answersObj || typeof answersObj !== 'object') continue;
+      scannedResults++;
+      try {
+        const count = await collectMistakesFromSubmission({
+          quizId: r.quiz_id,
+          quizTitle: r.quiz_title,
+          candidateEmail: r.candidate_email,
+          candidateName: r.candidate_name,
+          userAnswers: answersObj,
+          ipAddress: req.ip || '127.0.0.1',
+          skipAuditLog: true,
+          overrideSettings: backfillSettings,
+        });
+        totalMistakesSynced += count;
+      } catch { /* ignore individual quiz errors */ }
+    }
+
+    recordAuditLog({
+      eventType: 'mistake_backfill_run',
+      severity: 'success',
+      actorName: 'Admin',
+      actorRole: 'admin',
+      actionTitle: `Historical Mistake Backfill Completed (${totalMistakesSynced} entries synced)`,
+      detailsText: `Scanned ${scannedResults} historical exam result records and synced ${totalMistakesSynced} wrong questions into student Mistake Notebooks.`,
+      ipAddress: req.ip || '127.0.0.1',
+    });
+
+    return res.json({ success: true, scannedResults, totalMistakesSynced });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }

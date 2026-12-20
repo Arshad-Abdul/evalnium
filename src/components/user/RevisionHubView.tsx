@@ -17,7 +17,9 @@ import {
   LogIn,
   Lock,
   X,
+  RotateCcw,
 } from 'lucide-react';
+import { MistakeNotebookSection } from './MistakeNotebookSection';
 import { AudioPlayerButton } from '../common/AudioPlayerButton';
 import { FormattedQuestionStem } from '../common/FormattedQuestionStem';
 import { isCorrectOptionId, formatCorrectOptionIds, hasAnswerKey } from '../../utils/listFormat';
@@ -62,6 +64,7 @@ export const RevisionHubView: React.FC<RevisionHubViewProps> = ({
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedQuizFilter, setSelectedQuizFilter] = useState<string>('all');
   const [isCloudSynced, setIsCloudSynced] = useState<boolean>(false);
+  const [activeHubTab, setActiveHubTab] = useState<'bookmarks' | 'mistakes'>('bookmarks');
 
   const fetchCloudBookmarks = async () => {
     if (!currentUser?.uid) return;
@@ -232,7 +235,7 @@ export const RevisionHubView: React.FC<RevisionHubViewProps> = ({
             </button>
           )}
 
-          {entries.length > 0 && (
+          {activeHubTab === 'bookmarks' && entries.length > 0 && (
             <button
               type="button"
               onClick={handleClearAll}
@@ -245,6 +248,44 @@ export const RevisionHubView: React.FC<RevisionHubViewProps> = ({
         </div>
       </div>
 
+      {/* Revision Hub Mode Switcher: Saved Bookmarks vs Auto Mistake Notebook */}
+      <div className="bg-white border border-slate-200 rounded-xl p-1.5 inline-flex items-center gap-1.5 shadow-2xs">
+        <button
+          type="button"
+          onClick={() => setActiveHubTab('bookmarks')}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+            activeHubTab === 'bookmarks'
+              ? 'bg-slate-900 text-white shadow-2xs'
+              : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <Bookmark className="w-4 h-4" />
+          <span>Saved Bookmarks</span>
+          <span className={`text-[11px] px-1.5 py-0.2 rounded font-mono ${activeHubTab === 'bookmarks' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'}`}>
+            {entries.length}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveHubTab('mistakes')}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+            activeHubTab === 'mistakes'
+              ? 'bg-slate-900 text-white shadow-2xs'
+              : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <RotateCcw className="w-4 h-4" />
+          <span>Mistake Notebook</span>
+        </button>
+      </div>
+
+      {activeHubTab === 'mistakes' ? (
+        <MistakeNotebookSection
+          onNavigateToDoubts={onNavigateToDoubts}
+          onBookmarkAdded={fetchCloudBookmarks}
+        />
+      ) : (
+        <>
       {/* Filter Chips & Search Bar */}
       <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3 shadow-2xs">
         
@@ -493,6 +534,8 @@ export const RevisionHubView: React.FC<RevisionHubViewProps> = ({
             );
           })}
         </div>
+      )}
+        </>
       )}
     </div>
   );

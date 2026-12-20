@@ -332,6 +332,15 @@ export const AuditLogsManager: React.FC<{ isActive?: boolean }> = ({ isActive = 
         return <span className="text-[10px] font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded border border-rose-200 font-mono">🚨 PROCTOR</span>;
       case 'admin_action':
         return <span className="text-[10px] font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-300 font-mono">🛠️ ADMIN</span>;
+      case 'mistake_collected':
+        return <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 font-mono">MISTAKES</span>;
+      case 'mistake_retest_completed':
+        return <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200 font-mono">RE-TEST</span>;
+      case 'mistake_status_changed':
+        return <span className="text-[10px] font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-300 font-mono">MISTAKE UPD</span>;
+      case 'mistake_settings_updated':
+      case 'mistake_backfill_run':
+        return <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 font-mono">MISTAKE CFG</span>;
       default:
         return <span className="text-[10px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200 font-mono">{type}</span>;
     }
@@ -567,6 +576,8 @@ export const AuditLogsManager: React.FC<{ isActive?: boolean }> = ({ isActive = 
                 <option value="doubt_post">❓ Student Doubts</option>
                 <option value="doubt_reply">💬 Doubts Replies</option>
                 <option value="bookmark_add">🔖 Saved Bookmarks</option>
+                <option value="mistake_collected">Mistake Notebook Syncs</option>
+                <option value="mistake_retest_completed">Mistake Re-Tests</option>
                 <option value="proctoring_alert">🚨 Proctor Alerts</option>
                 <option value="page_visit">👁️ Page Visits</option>
                 <option value="user_logout">🚪 User Sign Outs</option>
@@ -596,6 +607,8 @@ export const AuditLogsManager: React.FC<{ isActive?: boolean }> = ({ isActive = 
                 { id: 'doubt_post', label: '❓ Student Doubts' },
                 { id: 'doubt_reply', label: '💬 Doubts Replies' },
                 { id: 'bookmark_add', label: '🔖 Saved Bookmarks' },
+                { id: 'mistake_retest_completed', label: 'Mistake Re-Tests' },
+                { id: 'mistake_collected', label: 'Mistake Syncs' },
                 { id: 'proctoring_alert', label: '🚨 Proctor Alerts' },
                 { id: 'page_visit', label: '👁️ Page Visits' },
                 { id: 'user_logout', label: '🚪 Sign Outs' },
