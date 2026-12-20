@@ -12,6 +12,7 @@ import { lazyWithRetry } from '../../utils/lazyWithRetry';
 
 import { McqPreviewEditor } from './McqPreviewEditor';
 import { CatalogDisplayManager } from './CatalogDisplayManager';
+import { QotdManager } from './QotdManager';
 import { StudentDoubtsManager } from './StudentDoubtsManager';
 import { BannerManager } from './BannerManager';
 import { AnnouncementManager } from './AnnouncementManager';
@@ -24,7 +25,7 @@ const QuizImporter = lazyWithRetry(() => import('./QuizImporter').then(m => ({ d
 const CandidateResponseModal = lazyWithRetry(() => import('./CandidateResponseModal').then(m => ({ default: m.CandidateResponseModal })));
 const CandidateBookmarksModal = lazyWithRetry(() => import('./CandidateBookmarksModal').then(m => ({ default: m.CandidateBookmarksModal })));
 const QuizPreviewModal = lazyWithRetry(() => import('./QuizPreviewModal').then(m => ({ default: m.QuizPreviewModal })));
-export type AdminSubTab = 'overview' | 'import' | 'manage' | 'exam_responses' | 'candidates' | 'announcements' | 'mysql' | 'live' | 'users' | 'visitors' | 'banners' | 'catalog_display' | 'audit' | 'emails' | 'discussions' | 'resources' | 'jobs';
+export type AdminSubTab = 'overview' | 'import' | 'manage' | 'exam_responses' | 'candidates' | 'announcements' | 'mysql' | 'live' | 'users' | 'visitors' | 'banners' | 'catalog_display' | 'qotd' | 'audit' | 'emails' | 'discussions' | 'resources' | 'jobs';
 
 interface AdminDashboardProps {
   quizzes: Quiz[];
@@ -944,6 +945,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             defaultTab: 'discussions',
             items: [
               { id: 'discussions', label: 'Student Doubts Hub' },
+              { id: 'qotd', label: 'Daily Questions' },
               { id: 'catalog_display', label: 'Home Discovery' },
               { id: 'banners', label: 'Banners & Ads' },
               { id: 'announcements', label: 'Bulletins & Notices', count: announcements.length },
@@ -2890,6 +2892,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       settings={catalogDisplaySettings}
                       onUpdateSettings={onUpdateCatalogDisplaySettings || (() => {})}
                     />
+                  </div>
+                )}
+
+                {visitedSubTabs.has('qotd') && (
+                  <div className={activeSubTab === 'qotd' ? '' : 'hidden'}>
+                    <QotdManager />
                   </div>
                 )}
 

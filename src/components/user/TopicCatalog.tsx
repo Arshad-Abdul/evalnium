@@ -8,6 +8,7 @@ import { Search, BookOpen, Clock, Play, History, X, Lock, Award, AlertCircle, La
 import { useAuth } from '../../context/AuthContext';
 import { HeroBannerCarousel } from '../home/HeroBannerCarousel';
 import { CatalogAdCard } from './CatalogAdCard';
+import { DailyQuestionCard } from './DailyQuestionCard';
 import { SubjectFilterBar } from '../common/SubjectFilterBar';
 import { ExamCountdownBadge, ExamCountdownAction } from '../common/ExamCountdownBadge';
 import { SmartQuizBadge } from '../common/SmartQuizBadge';
@@ -685,6 +686,9 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
           )
         ) : (
           <div className="space-y-6">
+            {/* Optional Daily Question / Capsule Card (Top Placement) */}
+            <DailyQuestionCard placement="top" onRequireAuth={onRequireAuth} />
+
             {/* 1. Live & Upcoming Contests Spotlight (Auto-shown only when contests are live or starting soon) */}
             {liveAndUpcomingContests.length > 0 && (
               <section aria-label={displaySettings.liveContestsHeading} className="space-y-2.5">
@@ -825,6 +829,9 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
                 </div>
               </section>
             )}
+
+            {/* Optional Daily Question / Capsule Card (Above Folders Placement) */}
+            <DailyQuestionCard placement="above_folders" onRequireAuth={onRequireAuth} />
 
             {/* 3. Category Folders Grid */}
             <div className="space-y-2.5">

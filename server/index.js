@@ -998,6 +998,57 @@ async function initDatabase(retryCount = 0) {
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
     `);
 
+    // Question of the Day (Multi-Question Daily Capsule) & Study Streak Tables
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS qotd_items (
+        id VARCHAR(100) PRIMARY KEY,
+        scheduled_date VARCHAR(10) NOT NULL,
+        display_order INT DEFAULT 0,
+        source_question_id VARCHAR(100) DEFAULT NULL,
+        topic VARCHAR(180) DEFAULT 'Library & Information Science',
+        question_english TEXT NOT NULL,
+        question_hindi TEXT DEFAULT NULL,
+        options_json LONGTEXT NOT NULL,
+        correct_option_id VARCHAR(10) NOT NULL,
+        explanation_english TEXT DEFAULT NULL,
+        explanation_hindi TEXT DEFAULT NULL,
+        is_active TINYINT(1) DEFAULT 1,
+        is_auto_picked TINYINT(1) DEFAULT 0,
+        created_at VARCHAR(50),
+        updated_at VARCHAR(50),
+        INDEX idx_qotd_date_order (scheduled_date, display_order)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `);
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS qotd_responses (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        qotd_id VARCHAR(100) NOT NULL,
+        scheduled_date VARCHAR(10) NOT NULL,
+        user_email VARCHAR(255) NOT NULL,
+        user_name VARCHAR(255),
+        selected_option_id VARCHAR(10) NOT NULL,
+        is_correct TINYINT(1) DEFAULT 0,
+        answered_at VARCHAR(50),
+        UNIQUE KEY uniq_qotd_user (qotd_id, user_email),
+        INDEX idx_qotd_resp_date_user (scheduled_date, user_email)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `);
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS user_streaks (
+        user_email VARCHAR(255) PRIMARY KEY,
+        user_name VARCHAR(255),
+        current_streak INT DEFAULT 0,
+        longest_streak INT DEFAULT 0,
+        last_active_date VARCHAR(10) DEFAULT NULL,
+        total_qotd_solved INT DEFAULT 0,
+        total_qotd_correct INT DEFAULT 0,
+        shield_used_week VARCHAR(20) DEFAULT NULL,
+        updated_at VARCHAR(50)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `);
+
     // Check if banners initial seed has ever been executed
     // Once seed flag is set, user deletions are permanent and will NEVER be resurrected on server restart
     const [seedFlagRows] = await pool.query("SELECT setting_value FROM system_settings WHERE setting_key = 'banners_seed_completed'");
@@ -5248,6 +5299,17 @@ app.post('/api/results', async (req, res) => {
       if (effectiveCandidateName) activeSessions.delete(`${r.quizId}_${effectiveCandidateName}`);
     }
 
+    // Also count completed mock exam towards candidate's Daily Study Streak when streakRule === 'qotd_or_exam'
+    if (effectiveCandidateEmail) {
+      getQotdSettings()
+        .then((qSettings) => {
+          if (qSettings.streakRule === 'qotd_or_exam') {
+            return recordUserDailyStreakActivity(effectiveCandidateEmail, effectiveCandidateName, qSettings, { isQotd: false });
+          }
+        })
+        .catch(() => {});
+    }
+
     res.json({
       success: true,
       authoritative: true,
@@ -5933,6 +5995,642 @@ app.put('/api/admin/catalog-display-settings', authenticateAdmin, async (req, re
       ipAddress: req.ip || '127.0.0.1'
     });
     return res.json({ success: true, settings: normalized });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// ============================================================================
+// QUESTION OF THE DAY (MULTI-QUESTION DAILY CAPSULE) & DAILY STUDY STREAK APIs
+// ============================================================================
+const DEFAULT_QOTD_SETTINGS = {
+  enabled: true,
+  heading: 'Question of the Day',
+  placement: 'top',
+  questionsPerDay: 1,
+  autoFillFromBank: true,
+  allowGuests: true,
+  showCommunityStats: true,
+  showArchive: true,
+  showShareButton: true,
+  enableStreakShield: true,
+  streakRule: 'qotd_or_exam',
+};
+
+let qotdSettingsCache = null; // { at, data }
+function normalizeQotdSettings(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const clamp = (v, fb, min, max) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : fb;
+  };
+  const cleanStr = (v, fb, maxLen = 64) => {
+    const s = typeof v === 'string' ? v.trim() : '';
+    return s ? s.slice(0, maxLen) : fb;
+  };
+  return {
+    enabled: typeof src.enabled === 'boolean' ? src.enabled : DEFAULT_QOTD_SETTINGS.enabled,
+    heading: cleanStr(src.heading, DEFAULT_QOTD_SETTINGS.heading),
+    placement: src.placement === 'above_folders' ? 'above_folders' : 'top',
+    questionsPerDay: clamp(src.questionsPerDay, DEFAULT_QOTD_SETTINGS.questionsPerDay, 1, 10),
+    autoFillFromBank: typeof src.autoFillFromBank === 'boolean' ? src.autoFillFromBank : DEFAULT_QOTD_SETTINGS.autoFillFromBank,
+    allowGuests: typeof src.allowGuests === 'boolean' ? src.allowGuests : DEFAULT_QOTD_SETTINGS.allowGuests,
+    showCommunityStats: typeof src.showCommunityStats === 'boolean' ? src.showCommunityStats : DEFAULT_QOTD_SETTINGS.showCommunityStats,
+    showArchive: typeof src.showArchive === 'boolean' ? src.showArchive : DEFAULT_QOTD_SETTINGS.showArchive,
+    showShareButton: typeof src.showShareButton === 'boolean' ? src.showShareButton : DEFAULT_QOTD_SETTINGS.showShareButton,
+    enableStreakShield: typeof src.enableStreakShield === 'boolean' ? src.enableStreakShield : DEFAULT_QOTD_SETTINGS.enableStreakShield,
+    streakRule: src.streakRule === 'qotd_only' ? 'qotd_only' : 'qotd_or_exam',
+  };
+}
+
+async function getQotdSettings() {
+  if (qotdSettingsCache && Date.now() - qotdSettingsCache.at < 60 * 1000) {
+    return qotdSettingsCache.data;
+  }
+  try {
+    const [rows] = await pool.query(
+      "SELECT setting_value FROM system_settings WHERE setting_key = 'qotd_settings' LIMIT 1"
+    );
+    const parsed = rows[0]?.setting_value ? JSON.parse(rows[0].setting_value) : {};
+    const normalized = normalizeQotdSettings(parsed);
+    qotdSettingsCache = { at: Date.now(), data: normalized };
+    return normalized;
+  } catch {
+    return { ...DEFAULT_QOTD_SETTINGS };
+  }
+}
+
+function getISTDateString(offsetDays = 0) {
+  const istNow = new Date(Date.now() + 5.5 * 60 * 60 * 1000 + offsetDays * 86400 * 1000);
+  return istNow.toISOString().slice(0, 10);
+}
+
+function getISTWeekKey(dateStr) {
+  const d = new Date(`${dateStr}T00:00:00Z`);
+  const day = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - day);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil((((d.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
+  return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+}
+
+function daysBetweenDates(d1, d2) {
+  if (!d1 || !d2) return 999;
+  const a = Date.parse(`${d1}T00:00:00Z`);
+  const b = Date.parse(`${d2}T00:00:00Z`);
+  if (isNaN(a) || isNaN(b)) return 999;
+  return Math.round((b - a) / 86400000);
+}
+
+async function recordUserDailyStreakActivity(email, name, settings, { isQotd = true, isCorrect = false } = {}) {
+  const normEmail = String(email || '').toLowerCase().trim();
+  if (!normEmail) return null;
+  const todayStr = getISTDateString(0);
+  const currentWeek = getISTWeekKey(todayStr);
+
+  const [[existing]] = await pool.query('SELECT * FROM user_streaks WHERE user_email = ? LIMIT 1', [normEmail]);
+  let currentStreak = Number(existing?.current_streak || 0);
+  let longestStreak = Number(existing?.longest_streak || 0);
+  let lastActiveDate = existing?.last_active_date || null;
+  let totalSolved = Number(existing?.total_qotd_solved || 0) + (isQotd ? 1 : 0);
+  let totalCorrect = Number(existing?.total_qotd_correct || 0) + (isQotd && isCorrect ? 1 : 0);
+  let shieldUsedWeek = existing?.shield_used_week || null;
+
+  if (lastActiveDate !== todayStr) {
+    const gap = daysBetweenDates(lastActiveDate, todayStr);
+    if (gap === 1) {
+      currentStreak = Math.max(1, currentStreak + 1);
+    } else if (gap === 2 && settings.enableStreakShield && shieldUsedWeek !== currentWeek && currentStreak > 0) {
+      // Weekly Streak Shield saves a single missed day
+      currentStreak = currentStreak + 1;
+      shieldUsedWeek = currentWeek;
+    } else {
+      currentStreak = 1;
+    }
+    if (currentStreak > longestStreak) longestStreak = currentStreak;
+    lastActiveDate = todayStr;
+  }
+
+  const nowIso = new Date().toISOString();
+  await pool.query(
+    `INSERT INTO user_streaks (user_email, user_name, current_streak, longest_streak, last_active_date, total_qotd_solved, total_qotd_correct, shield_used_week, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE
+       user_name = VALUES(user_name),
+       current_streak = VALUES(current_streak),
+       longest_streak = VALUES(longest_streak),
+       last_active_date = VALUES(last_active_date),
+       total_qotd_solved = VALUES(total_qotd_solved),
+       total_qotd_correct = VALUES(total_qotd_correct),
+       shield_used_week = VALUES(shield_used_week),
+       updated_at = VALUES(updated_at)`,
+    [normEmail, name || existing?.user_name || 'Candidate', currentStreak, longestStreak, lastActiveDate, totalSolved, totalCorrect, shieldUsedWeek, nowIso]
+  );
+
+  const [[todayCntRow]] = await pool.query(
+    'SELECT COUNT(*) AS cnt FROM qotd_responses WHERE scheduled_date = ? AND user_email = ?',
+    [todayStr, normEmail]
+  );
+
+  return {
+    currentStreak,
+    longestStreak,
+    lastActiveDate,
+    totalQotdSolved: totalSolved,
+    totalQotdCorrect: totalCorrect,
+    shieldAvailable: Boolean(settings.enableStreakShield && shieldUsedWeek !== currentWeek),
+    solvedTodayCount: Number(todayCntRow?.cnt || 0),
+  };
+}
+
+async function getUserStreakSummary(email, settings) {
+  const normEmail = String(email || '').toLowerCase().trim();
+  if (!normEmail) return null;
+  const todayStr = getISTDateString(0);
+  const currentWeek = getISTWeekKey(todayStr);
+
+  const [[[row]], [[todayCntRow]]] = await Promise.all([
+    pool.query('SELECT * FROM user_streaks WHERE user_email = ? LIMIT 1', [normEmail]),
+    pool.query('SELECT COUNT(*) AS cnt FROM qotd_responses WHERE scheduled_date = ? AND user_email = ?', [todayStr, normEmail]),
+  ]);
+
+  if (!row) {
+    return {
+      currentStreak: 0,
+      longestStreak: 0,
+      lastActiveDate: null,
+      totalQotdSolved: 0,
+      totalQotdCorrect: 0,
+      shieldAvailable: Boolean(settings.enableStreakShield),
+      solvedTodayCount: Number(todayCntRow?.cnt || 0),
+    };
+  }
+
+  const gap = daysBetweenDates(row.last_active_date, todayStr);
+  const canShield = Boolean(settings.enableStreakShield && row.shield_used_week !== currentWeek);
+  const effectiveStreak =
+    gap <= 1 ? Number(row.current_streak || 0) : (gap === 2 && canShield ? Number(row.current_streak || 0) : 0);
+
+  return {
+    currentStreak: effectiveStreak,
+    longestStreak: Number(row.longest_streak || 0),
+    lastActiveDate: row.last_active_date || null,
+    totalQotdSolved: Number(row.total_qotd_solved || 0),
+    totalQotdCorrect: Number(row.total_qotd_correct || 0),
+    shieldAvailable: canShield,
+    solvedTodayCount: Number(todayCntRow?.cnt || 0),
+  };
+}
+
+async function resolveQotdItemsForDate(dateStr, settings, allowAutoFill = true) {
+  const [existingRows] = await pool.query(
+    'SELECT * FROM qotd_items WHERE scheduled_date = ? AND is_active = 1 ORDER BY display_order ASC, created_at ASC',
+    [dateStr]
+  );
+
+  const targetCount = Math.max(1, Math.min(10, Number(settings.questionsPerDay || 1)));
+  if (existingRows.length >= targetCount || !settings.autoFillFromBank || !allowAutoFill) {
+    return existingRows.slice(0, targetCount);
+  }
+
+  // Auto-fill remaining slots from published single-choice MCQ bank (avoiding repeats from last 90 days)
+  const needed = targetCount - existingRows.length;
+  const cutoffDate = getISTDateString(-90);
+  const [recentUsedRows] = await pool.query(
+    'SELECT source_question_id FROM qotd_items WHERE source_question_id IS NOT NULL AND scheduled_date >= ?',
+    [cutoffDate]
+  );
+  const usedIds = new Set(recentUsedRows.map((r) => String(r.source_question_id)));
+
+  const [candidateQs] = await pool.query(
+    `SELECT q.id, q.topic, q.question_text, q.question_english, q.question_hindi, q.correct_option_id, q.explanation, q.explanation_english, q.explanation_hindi
+     FROM questions q
+     INNER JOIN quizzes qz ON qz.id = q.quiz_id
+     WHERE qz.is_published = 1
+       AND (q.question_type IS NULL OR q.question_type = 'mcq')
+       AND q.correct_option_id IS NOT NULL AND q.correct_option_id != ''
+       AND (q.passage IS NULL OR q.passage = '')
+     ORDER BY CRC32(CONCAT(?, ':', q.id)) ASC
+     LIMIT 60`,
+    [dateStr]
+  );
+
+  const picked = [];
+  for (const cand of candidateQs) {
+    if (picked.length >= needed) break;
+    if (usedIds.has(String(cand.id))) continue;
+    const [optRows] = await pool.query(
+      'SELECT option_letter, option_text FROM options WHERE question_id = ? ORDER BY option_letter ASC',
+      [cand.id]
+    );
+    if (optRows.length < 2) continue;
+    const options = optRows.map((o) => ({ id: String(o.option_letter || '').trim(), text: String(o.option_text || '').trim() })).filter((o) => o.id && o.text);
+    if (options.length < 2) continue;
+
+    const newId = `qotd_auto_${dateStr.replace(/-/g, '')}_${existingRows.length + picked.length + 1}_${crypto.randomBytes(2).toString('hex')}`;
+    const nowIso = new Date().toISOString();
+    const displayOrder = existingRows.length + picked.length + 1;
+    const rowObj = {
+      id: newId,
+      scheduled_date: dateStr,
+      display_order: displayOrder,
+      source_question_id: cand.id,
+      topic: cand.topic || 'Library & Information Science',
+      question_english: cand.question_english || cand.question_text || '',
+      question_hindi: cand.question_hindi || null,
+      options_json: JSON.stringify(options),
+      correct_option_id: String(cand.correct_option_id).trim(),
+      explanation_english: cand.explanation_english || cand.explanation || null,
+      explanation_hindi: cand.explanation_hindi || null,
+      is_active: 1,
+      is_auto_picked: 1,
+      created_at: nowIso,
+      updated_at: nowIso,
+    };
+    try {
+      await pool.query(
+        `INSERT INTO qotd_items (id, scheduled_date, display_order, source_question_id, topic, question_english, question_hindi, options_json, correct_option_id, explanation_english, explanation_hindi, is_active, is_auto_picked, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?)`,
+        [
+          rowObj.id, rowObj.scheduled_date, rowObj.display_order, rowObj.source_question_id, rowObj.topic,
+          rowObj.question_english, rowObj.question_hindi, rowObj.options_json, rowObj.correct_option_id,
+          rowObj.explanation_english, rowObj.explanation_hindi, rowObj.created_at, rowObj.updated_at,
+        ]
+      );
+      picked.push(rowObj);
+      usedIds.add(String(cand.id));
+    } catch { }
+  }
+
+  return [...existingRows, ...picked].slice(0, targetCount);
+}
+
+async function getQotdStatsMap(qotdIds) {
+  const map = new Map();
+  if (!Array.isArray(qotdIds) || qotdIds.length === 0) return map;
+  const [rows] = await pool.query(
+    `SELECT qotd_id, selected_option_id, COUNT(*) AS cnt, SUM(is_correct) AS correct_cnt
+     FROM qotd_responses
+     WHERE qotd_id IN (?)
+     GROUP BY qotd_id, selected_option_id`,
+    [qotdIds]
+  );
+  for (const r of rows) {
+    const id = String(r.qotd_id);
+    if (!map.has(id)) {
+      map.set(id, { totalResponses: 0, correctCount: 0, accuracyPct: 0, optionCounts: {} });
+    }
+    const entry = map.get(id);
+    const cnt = Number(r.cnt || 0);
+    entry.totalResponses += cnt;
+    entry.correctCount += Number(r.correct_cnt || 0);
+    entry.optionCounts[String(r.selected_option_id)] = cnt;
+  }
+  for (const entry of map.values()) {
+    entry.accuracyPct = entry.totalResponses > 0 ? Math.round((entry.correctCount / entry.totalResponses) * 100) : 0;
+  }
+  return map;
+}
+
+app.get('/api/qotd/today', async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate');
+    const settings = await getQotdSettings();
+    const todayDate = getISTDateString(0);
+    const requestedDate = typeof req.query.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.date)
+      ? req.query.date
+      : todayDate;
+
+    // Only allow viewing today or past 7 days (never future scheduled QOTDs for non-admins!)
+    const isAdmin = isAdminAuthenticatedRequest(req);
+    const gapFromToday = daysBetweenDates(requestedDate, todayDate);
+    const selectedDate = (!isAdmin && (gapFromToday < 0 || gapFromToday > 7)) ? todayDate : requestedDate;
+
+    if (!settings.enabled && !isAdmin) {
+      return res.json({ settings, todayDate, selectedDate, items: [], streak: null, archiveDates: [] });
+    }
+
+    const itemsRaw = await resolveQotdItemsForDate(selectedDate, settings, selectedDate === todayDate);
+    const itemIds = itemsRaw.map((r) => r.id);
+    const authenticatedCandidate = getAuthenticatedCandidate(req);
+    const userEmail = authenticatedCandidate?.email ? String(authenticatedCandidate.email).toLowerCase().trim() : null;
+
+    const [statsMap, userRespRows, streak, [archiveRows]] = await Promise.all([
+      settings.showCommunityStats ? getQotdStatsMap(itemIds) : Promise.resolve(new Map()),
+      userEmail && itemIds.length > 0
+        ? pool.query('SELECT qotd_id, selected_option_id, is_correct, answered_at FROM qotd_responses WHERE qotd_id IN (?) AND user_email = ?', [itemIds, userEmail]).then(([r]) => r)
+        : Promise.resolve([]),
+      userEmail ? getUserStreakSummary(userEmail, settings) : Promise.resolve(null),
+      settings.showArchive
+        ? pool.query('SELECT DISTINCT scheduled_date FROM qotd_items WHERE is_active = 1 AND scheduled_date <= ? AND scheduled_date >= ? ORDER BY scheduled_date DESC', [todayDate, getISTDateString(-7)])
+        : Promise.resolve([[]]),
+    ]);
+
+    const userRespMap = new Map(userRespRows.map((r) => [String(r.qotd_id), r]));
+    const items = itemsRaw.map((r) => {
+      let opts = [];
+      try { opts = JSON.parse(r.options_json || '[]'); } catch { opts = []; }
+      const uResp = userRespMap.get(String(r.id));
+      const revealAnswer = Boolean(uResp);
+      return {
+        id: r.id,
+        scheduledDate: r.scheduled_date,
+        displayOrder: Number(r.display_order || 0),
+        sourceQuestionId: r.source_question_id || null,
+        topic: r.topic || 'Library & Information Science',
+        questionEnglish: r.question_english,
+        questionHindi: r.question_hindi || null,
+        options: opts,
+        correctOptionId: revealAnswer ? r.correct_option_id : undefined,
+        explanationEnglish: revealAnswer ? (r.explanation_english || null) : undefined,
+        explanationHindi: revealAnswer ? (r.explanation_hindi || null) : undefined,
+        isAutoPicked: Boolean(r.is_auto_picked),
+        userAnswer: uResp
+          ? {
+              selectedOptionId: uResp.selected_option_id,
+              isCorrect: Boolean(uResp.is_correct),
+              answeredAt: uResp.answered_at,
+            }
+          : null,
+        stats: settings.showCommunityStats
+          ? (statsMap.get(String(r.id)) || { totalResponses: 0, correctCount: 0, accuracyPct: 0, optionCounts: {} })
+          : undefined,
+      };
+    });
+
+    const archiveDates = archiveRows.map((r) => String(r.scheduled_date));
+    if (!archiveDates.includes(todayDate) && items.length > 0) archiveDates.unshift(todayDate);
+
+    return res.json({ settings, todayDate, selectedDate, items, streak, archiveDates });
+  } catch (err) {
+    console.error('[GET /api/qotd/today] error:', err.message);
+    return res.status(500).json({ error: 'Failed to load daily questions.' });
+  }
+});
+
+app.post('/api/qotd/answer', async (req, res) => {
+  try {
+    const settings = await getQotdSettings();
+    const { qotdId, selectedOptionId } = req.body || {};
+    if (!qotdId || !selectedOptionId) {
+      return res.status(400).json({ error: 'Missing qotdId or selectedOptionId.' });
+    }
+
+    const authenticatedCandidate = getAuthenticatedCandidate(req);
+    if (!authenticatedCandidate && !settings.allowGuests) {
+      return res.status(401).json({ error: 'Please sign in to answer today’s question.' });
+    }
+
+    const [[item]] = await pool.query('SELECT * FROM qotd_items WHERE id = ? AND is_active = 1 LIMIT 1', [String(qotdId)]);
+    if (!item) {
+      return res.status(404).json({ error: 'Daily question not found.' });
+    }
+
+    const cleanSelected = String(selectedOptionId).trim().toUpperCase();
+    const cleanCorrect = String(item.correct_option_id || '').trim().toUpperCase();
+    const isCorrect = cleanSelected === cleanCorrect;
+    const todayDate = getISTDateString(0);
+
+    let streak = null;
+    if (authenticatedCandidate?.email) {
+      const normEmail = String(authenticatedCandidate.email).toLowerCase().trim();
+      const nowIso = new Date().toISOString();
+      const [ins] = await pool.query(
+        `INSERT IGNORE INTO qotd_responses (qotd_id, scheduled_date, user_email, user_name, selected_option_id, is_correct, answered_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [item.id, item.scheduled_date, normEmail, authenticatedCandidate.name || 'Candidate', cleanSelected, isCorrect ? 1 : 0, nowIso]
+      );
+      // Only extend live daily streak when answering TODAY's question (keeps archive fair)
+      if (ins.affectedRows > 0 && item.scheduled_date === todayDate) {
+        streak = await recordUserDailyStreakActivity(normEmail, authenticatedCandidate.name, settings, {
+          isQotd: true,
+          isCorrect,
+        });
+      } else {
+        streak = await getUserStreakSummary(normEmail, settings);
+      }
+    }
+
+    const statsMap = settings.showCommunityStats ? await getQotdStatsMap([item.id]) : new Map();
+    const stats = statsMap.get(String(item.id)) || { totalResponses: 0, correctCount: 0, accuracyPct: 0, optionCounts: {} };
+
+    return res.json({
+      success: true,
+      qotdId: item.id,
+      selectedOptionId: cleanSelected,
+      isCorrect,
+      correctOptionId: cleanCorrect,
+      explanationEnglish: item.explanation_english || null,
+      explanationHindi: item.explanation_hindi || null,
+      stats: settings.showCommunityStats ? stats : undefined,
+      streak,
+    });
+  } catch (err) {
+    console.error('[POST /api/qotd/answer] error:', err.message);
+    return res.status(500).json({ error: 'Failed to submit answer.' });
+  }
+});
+
+// Admin QOTD Management Endpoints
+app.get('/api/admin/qotd', authenticateAdmin, async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'private, no-store');
+    const settings = await getQotdSettings();
+    const todayDate = getISTDateString(0);
+    const [[itemsRaw], [topStreaks]] = await Promise.all([
+      pool.query('SELECT * FROM qotd_items ORDER BY scheduled_date DESC, display_order ASC, created_at DESC LIMIT 250'),
+      pool.query('SELECT user_email, user_name, current_streak, longest_streak, last_active_date, total_qotd_solved, total_qotd_correct FROM user_streaks ORDER BY current_streak DESC, longest_streak DESC LIMIT 20'),
+    ]);
+
+    const statsMap = await getQotdStatsMap(itemsRaw.map((r) => r.id));
+    const items = itemsRaw.map((r) => {
+      let opts = [];
+      try { opts = JSON.parse(r.options_json || '[]'); } catch { opts = []; }
+      return {
+        id: r.id,
+        scheduledDate: r.scheduled_date,
+        displayOrder: Number(r.display_order || 0),
+        sourceQuestionId: r.source_question_id || null,
+        topic: r.topic || 'Library & Information Science',
+        questionEnglish: r.question_english,
+        questionHindi: r.question_hindi || null,
+        options: opts,
+        correctOptionId: r.correct_option_id,
+        explanationEnglish: r.explanation_english || null,
+        explanationHindi: r.explanation_hindi || null,
+        isActive: Boolean(r.is_active),
+        isAutoPicked: Boolean(r.is_auto_picked),
+        stats: statsMap.get(String(r.id)) || { totalResponses: 0, correctCount: 0, accuracyPct: 0, optionCounts: {} },
+      };
+    });
+
+    return res.json({ settings, todayDate, items, topStreaks });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.put('/api/admin/qotd/settings', authenticateAdmin, async (req, res) => {
+  try {
+    const normalized = normalizeQotdSettings(req.body);
+    await pool.query(
+      "INSERT INTO system_settings (setting_key, setting_value) VALUES ('qotd_settings', ?) ON DUPLICATE KEY UPDATE setting_value = ?",
+      [JSON.stringify(normalized), JSON.stringify(normalized)]
+    );
+    qotdSettingsCache = { at: Date.now(), data: normalized };
+    recordAuditLog({
+      eventType: 'admin_action',
+      severity: 'info',
+      actorName: 'Admin',
+      actorRole: 'admin',
+      actionTitle: 'Updated Daily Questions (QOTD) & Streak Settings',
+      detailsText: `Enabled: ${normalized.enabled} | Qs/Day: ${normalized.questionsPerDay} | AutoFill: ${normalized.autoFillFromBank} | Placement: ${normalized.placement} | Guests: ${normalized.allowGuests} | Shield: ${normalized.enableStreakShield}`,
+      ipAddress: req.ip || '127.0.0.1',
+    });
+    return res.json({ success: true, settings: normalized });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/admin/qotd/items', authenticateAdmin, async (req, res) => {
+  try {
+    const b = req.body || {};
+    const scheduledDate = typeof b.scheduledDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.scheduledDate)
+      ? b.scheduledDate
+      : getISTDateString(0);
+    const questionEnglish = String(b.questionEnglish || '').trim();
+    const options = Array.isArray(b.options)
+      ? b.options.map((o) => ({ id: String(o.id || '').trim().toUpperCase(), text: String(o.text || '').trim(), textHindi: o.textHindi ? String(o.textHindi).trim() : undefined })).filter((o) => o.id && o.text)
+      : [];
+    const correctOptionId = String(b.correctOptionId || '').trim().toUpperCase();
+
+    if (!questionEnglish || options.length < 2 || !correctOptionId) {
+      return res.status(400).json({ error: 'Question text, at least 2 options, and a valid correct option are required.' });
+    }
+
+    const id = b.id && String(b.id).trim() ? String(b.id).trim() : `qotd_${scheduledDate.replace(/-/g, '')}_${crypto.randomBytes(4).toString('hex')}`;
+    const displayOrder = Number.isFinite(Number(b.displayOrder)) ? Number(b.displayOrder) : 1;
+    const nowIso = new Date().toISOString();
+
+    await pool.query(
+      `INSERT INTO qotd_items (id, scheduled_date, display_order, source_question_id, topic, question_english, question_hindi, options_json, correct_option_id, explanation_english, explanation_hindi, is_active, is_auto_picked, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         scheduled_date = VALUES(scheduled_date),
+         display_order = VALUES(display_order),
+         topic = VALUES(topic),
+         question_english = VALUES(question_english),
+         question_hindi = VALUES(question_hindi),
+         options_json = VALUES(options_json),
+         correct_option_id = VALUES(correct_option_id),
+         explanation_english = VALUES(explanation_english),
+         explanation_hindi = VALUES(explanation_hindi),
+         is_active = VALUES(is_active),
+         is_auto_picked = 0,
+         updated_at = VALUES(updated_at)`,
+      [
+        id,
+        scheduledDate,
+        displayOrder,
+        b.sourceQuestionId || null,
+        String(b.topic || 'Library & Information Science').trim().slice(0, 180),
+        questionEnglish,
+        b.questionHindi ? String(b.questionHindi).trim() : null,
+        JSON.stringify(options),
+        correctOptionId,
+        b.explanationEnglish ? String(b.explanationEnglish).trim() : null,
+        b.explanationHindi ? String(b.explanationHindi).trim() : null,
+        b.isActive === false ? 0 : 1,
+        nowIso,
+        nowIso,
+      ]
+    );
+
+    recordAuditLog({
+      eventType: 'admin_action',
+      severity: 'info',
+      actorName: 'Admin',
+      actorRole: 'admin',
+      actionTitle: `${b.id ? 'Updated' : 'Scheduled'} Daily Question for ${scheduledDate}`,
+      detailsText: `QOTD ID: ${id} | Topic: ${b.topic || 'LIS'} | Order: #${displayOrder}`,
+      ipAddress: req.ip || '127.0.0.1',
+    });
+
+    return res.json({ success: true, id });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/admin/qotd/items/:id', authenticateAdmin, async (req, res) => {
+  try {
+    const id = String(req.params.id || '').trim();
+    await pool.query('DELETE FROM qotd_items WHERE id = ?', [id]);
+    await pool.query('DELETE FROM qotd_responses WHERE qotd_id = ?', [id]);
+    recordAuditLog({
+      eventType: 'admin_action',
+      severity: 'warning',
+      actorName: 'Admin',
+      actorRole: 'admin',
+      actionTitle: `Deleted Daily Question (${id})`,
+      detailsText: `Removed QOTD item and its response records.`,
+      ipAddress: req.ip || '127.0.0.1',
+    });
+    return res.json({ success: true });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/admin/qotd/bank-search', authenticateAdmin, async (req, res) => {
+  try {
+    const qStr = String(req.query.q || '').trim();
+    const topicStr = String(req.query.topic || '').trim();
+    const params = [];
+    let where = "WHERE qz.is_published = 1 AND (q.question_type IS NULL OR q.question_type = 'mcq') AND q.correct_option_id IS NOT NULL AND q.correct_option_id != ''";
+    if (qStr) {
+      where += ' AND (q.question_text LIKE ? OR q.question_english LIKE ? OR q.topic LIKE ? OR qz.title LIKE ?)';
+      const like = `%${qStr}%`;
+      params.push(like, like, like, like);
+    }
+    if (topicStr && topicStr !== 'All') {
+      where += ' AND q.topic = ?';
+      params.push(topicStr);
+    }
+    const [rows] = await pool.query(
+      `SELECT q.id, q.topic, q.question_text, q.question_english, q.question_hindi, q.correct_option_id, q.explanation, q.explanation_english, q.explanation_hindi, qz.title AS quiz_title
+       FROM questions q
+       INNER JOIN quizzes qz ON qz.id = q.quiz_id
+       ${where}
+       ORDER BY q.id DESC
+       LIMIT 30`,
+      params
+    );
+    const ids = rows.map((r) => r.id);
+    const optMap = new Map();
+    if (ids.length > 0) {
+      const [optRows] = await pool.query(
+        'SELECT question_id, option_letter, option_text FROM options WHERE question_id IN (?) ORDER BY option_letter ASC',
+        [ids]
+      );
+      for (const o of optRows) {
+        if (!optMap.has(o.question_id)) optMap.set(o.question_id, []);
+        optMap.get(o.question_id).push({ id: o.option_letter, text: o.option_text });
+      }
+    }
+    const results = rows.map((r) => ({
+      id: r.id,
+      quizTitle: r.quiz_title,
+      topic: r.topic || 'Library & Information Science',
+      questionEnglish: r.question_english || r.question_text,
+      questionHindi: r.question_hindi || null,
+      options: optMap.get(r.id) || [],
+      correctOptionId: r.correct_option_id,
+      explanationEnglish: r.explanation_english || r.explanation || null,
+      explanationHindi: r.explanation_hindi || null,
+    }));
+    return res.json(results);
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
