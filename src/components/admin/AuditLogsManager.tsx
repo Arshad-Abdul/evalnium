@@ -346,6 +346,7 @@ export const AuditLogsManager: React.FC<{ isActive?: boolean }> = ({ isActive = 
       case 'ai_flashcards':
       case 'ai_doubt_assist':
       case 'ai_job_eligibility':
+      case 'ai_career_counselor':
       case 'ai_topic_quiz':
         return <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200 font-mono">{type.replace('ai_', 'AI ').toUpperCase()}</span>;
       case 'notifications_cleared':
@@ -592,6 +593,7 @@ export const AuditLogsManager: React.FC<{ isActive?: boolean }> = ({ isActive = 
                 <option value="ai_study_plan">AI Study Plans</option>
                 <option value="ai_flashcards">AI Flashcards</option>
                 <option value="ai_job_eligibility">AI Job Eligibility</option>
+                <option value="ai_career_counselor">AI Career Counselor</option>
                 <option value="ai_doubt_assist">AI Doubt Assist</option>
                 <option value="notifications_cleared">Notification Clears</option>
                 <option value="proctoring_alert">🚨 Proctor Alerts</option>

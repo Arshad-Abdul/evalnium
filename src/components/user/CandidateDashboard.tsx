@@ -23,6 +23,7 @@ const PDFCertificateModal = lazy(() => import('./PDFCertificateModal').then(m =>
 const ExamResultView = lazy(() => import('./ExamResultView').then(m => ({ default: m.ExamResultView })));
 const MistakeNotebookSection = lazy(() => import('./MistakeNotebookSection').then(m => ({ default: m.MistakeNotebookSection })));
 const RevisionHubView = lazy(() => import('./RevisionHubView').then(m => ({ default: m.RevisionHubView })));
+const AiCareerCounselorView = lazy(() => import('./AiCareerCounselorView').then(m => ({ default: m.AiCareerCounselorView })));
 
 interface CandidateDashboardProps {
   quizzes: Quiz[];
@@ -42,7 +43,7 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
   onNavigateToDoubts,
 }) => {
   const { currentUser } = useAuth();
-  const [hubTab, setHubTab] = useState<'overview' | 'mistakes' | 'saved'>('overview');
+  const [hubTab, setHubTab] = useState<'overview' | 'mistakes' | 'saved' | 'career'>('overview');
   const [selectedCertAttempt, setSelectedCertAttempt] = useState<QuizAttemptResult | null>(null);
   const [reviewAttempt, setReviewAttempt] = useState<QuizAttemptResult | null>(null);
   const [reviewQuestions, setReviewQuestions] = useState<Question[] | null>(null);
@@ -278,6 +279,7 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
           { id: 'overview', label: 'Performance & AI Plan' },
           { id: 'mistakes', label: 'Mistake Notebook' },
           { id: 'saved', label: 'Saved Questions' },
+          { id: 'career', label: 'AI Career Advisor' },
         ] as const).map((tab) => (
           <button
             key={tab.id}
@@ -308,6 +310,10 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
             onNavigateToDoubts={onNavigateToDoubts}
             embedded
           />
+        </Suspense>
+      ) : hubTab === 'career' ? (
+        <Suspense fallback={<div className="portal-card p-10 text-center text-xs text-slate-500">Loading AI Career Advisor...</div>}>
+          <AiCareerCounselorView />
         </Suspense>
       ) : (
         <>

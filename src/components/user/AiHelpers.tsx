@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Sparkles,
   RefreshCw,
@@ -168,6 +168,17 @@ export const AiStudyPlanCard: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    fetch(`${getApiBase()}/ai/my-saved`, { credentials: 'include' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (active && d?.studyPlan) setPlan(d.studyPlan);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   const generatePlan = async (force = false) => {
     setLoading(true);
@@ -457,6 +468,18 @@ export const AiMistakeFlashcardsCard: React.FC<{ activeMistakeCount: number }> =
   const [error, setError] = useState<string | null>(null);
   const [flippedMap, setFlippedMap] = useState<Record<number, boolean>>({});
   const [expanded, setExpanded] = useState(true);
+
+  useEffect(() => {
+    if (activeMistakeCount <= 0) return;
+    let active = true;
+    fetch(`${getApiBase()}/ai/my-saved`, { credentials: 'include' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (active && d?.flashcards) setData(d.flashcards);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [activeMistakeCount]);
 
   if (activeMistakeCount <= 0) return null;
 

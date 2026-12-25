@@ -1132,6 +1132,20 @@ async function initDatabase(retryCount = 0) {
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
     `);
 
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS ai_career_sessions (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_email VARCHAR(255) NOT NULL,
+        user_name VARCHAR(255),
+        profile_json LONGTEXT,
+        question_text TEXT NOT NULL,
+        response_json LONGTEXT NOT NULL,
+        model VARCHAR(60),
+        created_at VARCHAR(50),
+        INDEX idx_career_email_created (user_email, created_at)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `);
+
     // Check if banners initial seed has ever been executed
     // Once seed flag is set, user deletions are permanent and will NEVER be resurrected on server restart
     const [seedFlagRows] = await pool.query("SELECT setting_value FROM system_settings WHERE setting_key = 'banners_seed_completed'");
@@ -8802,6 +8816,178 @@ app.post('/api/ai/topic-quiz', aiStudentLimiter, async (req, res) => {
       bankCount: bankQuestions.length,
       aiCount: aiQuestions.length,
       questions: combined,
+    });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ error: err.message });
+  }
+});
+
+// =========================================================================
+// STUDENT SAVED AI OUTPUTS + ADVANCED AI LIS CAREER COUNSELOR (Auth Only)
+// =========================================================================
+
+// Returns student's own previously generated Study Plan & Flashcards so they stay visible on reload
+app.get('/api/ai/my-saved', async (req, res) => {
+  const candidate = getAuthenticatedCandidate(req);
+  if (!candidate || !candidate.email) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+  try {
+    const normEmail = String(candidate.email).toLowerCase().trim();
+    const [[planRows], [cardRows]] = await Promise.all([
+      pool.query('SELECT response_json, created_at FROM ai_cache WHERE cache_key = ? LIMIT 1', [`study_plan:${normEmail}`]),
+      pool.query('SELECT response_json, created_at FROM ai_cache WHERE cache_key = ? LIMIT 1', [`mistake_flashcards:${normEmail}`]),
+    ]);
+    let studyPlan = null;
+    let flashcards = null;
+    if (planRows[0]?.response_json) {
+      try { studyPlan = { ...JSON.parse(planRows[0].response_json), cached: true, generatedAt: planRows[0].created_at }; } catch { /* ignore */ }
+    }
+    if (cardRows[0]?.response_json) {
+      try { flashcards = { ...JSON.parse(cardRows[0].response_json), cached: true, generatedAt: cardRows[0].created_at }; } catch { /* ignore */ }
+    }
+    return res.json({ studyPlan, flashcards });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Fetch student's own AI Career Counseling history
+app.get('/api/ai/career-counselor', async (req, res) => {
+  const candidate = getAuthenticatedCandidate(req);
+  if (!candidate || !candidate.email) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+  try {
+    const normEmail = String(candidate.email).toLowerCase().trim();
+    const [rows] = await pool.query(
+      'SELECT id, profile_json, question_text, response_json, model, created_at FROM ai_career_sessions WHERE user_email = ? ORDER BY id DESC LIMIT 15',
+      [normEmail]
+    );
+    const sessions = rows.map((r) => {
+      let profile = {};
+      let response = {};
+      try { profile = JSON.parse(r.profile_json || '{}'); } catch { /* ignore */ }
+      try { response = JSON.parse(r.response_json || '{}'); } catch { /* ignore */ }
+      return {
+        id: r.id,
+        profile,
+        question: r.question_text,
+        response,
+        model: r.model,
+        createdAt: r.created_at,
+      };
+    });
+    return res.json({ sessions });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Submit a detailed AI Career Counseling query (matches against live open LIS jobs in DB!)
+app.post('/api/ai/career-counselor', aiStudentLimiter, async (req, res) => {
+  const candidate = getAuthenticatedCandidate(req);
+  if (!candidate || !candidate.email) {
+    return res.status(401).json({ error: 'Please sign in to use AI Career Advisor.' });
+  }
+  try {
+    const settings = await getAiSettings();
+    if (!settings.enabled || !settings.enableJobEligibility) {
+      return res.status(403).json({ error: 'AI Career Advisor is currently paused by the administrator.' });
+    }
+    const normEmail = String(candidate.email).toLowerCase().trim();
+    const quota = await checkStudentAiQuota(normEmail, settings.dailyLimitPerStudent);
+    if (!quota.allowed) {
+      return res.status(429).json({ error: `Daily AI limit reached (${settings.dailyLimitPerStudent}/day). Your past counseling reports remain saved below.` });
+    }
+
+    const profile = {
+      degree: String(req.body?.degree || 'MLIS').slice(0, 80),
+      hasNet: Boolean(req.body?.hasNet),
+      hasPhd: Boolean(req.body?.hasPhd),
+      experienceYears: String(req.body?.experienceYears || '0').slice(0, 40),
+      preferredSector: String(req.body?.preferredSector || 'IIT / NIT / Central University').slice(0, 100),
+      targetLocation: String(req.body?.targetLocation || 'All India').slice(0, 80),
+      language: req.body?.language === 'hi' ? 'hi' : 'en',
+    };
+    const question = String(req.body?.question || '').trim().slice(0, 1200);
+    if (question.length < 5) {
+      return res.status(400).json({ error: 'Please describe your career question or goal (at least 5 characters).' });
+    }
+
+    // Fetch live open LIS jobs so AI can recommend real currently active vacancies!
+    const [openJobs] = await pool.query(
+      "SELECT id, slug, title, organization, category, pay_scale, qualification, last_date FROM lis_jobs WHERE is_published = 1 ORDER BY created_at DESC LIMIT 12"
+    );
+    const jobsContext = openJobs.map((j) => `- [${j.title}] at ${j.organization} | Cat: ${j.category} | Pay: ${j.pay_scale || 'N/A'} | Qual: ${(j.qualification || '').slice(0, 120)} | Last Date: ${j.last_date || 'Open'}`).join('\n');
+
+    const langRule = profile.language === 'hi'
+      ? 'Write all text in clear, practical Hindi (Devanagari) with standard LIS/exam terms in English brackets.'
+      : 'Write in clear, encouraging, practical Indian academic career-counselor English.';
+
+    const parsed = await callGeminiJson({
+      model: settings.model,
+      systemInstruction: `You are a senior Indian Library & Information Science (LIS) Career Counselor (UGC NET/JRF, KVS/NVS/DSSSB/EMRS Librarian, IIT/NIT/AIIMS/Central University Assistant/Deputy Librarian, Library Trainee, Koha/DSpace/AI skills). ${langRule} Return STRICT JSON with keys:
+"headline" (short 1-line summary),
+"detailedAdvice" (well-structured 3-5 sentence direct answer to their question),
+"recommendedExams" (array of 3-5 exact Indian LIS exams/recruitments matching their profile),
+"skillRoadmap" (array of 4-5 high-value technical/LIS skills to build next with brief reason),
+"actionSteps" (array of 4 concrete step-by-step actions for the next 90 days),
+"matchingLiveJobs" (array of up to 3 job titles from the provided live vacancies list that best fit them, or empty array if none fit).`,
+      userPrompt: `Candidate Profile:
+- Name: ${candidate.name || 'Aspirant'}
+- Highest LIS Degree: ${profile.degree}
+- UGC NET / SET: ${profile.hasNet ? 'Yes' : 'No'}
+- PhD: ${profile.hasPhd ? 'Yes' : 'No'}
+- Library Experience: ${profile.experienceYears}
+- Preferred Sector: ${profile.preferredSector}
+- Target Location: ${profile.targetLocation}
+
+Candidate Career Question:
+${question}
+
+Currently Active LIS Vacancies on Evalnium:
+${jobsContext || 'None currently listed'}`,
+    });
+
+    const responseObj = {
+      headline: String(parsed.headline || 'Personalized LIS Career Guidance').trim(),
+      detailedAdvice: String(parsed.detailedAdvice || '').trim(),
+      recommendedExams: Array.isArray(parsed.recommendedExams) ? parsed.recommendedExams.map(String).slice(0, 6) : [],
+      skillRoadmap: Array.isArray(parsed.skillRoadmap) ? parsed.skillRoadmap.map(String).slice(0, 6) : [],
+      actionSteps: Array.isArray(parsed.actionSteps) ? parsed.actionSteps.map(String).slice(0, 6) : [],
+      matchingLiveJobs: Array.isArray(parsed.matchingLiveJobs) ? parsed.matchingLiveJobs.map(String).slice(0, 4) : [],
+    };
+
+    const nowIso = new Date().toISOString();
+    const [ins] = await pool.query(
+      'INSERT INTO ai_career_sessions (user_email, user_name, profile_json, question_text, response_json, model, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [normEmail, candidate.name || 'Student', JSON.stringify(profile), question, JSON.stringify(responseObj), settings.model, nowIso]
+    );
+
+    await logAiUsage({ feature: 'career_counselor', actorEmail: normEmail, actorRole: 'student', model: settings.model, cached: false, promptSummary: question.slice(0, 120) });
+
+    recordAuditLog({
+      eventType: 'ai_career_counselor',
+      severity: 'info',
+      actorName: candidate.name || 'Student',
+      actorEmail: normEmail,
+      actorRole: 'student',
+      actionTitle: `AI Career Counselor Session: ${candidate.name || normEmail}`,
+      detailsText: `Profile: ${profile.degree}, NET: ${profile.hasNet ? 'Yes' : 'No'}, Exp: ${profile.experienceYears} | Q: ${question.slice(0, 150)}`,
+      ipAddress: req.ip || '127.0.0.1',
+    });
+
+    return res.json({
+      success: true,
+      session: {
+        id: ins.insertId,
+        profile,
+        question,
+        response: responseObj,
+        model: settings.model,
+        createdAt: nowIso,
+      },
     });
   } catch (err) {
     return res.status(err.statusCode || 500).json({ error: err.message });

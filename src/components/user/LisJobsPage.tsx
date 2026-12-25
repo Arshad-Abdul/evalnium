@@ -766,12 +766,14 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
               </p>
             </div>
 
-            {/* AI Job Eligibility & Interview Prep Advisor */}
-            <AiJobEligibilityCard
-              jobId={selectedJob.id}
-              isAuthenticated={Boolean(currentUser?.email)}
-              onRequireAuth={onRequireAuth}
-            />
+            {/* AI Job Eligibility & Interview Prep Advisor (Strictly Logged-In Users Only) */}
+            {currentUser?.email && (
+              <AiJobEligibilityCard
+                jobId={selectedJob.id}
+                isAuthenticated={true}
+                onRequireAuth={onRequireAuth}
+              />
+            )}
 
             {linkedQuiz ? (
               <div className="bg-white border border-indigo-200/80 rounded-xl p-4 sm:p-5 space-y-3">
