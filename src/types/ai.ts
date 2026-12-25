@@ -2,6 +2,10 @@ export interface AiSuiteSettings {
   enabled: boolean;
   model: 'gemini-3-flash-preview' | 'gemini-2.5-flash' | 'gemini-2.5-flash-lite';
   dailyLimitPerStudent: number;
+  dailyTopicPracticeLimit: number;
+  minFullExamsForTopicPractice: number;
+  maxTopicPracticeQuestions: 5 | 10 | 15 | 20;
+  topicPracticeBankOnlyDefault: boolean;
   enableQuestionTutor: boolean;
   enableWeaknessPlan: boolean;
   enableJobEligibility: boolean;
@@ -13,6 +17,10 @@ export const DEFAULT_AI_SETTINGS: AiSuiteSettings = {
   enabled: true,
   model: 'gemini-3-flash-preview',
   dailyLimitPerStudent: 10,
+  dailyTopicPracticeLimit: 2,
+  minFullExamsForTopicPractice: 1,
+  maxTopicPracticeQuestions: 15,
+  topicPracticeBankOnlyDefault: true,
   enableQuestionTutor: true,
   enableWeaknessPlan: true,
   enableJobEligibility: true,

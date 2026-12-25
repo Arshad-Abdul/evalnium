@@ -835,7 +835,11 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
             <DailyQuestionCard placement="above_folders" onRequireAuth={onRequireAuth} />
 
             {/* Bank-First AI Custom Topic Practice Quiz Generator */}
-            <TopicQuizGenerator onRequireAuth={onRequireAuth} />
+            <TopicQuizGenerator
+              onRequireAuth={onRequireAuth}
+              quizzes={quizzes}
+              onSelectQuiz={onSelectQuiz}
+            />
 
             {/* 3. Category Folders Grid */}
             <div className="space-y-2.5">

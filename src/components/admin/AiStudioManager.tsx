@@ -359,11 +359,47 @@ export const AiStudioManager: React.FC = () => {
                 className="w-full px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
               />
             </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Daily Topic Practice / Student</label>
+              <input
+                type="number"
+                min={1}
+                max={50}
+                value={form.dailyTopicPracticeLimit ?? 2}
+                onChange={(e) => setForm((p) => ({ ...p, dailyTopicPracticeLimit: Math.max(1, Number(e.target.value) || 2) }))}
+                className="w-full px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Min Full Exams to Unlock Topic Practice (0 = Off)</label>
+              <input
+                type="number"
+                min={0}
+                max={100}
+                value={form.minFullExamsForTopicPractice ?? 1}
+                onChange={(e) => setForm((p) => ({ ...p, minFullExamsForTopicPractice: Math.max(0, Number(e.target.value) || 0) }))}
+                className="w-full px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Max Questions per Topic Practice</label>
+              <select
+                value={form.maxTopicPracticeQuestions ?? 15}
+                onChange={(e) => setForm((p) => ({ ...p, maxTopicPracticeQuestions: Number(e.target.value) as 5 | 10 | 15 | 20 }))}
+                className="w-full px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
+              >
+                <option value={5}>5 MCQs</option>
+                <option value={10}>10 MCQs</option>
+                <option value={15}>15 MCQs</option>
+                <option value={20}>20 MCQs</option>
+              </select>
+            </div>
           </div>
 
           <div className="space-y-2.5 pt-1">
             {([
               { key: 'enabled', label: 'Master Switch: Enable Evalnium AI Suite' },
+              { key: 'topicPracticeBankOnlyDefault', label: 'Topic Practice: Default to "Uploaded Bank Only" (₹0 Cost)' },
               { key: 'enableQuestionTutor', label: 'Student: AI "Explain My Mistake" Question Tutor' },
               { key: 'enableWeaknessPlan', label: 'Student: AI Weakness Diagnosis & 7-Day Study Plan' },
               { key: 'enableJobEligibility', label: 'Student: AI Job Eligibility & Interview Prep Helper' },

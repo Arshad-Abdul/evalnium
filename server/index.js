@@ -7732,6 +7732,10 @@ const DEFAULT_AI_SETTINGS = {
   enabled: true,
   model: 'gemini-3-flash-preview',
   dailyLimitPerStudent: 10,
+  dailyTopicPracticeLimit: 2,
+  minFullExamsForTopicPractice: 1,
+  maxTopicPracticeQuestions: 15,
+  topicPracticeBankOnlyDefault: true,
   enableQuestionTutor: true,
   enableWeaknessPlan: true,
   enableJobEligibility: true,
@@ -7744,10 +7748,17 @@ let aiSettingsCache = null;
 function sanitizeAiSettings(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
   const limitNum = Number(src.dailyLimitPerStudent);
+  const topicLimitNum = Number(src.dailyTopicPracticeLimit);
+  const minExamsNum = Number(src.minFullExamsForTopicPractice);
+  const maxQNum = Number(src.maxTopicPracticeQuestions);
   return {
     enabled: src.enabled !== false,
     model: ['gemini-3-flash-preview', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'].includes(src.model) ? src.model : 'gemini-3-flash-preview',
     dailyLimitPerStudent: Number.isFinite(limitNum) ? Math.min(100, Math.max(1, Math.round(limitNum))) : 10,
+    dailyTopicPracticeLimit: Number.isFinite(topicLimitNum) ? Math.min(50, Math.max(1, Math.round(topicLimitNum))) : 2,
+    minFullExamsForTopicPractice: Number.isFinite(minExamsNum) ? Math.min(100, Math.max(0, Math.round(minExamsNum))) : 1,
+    maxTopicPracticeQuestions: [5, 10, 15, 20].includes(maxQNum) ? maxQNum : 15,
+    topicPracticeBankOnlyDefault: src.topicPracticeBankOnlyDefault !== false,
     enableQuestionTutor: src.enableQuestionTutor !== false,
     enableWeaknessPlan: src.enableWeaknessPlan !== false,
     enableJobEligibility: src.enableJobEligibility !== false,
@@ -8691,6 +8702,181 @@ app.post('/api/notifications/clear', async (req, res) => {
 // Searches Evalnium uploaded question bank FIRST, optionally fills remaining via Gemini
 // =========================================================================
 
+
+// Topic Practice Meta: returns Admin limits, student daily usage, full-exam unlock status, and Weakest Topic chip
+app.get("/api/ai/topic-quiz/meta", async (req, res) => {
+  try {
+    const settings = await getAiSettings();
+    const candidate = getAuthenticatedCandidate(req);
+    if (!candidate || !candidate.email) {
+      return res.json({
+        maxQuestions: settings.maxTopicPracticeQuestions,
+        bankOnlyDefault: settings.topicPracticeBankOnlyDefault,
+        dailyLimit: settings.dailyTopicPracticeLimit,
+        minFullExamsRequired: settings.minFullExamsForTopicPractice,
+        usedToday: 0,
+        remainingToday: settings.dailyTopicPracticeLimit,
+        completedFullExams: 0,
+        weakestTopic: null,
+      });
+    }
+    const normEmail = String(candidate.email).toLowerCase().trim();
+    const todayPrefix = new Date().toISOString().slice(0, 10);
+
+    const [[usedRows], [attemptRows], [mistakeRows]] = await Promise.all([
+      pool.query(
+        "SELECT COUNT(*) AS cnt FROM ai_usage_logs WHERE actor_email = ? AND feature = 'topic_quiz_session' AND created_at LIKE ?",
+        [normEmail, `${todayPrefix}%`]
+      ),
+      pool.query(
+        "SELECT COUNT(DISTINCT quiz_id) AS cnt FROM results WHERE LOWER(TRIM(COALESCE(candidate_email, ''))) = ?",
+        [normEmail]
+      ),
+      pool.query(
+        `SELECT m.question_id, m.wrong_count, q.subtopic_tags, q.topic
+         FROM user_mistakes m
+         LEFT JOIN questions q ON q.id = m.question_id
+         WHERE LOWER(TRIM(m.candidate_email)) = ? AND m.status = 'active'
+         ORDER BY m.wrong_count DESC
+         LIMIT 60`,
+        [normEmail]
+      ),
+    ]);
+
+    const usedToday = Number(usedRows[0]?.cnt || 0);
+    const completedFullExams = Number(attemptRows[0]?.cnt || 0);
+
+    // Derive sharpest Weakest Topic from active mistakes (preferring specific subtopic_tags over generic paper topic)
+    const genericSkip = new Set(["general", "library and information science", "library science", "lis", "ugc net", "general knowledge"]);
+    const tagScore = new Map();
+    const tagDisplay = new Map();
+    for (const r of mistakeRows) {
+      const weight = Math.max(1, Number(r.wrong_count || 1));
+      const rawTags = String(r.subtopic_tags || "")
+        .split(",")
+        .map((t) => t.trim())
+        .filter((t) => t.length >= 2 && !genericSkip.has(t.toLowerCase()));
+      const candidates = rawTags.length > 0 ? [rawTags[0]] : (r.topic && !genericSkip.has(String(r.topic).toLowerCase().trim()) ? [String(r.topic).trim()] : []);
+      for (const c of candidates) {
+        const key = c.toLowerCase();
+        tagScore.set(key, (tagScore.get(key) || 0) + weight);
+        if (!tagDisplay.has(key)) tagDisplay.set(key, c);
+      }
+    }
+    let weakestTopic = null;
+    if (tagScore.size > 0) {
+      const sorted = Array.from(tagScore.entries()).sort((a, b) => b[1] - a[1]);
+      weakestTopic = { topic: tagDisplay.get(sorted[0][0]) || sorted[0][0], wrongCount: sorted[0][1] };
+    }
+
+    return res.json({
+      maxQuestions: settings.maxTopicPracticeQuestions,
+      bankOnlyDefault: settings.topicPracticeBankOnlyDefault,
+      dailyLimit: settings.dailyTopicPracticeLimit,
+      minFullExamsRequired: settings.minFullExamsForTopicPractice,
+      usedToday,
+      remainingToday: Math.max(0, settings.dailyTopicPracticeLimit - usedToday),
+      completedFullExams,
+      weakestTopic,
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Mistake Notebook Bridge: sync wrong Verified Bank questions from Topic Practice into user_mistakes
+app.post("/api/ai/topic-quiz/sync-mistakes", async (req, res) => {
+  const candidate = getAuthenticatedCandidate(req);
+  if (!candidate || !candidate.email) {
+    return res.status(401).json({ error: "Authentication required." });
+  }
+  try {
+    const normEmail = String(candidate.email).toLowerCase().trim();
+    const uid = String(candidate.uid || normEmail);
+    const items = Array.isArray(req.body?.mistakes) ? req.body.mistakes.slice(0, 20) : [];
+    const validItems = items
+      .map((m) => ({
+        questionId: String(m?.questionId || "").trim(),
+        selectedOptionId: String(m?.selectedOptionId || "SKIPPED").trim().slice(0, 40),
+      }))
+      .filter((m) => m.questionId && !m.questionId.startsWith("ai_topic_"));
+
+    if (validItems.length === 0) {
+      return res.json({ success: true, syncedCount: 0 });
+    }
+
+    const qIds = validItems.map((m) => m.questionId);
+    const [qRows] = await pool.query(
+      `SELECT q.id, q.quiz_id, q.topic, q.question_text, q.question_english, q.question_hindi,
+              q.correct_option_id, q.explanation, q.explanation_english, q.explanation_hindi,
+              qz.title AS quiz_title
+       FROM questions q
+       INNER JOIN quizzes qz ON qz.id = q.quiz_id
+       WHERE q.id IN (?)`,
+      [qIds]
+    );
+    const [optRows] = await pool.query(
+      "SELECT question_id, option_letter, option_text FROM options WHERE question_id IN (?) ORDER BY option_letter ASC",
+      [qIds]
+    );
+    const optMap = new Map();
+    for (const o of optRows) {
+      if (!optMap.has(o.question_id)) optMap.set(o.question_id, []);
+      optMap.get(o.question_id).push({ id: o.option_letter, text: o.option_text });
+    }
+    const selMap = new Map(validItems.map((v) => [v.questionId, v.selectedOptionId]));
+    const nowIso = new Date().toISOString();
+    let syncedCount = 0;
+
+    for (const r of qRows) {
+      const qObj = {
+        id: r.id,
+        questionText: r.question_english || r.question_text || "",
+        questionEnglish: r.question_english || r.question_text || "",
+        questionHindi: r.question_hindi || undefined,
+        options: optMap.get(r.id) || [],
+        correctOptionId: String(r.correct_option_id || "").trim().toUpperCase(),
+        explanation: r.explanation_english || r.explanation || "",
+        explanationEnglish: r.explanation_english || r.explanation || "",
+        explanationHindi: r.explanation_hindi || undefined,
+        topic: r.topic || "Library and Information Science",
+      };
+      const selected = selMap.get(r.id) || "SKIPPED";
+      await pool.query(
+        `INSERT INTO user_mistakes
+          (uid, candidate_email, candidate_name, quiz_id, quiz_title, question_id, question_json, last_selected_option, wrong_count, retest_attempts, consecutive_correct, status, first_missed_at, last_missed_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 0, 0, 'active', ?, ?)
+         ON DUPLICATE KEY UPDATE
+          wrong_count = wrong_count + 1,
+          consecutive_correct = 0,
+          status = 'active',
+          last_selected_option = VALUES(last_selected_option),
+          last_missed_at = VALUES(last_missed_at),
+          question_json = VALUES(question_json)`,
+        [uid, normEmail, candidate.name || "Candidate", r.quiz_id, r.quiz_title || "Topic Practice", r.id, JSON.stringify(qObj), selected, nowIso, nowIso]
+      );
+      syncedCount++;
+    }
+
+    if (syncedCount > 0) {
+      recordAuditLog({
+        eventType: "topic_practice_mistakes",
+        severity: "info",
+        actorName: candidate.name || "Student",
+        actorEmail: normEmail,
+        actorRole: "student",
+        actionTitle: `Synced ${syncedCount} Topic Practice Mistakes to Mistake Notebook`,
+        detailsText: `Topic: ${String(req.body?.topic || "").slice(0, 100)}`,
+        ipAddress: req.ip || "127.0.0.1",
+      });
+    }
+
+    return res.json({ success: true, syncedCount });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 app.post('/api/ai/topic-quiz', aiStudentLimiter, async (req, res) => {
   const candidate = getAuthenticatedCandidate(req);
   if (!candidate || !candidate.email) {
@@ -8698,9 +8884,41 @@ app.post('/api/ai/topic-quiz', aiStudentLimiter, async (req, res) => {
   }
   try {
     const normEmail = String(candidate.email).toLowerCase().trim();
+    const settings = await getAiSettings();
     const rawTopic = String(req.body?.topic || '').trim().slice(0, 120);
-    const requestedCount = Math.min(20, Math.max(5, Math.round(Number(req.body?.count) || 10)));
+    const maxAllowedQ = settings.maxTopicPracticeQuestions || 15;
+    const requestedCount = Math.min(maxAllowedQ, Math.max(5, Math.round(Number(req.body?.count) || Math.min(10, maxAllowedQ))));
     const bankOnly = req.body?.bankOnly === true;
+
+    // Gate 1: Minimum Full Exams Required (Admin-configurable; 0 disables)
+    if (settings.minFullExamsForTopicPractice > 0) {
+      const [attRows] = await pool.query(
+        "SELECT COUNT(DISTINCT quiz_id) AS cnt FROM results WHERE LOWER(TRIM(COALESCE(candidate_email, ''))) = ?",
+        [normEmail]
+      );
+      const completedCount = Number(attRows[0]?.cnt || 0);
+      if (completedCount < settings.minFullExamsForTopicPractice) {
+        return res.status(403).json({
+          code: "MIN_EXAMS_REQUIRED",
+          completedCount,
+          requiredCount: settings.minFullExamsForTopicPractice,
+          error: `Complete at least ${settings.minFullExamsForTopicPractice} full mock exam${settings.minFullExamsForTopicPractice === 1 ? "" : "s"} first to unlock Custom Topic Practice (you have completed ${completedCount}).`,
+        });
+      }
+    }
+
+    // Gate 2: Daily Topic Practice Limit / Student (Admin-configurable)
+    const todayPrefix = new Date().toISOString().slice(0, 10);
+    const [tqUsedRows] = await pool.query(
+      "SELECT COUNT(*) AS cnt FROM ai_usage_logs WHERE actor_email = ? AND feature = 'topic_quiz_session' AND created_at LIKE ?",
+      [normEmail, `${todayPrefix}%`]
+    );
+    const tqUsedToday = Number(tqUsedRows[0]?.cnt || 0);
+    if (tqUsedToday >= settings.dailyTopicPracticeLimit) {
+      return res.status(429).json({
+        error: `Daily Topic Practice limit reached (${settings.dailyTopicPracticeLimit}/day). Attempt full mock tests or review your Mistake Notebook!`,
+      });
+    }
 
     if (rawTopic.length < 2) {
       return res.status(400).json({ error: 'Please enter a topic (e.g. Colon Classification, MARC 21, Five Laws, Teaching Aptitude).' });
@@ -8763,11 +8981,18 @@ app.post('/api/ai/topic-quiz', aiStudentLimiter, async (req, res) => {
        INNER JOIN quizzes qz ON qz.id = q.quiz_id
        WHERE qz.is_published = 1
          AND (qz.hide_result_questions IS NULL OR qz.hide_result_questions = 0)
+         AND (
+           qz.quiz_type NOT IN ('live_contest', 'scheduled_unlock')
+           OR EXISTS (
+             SELECT 1 FROM results r_done
+             WHERE r_done.quiz_id = qz.id AND LOWER(TRIM(COALESCE(r_done.candidate_email, ''))) = ?
+           )
+         )
          AND (q.question_type IS NULL OR q.question_type = \x27mcq\x27)
          AND q.correct_option_id IS NOT NULL AND q.correct_option_id != \x27\x27
          AND (${likeConditions.join(" OR ")})
        LIMIT 60`,
-      params
+      [normEmail, ...params]
     );
 
     // Score candidates with strict word-boundary matching so "ddc" never matches substrings inside unrelated words
@@ -8900,6 +9125,7 @@ ${JSON.stringify(compactPool)}`,
         explanationHindi: r.explanation_hindi || null,
         topic: r.topic || rawTopic,
         source: "bank",
+        sourceQuizId: r.quiz_id,
         sourceQuizTitle: r.quiz_title || "Evalnium Question Bank",
       }));
 
@@ -8907,42 +9133,58 @@ ${JSON.stringify(compactPool)}`,
     let aiQuestions = [];
     const needed = requestedCount - bankQuestions.length;
     if (needed > 0 && !bankOnly) {
-      const settings = await getAiSettings();
-      const { key } = await resolveGeminiApiKey();
-      if (settings.enabled && key) {
-        const quota = await checkStudentAiQuota(normEmail, settings.dailyLimitPerStudent);
-        if (quota.allowed) {
-          const parsed = await callGeminiJson({
-            model: settings.model,
-            systemInstruction: `You are an expert UGC NET Paper 1 & Library & Information Science (LIS) exam paper setter. Generate ${needed} factually accurate, high-yield NTA-style bilingual MCQs (English + Hindi) on the given topic. Every question must have exactly 4 distinct options with IDs "A", "B", "C", "D" and 1 unambiguously correct answer. Return STRICT JSON: {"questions": [{"questionEnglish": "...", "questionHindi": "...", "options": [{"id": "A", "text": "..."}, {"id": "B", "text": "..."}, {"id": "C", "text": "..."}, {"id": "D", "text": "..."}], "correctOptionId": "A", "explanationEnglish": "2 concise sentences", "explanationHindi": "..."}]}`,
-            userPrompt: `Topic: ${rawTopic}\nGenerate exactly ${needed} unique exam-level MCQs.`,
-          });
+      const aiGenCacheKey = `topic_ai_gen:${normLower}:${needed}`;
+      const cachedAiGen = await getAiCache(aiGenCacheKey);
+      if (cachedAiGen && Array.isArray(cachedAiGen.questions) && cachedAiGen.questions.length > 0) {
+        aiQuestions = cachedAiGen.questions.slice(0, needed);
+        await logAiUsage({
+          feature: "topic_quiz",
+          actorEmail: normEmail,
+          actorRole: "student",
+          model: "cache",
+          cached: true,
+          promptSummary: `Topic: ${rawTopic} (${bankQuestions.length} bank + ${aiQuestions.length} AI cached)`,
+        });
+      } else {
+        const { key } = await resolveGeminiApiKey();
+        if (settings.enabled && key) {
+          const quota = await checkStudentAiQuota(normEmail, settings.dailyLimitPerStudent);
+          if (quota.allowed) {
+            const parsed = await callGeminiJson({
+              model: settings.model,
+              systemInstruction: `You are an expert UGC NET Paper 1 & Library & Information Science (LIS) exam paper setter. Generate ${needed} factually accurate, high-yield NTA-style bilingual MCQs (English + Hindi) on the given topic. Every question must have exactly 4 distinct options with IDs "A", "B", "C", "D" and 1 unambiguously correct answer. Return STRICT JSON: {"questions": [{"questionEnglish": "...", "questionHindi": "...", "options": [{"id": "A", "text": "..."}, {"id": "B", "text": "..."}, {"id": "C", "text": "..."}, {"id": "D", "text": "..."}], "correctOptionId": "A", "explanationEnglish": "2 concise sentences", "explanationHindi": "..."}]}`,
+              userPrompt: `Topic: ${rawTopic}\nGenerate exactly ${needed} unique exam-level MCQs.`,
+            });
 
-          const rawList = Array.isArray(parsed?.questions) ? parsed.questions : (Array.isArray(parsed) ? parsed : []);
-          aiQuestions = rawList.slice(0, needed).map((q, idx) => ({
-            id: `ai_topic_${Date.now()}_${idx}`,
-            questionEnglish: String(q?.questionEnglish || q?.questionText || '').trim(),
-            questionHindi: q?.questionHindi ? String(q.questionHindi).trim() : null,
-            options: Array.isArray(q?.options) ? q.options.slice(0, 4).map((o, oi) => ({
-              id: String(o?.id || ['A', 'B', 'C', 'D'][oi] || 'A').trim().toUpperCase(),
-              text: String(o?.text || '').trim(),
-            })) : [],
-            correctOptionId: String(q?.correctOptionId || 'A').trim().toUpperCase(),
-            explanationEnglish: String(q?.explanationEnglish || '').trim(),
-            explanationHindi: q?.explanationHindi ? String(q.explanationHindi).trim() : null,
-            topic: rawTopic,
-            source: 'ai',
-            sourceQuizTitle: 'AI Generated Practice',
-          })).filter((q) => q.questionEnglish && q.options.length >= 2);
+            const rawList = Array.isArray(parsed?.questions) ? parsed.questions : (Array.isArray(parsed) ? parsed : []);
+            aiQuestions = rawList.slice(0, needed).map((q, idx) => ({
+              id: `ai_topic_${Date.now()}_${idx}`,
+              questionEnglish: String(q?.questionEnglish || q?.questionText || "").trim(),
+              questionHindi: q?.questionHindi ? String(q.questionHindi).trim() : null,
+              options: Array.isArray(q?.options) ? q.options.slice(0, 4).map((o, oi) => ({
+                id: String(o?.id || ["A", "B", "C", "D"][oi] || "A").trim().toUpperCase(),
+                text: String(o?.text || "").trim(),
+              })) : [],
+              correctOptionId: String(q?.correctOptionId || "A").trim().toUpperCase(),
+              explanationEnglish: String(q?.explanationEnglish || "").trim(),
+              explanationHindi: q?.explanationHindi ? String(q.explanationHindi).trim() : null,
+              topic: rawTopic,
+              source: "ai",
+              sourceQuizTitle: "AI Generated Practice",
+            })).filter((q) => q.questionEnglish && q.options.length >= 2);
 
-          await logAiUsage({
-            feature: 'topic_quiz',
-            actorEmail: normEmail,
-            actorRole: 'student',
-            model: settings.model,
-            cached: false,
-            promptSummary: `Topic: ${rawTopic} (${bankQuestions.length} bank + ${aiQuestions.length} AI)`,
-          });
+            if (aiQuestions.length > 0) {
+              await setAiCache(aiGenCacheKey, "topic_quiz", { questions: aiQuestions }, settings.model);
+            }
+            await logAiUsage({
+              feature: "topic_quiz",
+              actorEmail: normEmail,
+              actorRole: "student",
+              model: settings.model,
+              cached: false,
+              promptSummary: `Topic: ${rawTopic} (${bankQuestions.length} bank + ${aiQuestions.length} AI)`,
+            });
+          }
         }
       }
     }
@@ -8967,11 +9209,32 @@ ${JSON.stringify(compactPool)}`,
       ipAddress: req.ip || '127.0.0.1',
     });
 
+    await logAiUsage({
+      feature: "topic_quiz_session",
+      actorEmail: normEmail,
+      actorRole: "student",
+      model: aiQuestions.length > 0 ? settings.model : "bank",
+      cached: aiQuestions.length === 0,
+      promptSummary: `Drill: ${rawTopic} (${bankQuestions.length}B + ${aiQuestions.length}AI)`.slice(0, 120),
+    });
+
+    // Build up to 3 recommended full papers from matched bank questions
+    const recMap = new Map();
+    for (const bq of bankQuestions) {
+      if (bq.sourceQuizId && !recMap.has(bq.sourceQuizId)) {
+        recMap.set(bq.sourceQuizId, { id: bq.sourceQuizId, title: bq.sourceQuizTitle });
+      }
+    }
+    const recommendedQuizzes = Array.from(recMap.values()).slice(0, 3);
+
     return res.json({
       topic: rawTopic,
       totalCount: combined.length,
       bankCount: bankQuestions.length,
       aiCount: aiQuestions.length,
+      remainingToday: Math.max(0, settings.dailyTopicPracticeLimit - (tqUsedToday + 1)),
+      dailyLimit: settings.dailyTopicPracticeLimit,
+      recommendedQuizzes,
       questions: combined,
     });
   } catch (err) {
