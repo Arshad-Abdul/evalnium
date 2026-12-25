@@ -716,6 +716,7 @@ async function initDatabase(retryCount = 0) {
       `ALTER TABLE questions ADD COLUMN question_hindi TEXT;`,
       `ALTER TABLE questions ADD COLUMN explanation_english TEXT;`,
       `ALTER TABLE questions ADD COLUMN explanation_hindi TEXT;`,
+      `ALTER TABLE questions ADD COLUMN subtopic_tags VARCHAR(500) DEFAULT NULL;`,
       `ALTER TABLE questions ADD COLUMN question_type VARCHAR(50) DEFAULT 'mcq';`,
       `ALTER TABLE questions ADD COLUMN image_url LONGTEXT;`,
       `ALTER TABLE questions ADD COLUMN list_i_json LONGTEXT;`,
@@ -3816,6 +3817,7 @@ function formatQuestionRow(quest, optRows, stripAnswers = false) {
     explanation: stripAnswers ? undefined : quest.explanation,
     explanationEnglish: stripAnswers ? undefined : quest.explanation_english,
     explanationHindi: stripAnswers ? undefined : quest.explanation_hindi,
+    subtopicTags: quest.subtopic_tags || '',
     topic: quest.topic,
     marks: quest.marks,
     questionType: quest.question_type || 'mcq',
@@ -4129,7 +4131,7 @@ app.post('/api/quizzes', authenticateAdmin, async (req, res) => {
       usedIdsInBatch.add(resolvedId);
       questionRowsToInsert.push([
         resolvedId, q.id, quest.questionText, quest.passage || null, quest.questionEnglish || null, quest.questionHindi || null, quest.correctOptionId || null, quest.explanation || null, quest.explanationEnglish || null, quest.explanationHindi || null, quest.topic || q.topic, quest.marks || 1,
-        quest.questionType || 'mcq', quest.imageUrl || null, JSON.stringify(quest.listI || []), JSON.stringify(quest.listII || []), quest.listITitle || null, quest.listIITitle || null, quest.listIOrder || 'alpha_upper', quest.listIIOrder || 'roman_upper', JSON.stringify(quest.correctOptionIds || [quest.correctOptionId || 'A'])
+        quest.questionType || 'mcq', quest.imageUrl || null, JSON.stringify(quest.listI || []), JSON.stringify(quest.listII || []), quest.listITitle || null, quest.listIITitle || null, quest.listIOrder || 'alpha_upper', quest.listIIOrder || 'roman_upper', JSON.stringify(quest.correctOptionIds || [quest.correctOptionId || 'A']), String(quest.subtopicTags || '').trim().slice(0, 500) || null
       ]);
       for (const opt of (Array.isArray(quest.options) ? quest.options : [])) {
         optionRowsToInsert.push([resolvedId, opt.id, opt.text, opt.imageUrl || null]);
@@ -4141,7 +4143,7 @@ app.post('/api/quizzes', authenticateAdmin, async (req, res) => {
       await connection.query(
         `INSERT INTO questions (
           id, quiz_id, question_text, passage, question_english, question_hindi, correct_option_id, explanation, explanation_english, explanation_hindi, topic, marks,
-          question_type, image_url, list_i_json, list_ii_json, list_i_title, list_ii_title, list_i_order, list_ii_order, correct_option_ids_json
+          question_type, image_url, list_i_json, list_ii_json, list_i_title, list_ii_title, list_i_order, list_ii_order, correct_option_ids_json, subtopic_tags
          ) VALUES ?`,
         [questionRowsToInsert.slice(i, i + QUESTION_INSERT_CHUNK)]
       );
@@ -8748,13 +8750,13 @@ app.post('/api/ai/topic-quiz', aiStudentLimiter, async (req, res) => {
     const params = [];
     for (const term of searchTerms) {
       const like = `%${term}%`;
-      likeConditions.push("(LOWER(COALESCE(q.topic, \x27\x27)) LIKE ? OR LOWER(COALESCE(q.question_english, q.question_text, \x27\x27)) LIKE ? OR LOWER(COALESCE(q.explanation_english, q.explanation, \x27\x27)) LIKE ? OR LOWER(COALESCE(qz.title, \x27\x27)) LIKE ?)");
-      params.push(like, like, like, like);
+      likeConditions.push("(LOWER(COALESCE(q.subtopic_tags, '')) LIKE ? OR LOWER(COALESCE(q.topic, '')) LIKE ? OR LOWER(COALESCE(q.question_english, q.question_text, '')) LIKE ? OR LOWER(COALESCE(q.explanation_english, q.explanation, '')) LIKE ? OR LOWER(COALESCE(qz.title, '')) LIKE ?)");
+      params.push(like, like, like, like, like);
     }
 
     // Step 1: Fetch up to 60 candidate questions from Admin uploaded Question Bank
     const [rawBankRows] = await pool.query(
-      `SELECT q.id, q.quiz_id, q.topic, q.question_text, q.question_english, q.question_hindi,
+      `SELECT q.id, q.quiz_id, q.topic, q.subtopic_tags, q.question_text, q.question_english, q.question_hindi,
               q.correct_option_id, q.explanation, q.explanation_english, q.explanation_hindi,
               qz.title AS quiz_title
        FROM questions q
@@ -8778,62 +8780,91 @@ app.post('/api/ai/topic-quiz', aiStudentLimiter, async (req, res) => {
         const stem = String(r.question_english || r.question_text || "");
         const exp = String(r.explanation_english || r.explanation || "");
         const qTopic = String(r.topic || "");
+        const qTags = String(r.subtopic_tags || "");
         const qzTitle = String(r.quiz_title || "");
         let score = 0;
+        let isTagMatch = false;
+        if (qTags && exactTopicRe.test(qTags)) { score += 18; isTagMatch = true; }
         if (exactTopicRe.test(stem)) score += 10;
         if (exactTopicRe.test(qzTitle)) score += 6;
         if (exactTopicRe.test(qTopic)) score += 5;
         if (exactTopicRe.test(exp)) score += 4;
         for (const { re } of termRegexes) {
+          if (qTags && re.test(qTags)) { score += 12; isTagMatch = true; }
           if (re.test(stem)) score += 4;
           if (re.test(exp)) score += 2;
           if (re.test(qzTitle)) score += 2;
         }
-        return { row: r, score };
+        return { row: r, score, isTagMatch };
       })
       .filter((x) => x.score > 0)
       .sort((a, b) => b.score - a.score)
       .slice(0, 45);
 
-    // Step 1B: Use Gemini AI to semantically select ONLY genuinely relevant Admin-uploaded questions!
+    // Step 1B: Fast-path if Admin-tagged subtopic_tags already satisfy requestedCount (5ms, 0 AI cost!)
+    const taggedDirectRows = scoredCandidates.filter((x) => x.isTagMatch).map((x) => x.row);
     let selectedRows = scoredCandidates.map((x) => x.row);
-    if (scoredCandidates.length > 0) {
+
+    if (taggedDirectRows.length >= requestedCount) {
+      selectedRows = taggedDirectRows.slice(0, requestedCount);
+    } else if (scoredCandidates.length > 0) {
+      // Layer B: Check ai_cache first (auto-invalidated when published question count changes!)
       try {
-        const settings = await getAiSettings();
-        const { key } = await resolveGeminiApiKey();
-        if (settings.enabled && key) {
-          const compactPool = scoredCandidates.map(({ row }, i) => ({
-            id: String(row.id),
-            idx: i + 1,
-            q: String(row.question_english || row.question_text || "").replace(/\s+/g, " ").slice(0, 220),
-          }));
-          const aiPick = await callGeminiJson({
-            model: settings.model,
-            systemInstruction: `You are a strict Library & Information Science (LIS) exam curator.
+        const [cntRows] = await pool.query(
+          "SELECT COUNT(*) AS cnt FROM questions q INNER JOIN quizzes qz ON qz.id = q.quiz_id WHERE qz.is_published = 1"
+        );
+        const pubCount = Number(cntRows[0]?.cnt || 0);
+        const curateCacheKey = `topic_bank_curate:${normLower}:${pubCount}`;
+        const cachedPick = await getAiCache(curateCacheKey);
+        const byId = new Map(scoredCandidates.map(({ row }) => [String(row.id), row]));
+
+        if (cachedPick && Array.isArray(cachedPick.selectedIds)) {
+          const curated = cachedPick.selectedIds.map((pid) => byId.get(String(pid))).filter(Boolean);
+          selectedRows = curated;
+          await logAiUsage({ feature: "topic_bank_curate", actorEmail: normEmail, actorRole: "student", model: "cache", cached: true, promptSummary: rawTopic.slice(0, 120) });
+        } else {
+          const settings = await getAiSettings();
+          const { key } = await resolveGeminiApiKey();
+          if (settings.enabled && key) {
+            const quota = await checkStudentAiQuota(normEmail, settings.dailyLimitPerStudent);
+            if (quota.allowed) {
+              const compactPool = scoredCandidates.map(({ row }, i) => ({
+                id: String(row.id),
+                idx: i + 1,
+                tags: String(row.subtopic_tags || "").slice(0, 80),
+                q: String(row.question_english || row.question_text || "").replace(/\s+/g, " ").slice(0, 220),
+              }));
+              const aiPick = await callGeminiJson({
+                model: settings.model,
+                systemInstruction: `You are a strict Library & Information Science (LIS) exam curator.
 Given a student requested topic and a list of existing Admin-uploaded bank questions, return ONLY the IDs of questions that are genuinely and specifically about the requested topic.
 STRICT RULE: Exclude questions that merely mention the topic as one of 4 unrelated schemes/options unless the core question tests that topic. Order IDs from most directly relevant to least relevant. Return STRICT JSON: { "selectedIds": ["id1", "id2"] }`,
-            userPrompt: `Requested Topic: "${rawTopic}"
+                userPrompt: `Requested Topic: "${rawTopic}"
 Max Questions Needed: ${requestedCount}
 Uploaded Bank Candidates:
 ${JSON.stringify(compactPool)}`,
-          });
-          const pickedIds = Array.isArray(aiPick?.selectedIds) ? aiPick.selectedIds.map(String) : [];
-          if (pickedIds.length > 0) {
-            const byId = new Map(scoredCandidates.map(({ row }) => [String(row.id), row]));
-            const curated = [];
-            for (const pid of pickedIds) {
-              const found = byId.get(pid);
-              if (found && !curated.some((c) => String(c.id) === pid)) {
-                curated.push(found);
+              });
+              const pickedIds = Array.isArray(aiPick?.selectedIds) ? aiPick.selectedIds.map(String) : [];
+              await setAiCache(curateCacheKey, "topic_bank_curate", { selectedIds: pickedIds }, settings.model);
+              await logAiUsage({ feature: "topic_bank_curate", actorEmail: normEmail, actorRole: "student", model: settings.model, cached: false, promptSummary: `${rawTopic} -> ${pickedIds.length} bank Qs`.slice(0, 120) });
+
+              if (pickedIds.length > 0) {
+                const curated = [];
+                for (const pid of pickedIds) {
+                  const found = byId.get(pid);
+                  if (found && !curated.some((c) => String(c.id) === pid)) {
+                    curated.push(found);
+                  }
+                  if (curated.length >= requestedCount) break;
+                }
+                selectedRows = curated;
+              } else {
+                selectedRows = [];
               }
-              if (curated.length >= requestedCount) break;
+            } else {
+              // Quota reached: fall back cleanly to tagged + high-score word-boundary matches
+              selectedRows = (taggedDirectRows.length > 0 ? taggedDirectRows : scoredCandidates.map((x) => x.row)).slice(0, requestedCount);
             }
-            if (curated.length > 0) {
-              selectedRows = curated;
-            }
-          } else {
-            // AI confirmed none of the candidates are genuinely about this topic
-            selectedRows = [];
           }
         }
       } catch (aiSelErr) {
@@ -9409,12 +9440,13 @@ app.post("/api/admin/ai-bulk-audit-quiz", authenticateAdmin, async (req, res) =>
     const fillExplanations = Boolean(req.body?.fillExplanations);
     const fillHindi = Boolean(req.body?.fillHindi);
     const auditAnswerKeys = Boolean(req.body?.auditAnswerKeys);
+    const autoTagSubtopics = Boolean(req.body?.autoTagSubtopics);
     const batch = Array.isArray(req.body?.questions) ? req.body.questions.slice(0, 8) : [];
 
     if (batch.length === 0) {
       return res.status(400).json({ error: "No questions provided in batch." });
     }
-    if (!fillExplanations && !fillHindi && !auditAnswerKeys) {
+    if (!fillExplanations && !fillHindi && !auditAnswerKeys && !autoTagSubtopics) {
       return res.status(400).json({ error: "Select at least one audit/fill action." });
     }
 
@@ -9422,6 +9454,7 @@ app.post("/api/admin/ai-bulk-audit-quiz", authenticateAdmin, async (req, res) =>
     if (fillExplanations) tasks.push("1) For each question where needsExplanation=true, provide a crisp 2-3 sentence academic explanationEnglish justifying the correct answer.");
     if (fillHindi) tasks.push("2) For each question where needsHindi=true, provide accurate Hindi (Devanagari) translation in questionHindi and optionHindiMap (keys matching option IDs like A, B, C, D). Keep proper nouns/acronyms like MARC21, DDC, UDC, Koha, IFLA, Ranganathan accurate.");
     if (auditAnswerKeys) tasks.push("3) Audit the marked correctOptionId strictly for factual correctness in Indian LIS/UGC NET exams. ONLY set answerKeyAudit.hasMismatch=true if you are highly confident the marked answer is factually wrong; provide suggestedOptionId and a 1-sentence reason.");
+    if (autoTagSubtopics) tasks.push("4) Provide 2-4 crisp, standardized Indian LIS / UGC NET subtopic tags in subtopicTags (comma-separated string, e.g. \"DDC, Dewey Decimal Classification, Unit 3: Knowledge Organization\" or \"Five Laws, Ranganathan, LIS Foundations\").");
 
     const compactBatch = batch.map((q) => ({
       tempId: String(q.tempId || ""),
@@ -9446,6 +9479,7 @@ Return STRICT JSON:
       "explanationEnglish": "string or empty if not needed",
       "questionHindi": "string or empty if not needed",
       "optionHindiMap": { "A": "...", "B": "...", "C": "...", "D": "..." },
+      "subtopicTags": "DDC, Dewey Decimal Classification, Unit 3: Knowledge Organization",
       "answerKeyAudit": { "hasMismatch": false, "suggestedOptionId": "", "reason": "" }
     }
   ]
@@ -9475,6 +9509,110 @@ Return STRICT JSON:
     });
 
     return res.json({ success: true, results });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ error: err.message });
+  }
+});
+
+
+// Admin Subtopic Tagging Stats & One-Click Existing Bank Backfill
+app.get("/api/admin/ai-subtopic-stats", authenticateAdmin, async (req, res) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT
+         COUNT(*) AS totalQuestions,
+         SUM(CASE WHEN q.subtopic_tags IS NOT NULL AND TRIM(q.subtopic_tags) != "" THEN 1 ELSE 0 END) AS taggedQuestions
+       FROM questions q
+       INNER JOIN quizzes qz ON qz.id = q.quiz_id
+       WHERE qz.is_published = 1`
+    );
+    const totalQuestions = Number(rows[0]?.totalQuestions || 0);
+    const taggedQuestions = Number(rows[0]?.taggedQuestions || 0);
+    return res.json({
+      totalQuestions,
+      taggedQuestions,
+      untaggedQuestions: Math.max(0, totalQuestions - taggedQuestions),
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.post("/api/admin/ai-backfill-subtopic-tags", authenticateAdmin, async (req, res) => {
+  try {
+    const settings = await getAiSettings();
+    const { key } = await resolveGeminiApiKey();
+    if (!key) {
+      return res.status(400).json({ error: "Gemini API key is not configured." });
+    }
+    const batchSize = Math.min(15, Math.max(5, Number(req.body?.batchSize) || 12));
+    const [untagged] = await pool.query(
+      `SELECT q.id, q.topic, q.question_english, q.question_text, qz.title AS quiz_title
+       FROM questions q
+       INNER JOIN quizzes qz ON qz.id = q.quiz_id
+       WHERE qz.is_published = 1
+         AND (q.subtopic_tags IS NULL OR TRIM(q.subtopic_tags) = "")
+       ORDER BY q.id ASC
+       LIMIT ?`,
+      [batchSize]
+    );
+
+    if (untagged.length === 0) {
+      return res.json({ success: true, processed: 0, remaining: 0 });
+    }
+
+    const compact = untagged.map((r) => ({
+      id: String(r.id),
+      quiz: String(r.quiz_title || "").slice(0, 80),
+      q: String(r.question_english || r.question_text || "").replace(/\s+/g, " ").slice(0, 260),
+    }));
+
+    const parsed = await callGeminiJson({
+      model: settings.model,
+      systemInstruction: `You are an expert Indian Library & Information Science (LIS) & UGC NET taxonomist.
+For each MCQ, assign 2-4 crisp, searchable subtopic tags as a comma-separated string (include both acronym and full name when relevant, e.g. "DDC, Dewey Decimal Classification, Knowledge Organization" or "CC, Colon Classification, PMEST, Ranganathan" or "MARC 21, Cataloguing Standards" or "Five Laws, Ranganathan" or "Library Legislation, Public Libraries Act" or "Koha, Library Automation" or "Bibliometrics, Bradford Law" or "UGC NET Paper 1, Teaching Aptitude").
+Return STRICT JSON: { "tags": [ { "id": "exact id", "subtopicTags": "Tag 1, Tag 2, Tag 3" } ] }`,
+      userPrompt: JSON.stringify(compact),
+    });
+
+    const tagList = Array.isArray(parsed?.tags) ? parsed.tags : [];
+    let updatedCount = 0;
+    for (const item of tagList) {
+      const id = String(item?.id || "").trim();
+      const tags = String(item?.subtopicTags || "").trim().slice(0, 500);
+      if (id && tags) {
+        await pool.query("UPDATE questions SET subtopic_tags = ? WHERE id = ?", [tags, id]);
+        updatedCount++;
+      }
+    }
+
+    await logAiUsage({
+      feature: "admin_subtopic_backfill",
+      actorEmail: "admin",
+      actorRole: "admin",
+      model: settings.model,
+      cached: false,
+      promptSummary: `Auto-tagged ${updatedCount} bank questions`,
+    });
+
+    const [statsRows] = await pool.query(
+      `SELECT
+         COUNT(*) AS totalQuestions,
+         SUM(CASE WHEN q.subtopic_tags IS NOT NULL AND TRIM(q.subtopic_tags) != "" THEN 1 ELSE 0 END) AS taggedQuestions
+       FROM questions q
+       INNER JOIN quizzes qz ON qz.id = q.quiz_id
+       WHERE qz.is_published = 1`
+    );
+    const totalQuestions = Number(statsRows[0]?.totalQuestions || 0);
+    const taggedQuestions = Number(statsRows[0]?.taggedQuestions || 0);
+
+    return res.json({
+      success: true,
+      processed: updatedCount,
+      totalQuestions,
+      taggedQuestions,
+      remaining: Math.max(0, totalQuestions - taggedQuestions),
+    });
   } catch (err) {
     return res.status(err.statusCode || 500).json({ error: err.message });
   }

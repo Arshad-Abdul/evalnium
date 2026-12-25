@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   KeyRound,
@@ -9,6 +9,8 @@ import {
   Zap,
   AlertTriangle,
   Activity,
+  Tag,
+  Square,
 } from 'lucide-react';
 import {
   DEFAULT_AI_SETTINGS,
@@ -30,6 +32,22 @@ export const AiStudioManager: React.FC = () => {
   const [testing, setTesting] = useState<boolean>(false);
   const [testMsg, setTestMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
+  // Layer A: Bank Subtopic Auto-Tagger state
+  const [tagStats, setTagStats] = useState<{ totalQuestions: number; taggedQuestions: number; untaggedQuestions: number } | null>(null);
+  const [tagging, setTagging] = useState<boolean>(false);
+  const [tagMsg, setTagMsg] = useState<string | null>(null);
+  const stopTagRef = useRef<boolean>(false);
+
+  const fetchTagStats = async () => {
+    try {
+      const res = await fetch(`${getApiBase()}/admin/ai-subtopic-stats`, { credentials: 'include' });
+      if (res.ok) {
+        const d = await res.json();
+        setTagStats(d);
+      }
+    } catch { /* ignore */ }
+  };
+
   const fetchOverview = async () => {
     setLoading(true);
     setError(null);
@@ -39,6 +57,7 @@ export const AiStudioManager: React.FC = () => {
       if (!res.ok) throw new Error(data.error || 'Failed to load AI Studio.');
       setOverview(data);
       setForm(data.settings || DEFAULT_AI_SETTINGS);
+      fetchTagStats();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to fetch AI Studio overview.');
     } finally {
@@ -315,6 +334,102 @@ export const AiStudioManager: React.FC = () => {
             {saving ? 'Saving...' : 'Save Feature Controls'}
           </button>
         </div>
+      </div>
+
+      {/* Bank Subtopic Auto-Tagger (Layer A — 0ms ₹0 Topic Search) */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3.5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <Tag className="w-4 h-4 text-emerald-600" />
+              <h3 className="text-sm font-bold text-slate-900">Question Bank Subtopic Auto-Tagger (Zero-Cost Topic Practice)</h3>
+            </div>
+            <p className="text-xs text-slate-500 mt-0.5">
+              One-time AI tagging assigns exact LIS/UGC NET subtopics (DDC, CC, MARC 21, Five Laws, Koha, etc.) to uploaded questions so student Custom Topic Practice runs in 5ms at ₹0 AI cost.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {tagging ? (
+              <button
+                type="button"
+                onClick={() => { stopTagRef.current = true; }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
+              >
+                <Square className="w-3 h-3 fill-white" />
+                <span>Stop Tagging</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={!tagStats || tagStats.untaggedQuestions === 0}
+                onClick={async () => {
+                  stopTagRef.current = false;
+                  setTagging(true);
+                  setTagMsg(null);
+                  let totalTaggedNow = 0;
+                  try {
+                    while (!stopTagRef.current) {
+                      const res = await fetch(`${getApiBase()}/admin/ai-backfill-subtopic-tags`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        credentials: 'include',
+                        body: JSON.stringify({ batchSize: 12 }),
+                      });
+                      const json = await res.json();
+                      if (!res.ok) throw new Error(json.error || `Failed (${res.status})`);
+                      totalTaggedNow += Number(json.processed || 0);
+                      if (typeof json.totalQuestions === 'number') {
+                        setTagStats({
+                          totalQuestions: json.totalQuestions,
+                          taggedQuestions: json.taggedQuestions,
+                          untaggedQuestions: json.remaining,
+                        });
+                      }
+                      if (!json.processed || !json.remaining) break;
+                    }
+                    setTagMsg(
+                      stopTagRef.current
+                        ? `Paused after tagging ${totalTaggedNow} questions.`
+                        : `Successfully auto-tagged ${totalTaggedNow} questions!`
+                    );
+                    fetchOverview();
+                  } catch (e) {
+                    setTagMsg(e instanceof Error ? e.message : 'Auto-tagging stopped due to an error.');
+                  } finally {
+                    setTagging(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-45 cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                <span>
+                  {tagStats && tagStats.untaggedQuestions === 0
+                    ? 'All Bank Questions Tagged'
+                    : `Auto-Tag Remaining (${tagStats?.untaggedQuestions ?? '...'})`}
+                </span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {tagStats && (
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs font-mono text-slate-600">
+              <span>Tagged: <strong className="text-emerald-700">{tagStats.taggedQuestions}</strong> / {tagStats.totalQuestions} published questions</span>
+              <span>{tagStats.totalQuestions > 0 ? Math.round((tagStats.taggedQuestions / tagStats.totalQuestions) * 100) : 0}%</span>
+            </div>
+            <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-emerald-600 rounded-full transition-all duration-300"
+                style={{ width: `${tagStats.totalQuestions > 0 ? Math.round((tagStats.taggedQuestions / tagStats.totalQuestions) * 100) : 0}%` }}
+              />
+            </div>
+          </div>
+        )}
+
+        {tagMsg && (
+          <p className="text-xs font-semibold text-slate-700">{tagMsg}</p>
+        )}
       </div>
 
       {/* Recent AI Usage Logs */}

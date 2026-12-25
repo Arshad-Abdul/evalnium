@@ -19,6 +19,7 @@ export interface Question {
   correctOptionIds?: string[]; // For Multiple Select Questions (MSQ)
   questionType?: QuestionType;
   imageUrl?: string;
+  subtopicTags?: string;
   listI?: string[]; // Match the Following List I items
   listII?: string[]; // Match the Following List II items
   listITitle?: string; // Custom heading for List I e.g. "List I (Name of Canon)"
@@ -210,6 +211,7 @@ export interface ParsedQuestion {
   correctOptionIds?: string[];
   questionType?: QuestionType;
   imageUrl?: string;
+  subtopicTags?: string;
   listI?: string[];
   listII?: string[];
   listITitle?: string;

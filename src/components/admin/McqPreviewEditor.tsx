@@ -634,6 +634,7 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
         explanationEnglish: q.explanationEnglish,
         explanationHindi: q.explanationHindi,
         topic: topic,
+        subtopicTags: q.subtopicTags,
         marks: q.marks || 1
       }))
     };

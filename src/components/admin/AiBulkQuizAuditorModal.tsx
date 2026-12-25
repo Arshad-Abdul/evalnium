@@ -9,6 +9,7 @@ import {
   ShieldCheck,
   Square,
   Check,
+  Tag,
 } from 'lucide-react';
 import type { ParsedQuestion } from '../../types/quiz';
 
@@ -42,10 +43,11 @@ export const AiBulkQuizAuditorModal: React.FC<AiBulkQuizAuditorModalProps> = ({
   const [fillExplanations, setFillExplanations] = useState(true);
   const [fillHindi, setFillHindi] = useState(true);
   const [auditAnswerKeys, setAuditAnswerKeys] = useState(true);
+  const [autoTagSubtopics, setAutoTagSubtopics] = useState(true);
 
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
-  const [stats, setStats] = useState({ explanationsFilled: 0, hindiFilled: 0, mismatchesFound: 0 });
+  const [stats, setStats] = useState({ explanationsFilled: 0, hindiFilled: 0, tagsFilled: 0, mismatchesFound: 0 });
   const [flagged, setFlagged] = useState<FlaggedMismatch[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [completed, setCompleted] = useState(false);
@@ -54,17 +56,19 @@ export const AiBulkQuizAuditorModal: React.FC<AiBulkQuizAuditorModalProps> = ({
   const missingStats = useMemo(() => {
     let missingExp = 0;
     let missingHi = 0;
+    let missingTags = 0;
     for (const q of questions) {
       if (!String(q.explanationEnglish || '').trim()) missingExp++;
       if (!String(q.questionHindi || '').trim()) missingHi++;
+      if (!String(q.subtopicTags || '').trim()) missingTags++;
     }
-    return { missingExp, missingHi };
+    return { missingExp, missingHi, missingTags };
   }, [questions]);
 
   if (!isOpen) return null;
 
   const handleStartAudit = async () => {
-    if (!fillExplanations && !fillHindi && !auditAnswerKeys) {
+    if (!fillExplanations && !fillHindi && !auditAnswerKeys && !autoTagSubtopics) {
       setError('Select at least one option to run.');
       return;
     }
@@ -75,7 +79,8 @@ export const AiBulkQuizAuditorModal: React.FC<AiBulkQuizAuditorModalProps> = ({
         if (auditAnswerKeys) return true;
         const needsExp = fillExplanations && !String(q.explanationEnglish || '').trim();
         const needsHi = fillHindi && !String(q.questionHindi || '').trim();
-        return needsExp || needsHi;
+        const needsTags = autoTagSubtopics && !String(q.subtopicTags || '').trim();
+        return needsExp || needsHi || needsTags;
       });
 
     if (targets.length === 0) {
@@ -90,12 +95,13 @@ export const AiBulkQuizAuditorModal: React.FC<AiBulkQuizAuditorModalProps> = ({
     setCompleted(false);
     setError(null);
     setFlagged([]);
-    setStats({ explanationsFilled: 0, hindiFilled: 0, mismatchesFound: 0 });
+    setStats({ explanationsFilled: 0, hindiFilled: 0, tagsFilled: 0, mismatchesFound: 0 });
     setProgress({ done: 0, total: targets.length });
 
     const BATCH_SIZE = 6;
     let totalExp = 0;
     let totalHi = 0;
+    let totalTags = 0;
     let totalFlags = 0;
     const allFlagged: FlaggedMismatch[] = [];
 
@@ -110,6 +116,7 @@ export const AiBulkQuizAuditorModal: React.FC<AiBulkQuizAuditorModalProps> = ({
           fillExplanations,
           fillHindi,
           auditAnswerKeys,
+          autoTagSubtopics,
           questions: slice.map(({ q, idx }) => ({
             tempId: String(q.tempId || idx),
             questionEnglish: q.questionEnglish || '',
@@ -160,6 +167,12 @@ export const AiBulkQuizAuditorModal: React.FC<AiBulkQuizAuditorModalProps> = ({
               changed = true;
             }
 
+            if (autoTagSubtopics && !String(q.subtopicTags || '').trim() && String(r.subtopicTags || '').trim()) {
+              nextQ.subtopicTags = String(r.subtopicTags).trim().slice(0, 500);
+              totalTags++;
+              changed = true;
+            }
+
             return changed ? nextQ : q;
           })
         );
@@ -189,7 +202,7 @@ export const AiBulkQuizAuditorModal: React.FC<AiBulkQuizAuditorModalProps> = ({
           setFlagged([...allFlagged]);
         }
 
-        setStats({ explanationsFilled: totalExp, hindiFilled: totalHi, mismatchesFound: totalFlags });
+        setStats({ explanationsFilled: totalExp, hindiFilled: totalHi, tagsFilled: totalTags, mismatchesFound: totalFlags });
         setProgress({ done: Math.min(targets.length, start + slice.length), total: targets.length });
       }
       setCompleted(true);
@@ -246,7 +259,7 @@ export const AiBulkQuizAuditorModal: React.FC<AiBulkQuizAuditorModalProps> = ({
         {/* Body */}
         <div className="p-5 space-y-4 overflow-y-auto flex-1 text-xs">
           {/* Options */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <label className={`p-3 rounded-xl border cursor-pointer flex items-start gap-2.5 transition-colors ${
               fillExplanations ? 'bg-blue-50/60 border-blue-300' : 'bg-white border-slate-200'
             }`}>
@@ -285,6 +298,27 @@ export const AiBulkQuizAuditorModal: React.FC<AiBulkQuizAuditorModalProps> = ({
                 </div>
                 <p className="text-[11px] text-slate-500 mt-0.5">
                   Translate {missingStats.missingHi} missing items
+                </p>
+              </div>
+            </label>
+
+            <label className={`p-3 rounded-xl border cursor-pointer flex items-start gap-2.5 transition-colors ${
+              autoTagSubtopics ? 'bg-emerald-50/60 border-emerald-300' : 'bg-white border-slate-200'
+            }`}>
+              <input
+                type="checkbox"
+                checked={autoTagSubtopics}
+                onChange={(e) => setAutoTagSubtopics(e.target.checked)}
+                disabled={running}
+                className="mt-0.5 rounded border-slate-300 text-emerald-600"
+              />
+              <div>
+                <div className="font-bold text-slate-900 flex items-center gap-1">
+                  <Tag className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Auto-Tag Subtopics</span>
+                </div>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Tag {missingStats.missingTags} items for 0ms Topic Search
                 </p>
               </div>
             </label>
@@ -334,6 +368,8 @@ export const AiBulkQuizAuditorModal: React.FC<AiBulkQuizAuditorModalProps> = ({
                 <span>Explanations filled: <strong className="text-slate-900">{stats.explanationsFilled}</strong></span>
                 <span>·</span>
                 <span>Hindi translated: <strong className="text-slate-900">{stats.hindiFilled}</strong></span>
+                <span>·</span>
+                <span>Subtopics tagged: <strong className="text-emerald-700">{stats.tagsFilled}</strong></span>
                 <span>·</span>
                 <span>Key mismatches flagged: <strong className="text-amber-700">{stats.mismatchesFound}</strong></span>
               </div>
