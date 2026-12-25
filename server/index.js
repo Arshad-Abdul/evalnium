@@ -8226,19 +8226,23 @@ app.post('/api/admin/ai/parse-job', authenticateAdmin, async (req, res) => {
       userPrompt: `Extract job fields from this notification:\n\n${rawText.slice(0, 12000)}`,
     });
 
-    await logAiUsage({ feature: 'admin_job_autofill', actorEmail: 'admin', actorRole: 'admin', model: settings.model, cached: false, promptSummary: String(parsed.title || rawText.slice(0, 80)) });
+    const jobObj = Array.isArray(parsed)
+      ? (parsed[0] || {})
+      : (parsed?.job && typeof parsed.job === 'object' ? parsed.job : (parsed || {}));
+
+    await logAiUsage({ feature: 'admin_job_autofill', actorEmail: 'admin', actorRole: 'admin', model: settings.model, cached: false, promptSummary: String(jobObj.title || rawText.slice(0, 80)) });
 
     recordAuditLog({
       eventType: 'admin_action',
       severity: 'info',
       actorName: 'Admin',
       actorRole: 'admin',
-      actionTitle: `AI Auto-Filled Job Draft: "${String(parsed.title || 'Untitled').slice(0, 80)}"`,
+      actionTitle: `AI Auto-Filled Job Draft: "${String(jobObj.title || 'Untitled').slice(0, 80)}"`,
       detailsText: `Parsed notification text (${rawText.length} chars) using ${settings.model}.`,
       ipAddress: req.ip || '127.0.0.1',
     });
 
-    return res.json({ success: true, job: parsed });
+    return res.json({ success: true, job: jobObj });
   } catch (err) {
     return res.status(err.statusCode || 500).json({ error: err.message });
   }

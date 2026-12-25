@@ -185,6 +185,7 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
   const [aiOpen, setAiOpen] = useState(false);
   const [aiRawText, setAiRawText] = useState('');
   const [aiParsing, setAiParsing] = useState(false);
+  const [aiFillStatus, setAiFillStatus] = useState<string | null>(null);
 
   const handleAiAutofillJob = async () => {
     if (aiRawText.trim().length < 30) {
@@ -201,8 +202,10 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'AI parsing failed');
-      const parsed = json.job || {};
+      const rawJob = Array.isArray(json.job) ? (json.job[0] || {}) : (json.job || {});
+      const parsed = rawJob && typeof rawJob === 'object' ? rawJob : {};
       const matchedCat = categories.find((c) => c.slug === parsed.category || c.label.toLowerCase().includes(String(parsed.category || '').toLowerCase()));
+      const filledKeys = Object.values(parsed).filter((v) => typeof v === 'string' && v.trim().length > 0).length;
       setForm((prev) => ({
         ...prev,
         category: matchedCat ? matchedCat.slug : prev.category,
@@ -220,7 +223,7 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
         appointmentPeriod: parsed.appointmentPeriod || prev.appointmentPeriod,
         selectionProcess: parsed.selectionProcess || prev.selectionProcess,
         requiredDocuments: parsed.requiredDocuments || prev.requiredDocuments,
-        lastDate: parsed.lastDate ? (parsed.lastDateTime ? `${parsed.lastDate} (${parsed.lastDateTime})` : parsed.lastDate) : prev.lastDate,
+        lastDate: parsed.lastDate || prev.lastDate,
         officialWebsiteUrl: parsed.officialWebsiteUrl || prev.officialWebsiteUrl,
         officialPdfUrl: parsed.officialNotificationUrl || prev.officialPdfUrl,
         summary: parsed.summary || prev.summary,
@@ -230,7 +233,8 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
       }
       setAiOpen(false);
       setAiRawText('');
-      showToast('success', 'AI auto-filled the job form! Review the fields and publish.');
+      setAiFillStatus(`✓ AI auto-filled ${filledKeys} fields below! Scroll down to review & click "Publish Job" or "Save as Draft" to save.`);
+      showToast('success', `AI auto-filled ${filledKeys} fields! Click "Publish Job" at the bottom to save.`);
     } catch (e) {
       showToast('error', e instanceof Error ? e.message : 'AI Auto-Fill failed');
     } finally {
@@ -847,6 +851,11 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
                     {aiOpen ? 'Hide' : 'Paste Text'}
                   </button>
                 </div>
+                {aiFillStatus && (
+                  <div className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5">
+                    {aiFillStatus}
+                  </div>
+                )}
                 {aiOpen && (
                   <div className="space-y-2 pt-1">
                     <textarea
