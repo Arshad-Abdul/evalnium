@@ -8217,6 +8217,9 @@ app.put('/api/admin/ai/settings', authenticateAdmin, async (req, res) => {
     if (typeof req.body?.geminiApiKey === 'string') {
       const trimmedKey = req.body.geminiApiKey.trim();
       if (trimmedKey) {
+        if (!trimmedKey.startsWith('AIza') || trimmedKey.length < 30) {
+          return res.status(400).json({ error: 'Invalid Gemini API key format. Google AI Studio keys start with "AIza" (make sure browser password autofill did not fill your Admin password).' });
+        }
         await pool.query(
           `INSERT INTO system_settings (setting_key, setting_value)
            VALUES ('gemini_api_key', ?)

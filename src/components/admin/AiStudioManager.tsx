@@ -86,8 +86,8 @@ export const AiStudioManager: React.FC = () => {
         method: 'POST',
         credentials: 'include',
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'Connection test failed.');
+      const json = await res.json().catch(() => ({ error: `Server returned HTTP ${res.status}` }));
+      if (!res.ok) throw new Error(json.error || `Connection test failed (${res.status}).`);
       setTestMsg({ ok: true, text: `Connected cleanly to ${json.model}!` });
     } catch (e) {
       setTestMsg({ ok: false, text: e instanceof Error ? e.message : 'Test failed.' });
@@ -205,10 +205,13 @@ export const AiStudioManager: React.FC = () => {
               {overview?.hasApiKey ? 'Replace Gemini API Key (optional)' : 'Paste Gemini API Key'}
             </label>
             <input
-              type="password"
+              type="text"
+              name="gemini_api_key_manual"
+              autoComplete="off"
+              spellCheck={false}
               value={apiKeyInput}
               onChange={(e) => setApiKeyInput(e.target.value)}
-              placeholder="AIzaSy..."
+              placeholder="Paste your AIzaSy... key from aistudio.google.com/apikey"
               className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs font-mono text-slate-900 focus:outline-none focus:border-indigo-500"
             />
           </div>
