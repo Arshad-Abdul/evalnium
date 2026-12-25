@@ -1986,6 +1986,9 @@ function describeDevice(req) {
 app.use('/api', (req, res, next) => {
   const startedAt = Date.now();
   let capturedErrorMsg = '';
+  const rawOriginalPath = String(req.originalUrl || req.url || '').split('?')[0];
+  const subPath = rawOriginalPath.startsWith('/api/') ? rawOriginalPath.slice(4) : req.path;
+  const fullPath = `${req.method} ${rawOriginalPath.startsWith('/api') ? rawOriginalPath : `/api${req.path}`}`;
 
   const origJson = res.json.bind(res);
   res.json = (body) => {
@@ -1998,7 +2001,6 @@ app.use('/api', (req, res, next) => {
   res.on('finish', () => {
     const durationMs = Date.now() - startedAt;
     const status = res.statusCode;
-    const fullPath = `${req.method} /api${req.path}`;
     const isAdmin = isAdminAuthenticatedRequest(req);
     const cand = req.candidateUser || getAuthenticatedCandidate(req);
     const actorName = cand?.name || (isAdmin ? 'Admin' : 'Visitor');
@@ -2024,14 +2026,14 @@ app.use('/api', (req, res, next) => {
     // 2. Log critical 4xx failures on submission, paper access, review, Google auth, and admin mutations
     //    (skip passive 401 checks and endpoints that already write their own specific login-fail audit log)
     const isCriticalFailurePath =
-      req.path === '/auth/google' ||
-      req.path === '/results' ||
-      req.path.endsWith('/paper') ||
-      req.path.endsWith('/review') ||
-      req.path.startsWith('/bookmarks') ||
-      req.path.startsWith('/mistakes') ||
-      req.path.startsWith('/discussions') ||
-      (req.path.startsWith('/admin') && req.method !== 'GET');
+      subPath === '/auth/google' ||
+      subPath === '/results' ||
+      subPath.endsWith('/paper') ||
+      subPath.endsWith('/review') ||
+      subPath.startsWith('/bookmarks') ||
+      subPath.startsWith('/mistakes') ||
+      subPath.startsWith('/discussions') ||
+      (subPath.startsWith('/admin') && req.method !== 'GET');
 
     if (status >= 400 && status < 500 && isCriticalFailurePath && !(status === 401 && req.method === 'GET')) {
       recordAuditLog({
@@ -8014,6 +8016,7 @@ app.post('/api/ai/explain-question', aiStudentLimiter, async (req, res) => {
     }
 
     const normEmail = String(candidate.email).toLowerCase().trim();
+    const isAdmin = isAdminAuthenticatedRequest(req) || candidate.role === 'admin';
     const questionId = String(req.body?.questionId || '').trim().slice(0, 100);
     const questionText = String(req.body?.questionText || '').trim().slice(0, 1500);
     const options = Array.isArray(req.body?.options) ? req.body.options.slice(0, 6) : [];
@@ -8032,7 +8035,7 @@ app.post('/api/ai/explain-question', aiStudentLimiter, async (req, res) => {
       return res.json({ ...cached, cached: true });
     }
 
-    const quota = await checkStudentAiQuota(normEmail, settings.dailyLimitPerStudent);
+    const quota = await checkStudentAiQuota(normEmail, settings.dailyLimitPerStudent, isAdmin);
     if (!quota.allowed) {
       return res.status(429).json({ error: `Daily AI limit reached (${settings.dailyLimitPerStudent}/day). Cached explanations remain unlimited.` });
     }
@@ -8087,6 +8090,7 @@ app.post('/api/ai/study-plan', aiStudentLimiter, async (req, res) => {
     }
 
     const normEmail = String(candidate.email).toLowerCase().trim();
+    const isAdmin = isAdminAuthenticatedRequest(req) || candidate.role === 'admin';
     const forceRefresh = req.body?.force === true;
     const cacheKey = `study_plan:${normEmail}`;
 
@@ -8098,7 +8102,7 @@ app.post('/api/ai/study-plan', aiStudentLimiter, async (req, res) => {
       }
     }
 
-    const quota = await checkStudentAiQuota(normEmail, settings.dailyLimitPerStudent);
+    const quota = await checkStudentAiQuota(normEmail, settings.dailyLimitPerStudent, isAdmin);
     if (!quota.allowed) {
       return res.status(429).json({ error: `Daily AI limit reached (${settings.dailyLimitPerStudent}/day). Try again tomorrow.` });
     }
@@ -8188,6 +8192,7 @@ app.post('/api/ai/mistake-flashcards', aiStudentLimiter, async (req, res) => {
       return res.status(403).json({ error: 'AI Flashcards are currently paused by the administrator.' });
     }
     const normEmail = String(candidate.email).toLowerCase().trim();
+    const isAdmin = isAdminAuthenticatedRequest(req) || candidate.role === 'admin';
     const force = req.body?.force === true;
     const cacheKey = `mistake_flashcards:${normEmail}`;
 
@@ -8269,6 +8274,7 @@ app.post('/api/ai/doubt-assist', aiStudentLimiter, async (req, res) => {
     }
 
     const normEmail = String(candidate.email).toLowerCase().trim();
+    const isAdmin = isAdminAuthenticatedRequest(req) || candidate.role === 'admin';
     const doubtId = String(req.body?.doubtId || '').trim().slice(0, 80);
     const doubtText = String(req.body?.doubtText || '').trim().slice(0, 1200);
     const questionText = String(req.body?.questionText || '').trim().slice(0, 1200);
@@ -8283,7 +8289,7 @@ app.post('/api/ai/doubt-assist', aiStudentLimiter, async (req, res) => {
       return res.json({ ...cached, cached: true });
     }
 
-    const quota = await checkStudentAiQuota(normEmail, settings.dailyLimitPerStudent);
+    const quota = await checkStudentAiQuota(normEmail, settings.dailyLimitPerStudent, isAdmin);
     if (!quota.allowed) {
       return res.status(429).json({ error: `Daily AI limit reached (${settings.dailyLimitPerStudent}/day).` });
     }
@@ -9152,6 +9158,7 @@ app.post('/api/ai/topic-quiz', aiStudentLimiter, async (req, res) => {
   }
   try {
     const normEmail = String(candidate.email).toLowerCase().trim();
+    const isAdmin = isAdminAuthenticatedRequest(req) || candidate.role === 'admin';
     const settings = await getAiSettings();
     const rawTopic = String(req.body?.topic || '').trim().slice(0, 120);
     const maxAllowedQ = settings.maxTopicPracticeQuestions || 15;
@@ -9334,7 +9341,7 @@ app.post('/api/ai/topic-quiz', aiStudentLimiter, async (req, res) => {
           const settings = await getAiSettings();
           const { key } = await resolveGeminiApiKey();
           if (settings.enabled && key) {
-            const quota = await checkStudentAiQuota(normEmail, settings.dailyLimitPerStudent);
+            const quota = await checkStudentAiQuota(normEmail, settings.dailyLimitPerStudent, isAdmin);
             if (quota.allowed) {
               const compactPool = scoredCandidates.map(({ row }, i) => ({
                 id: String(row.id),
@@ -9431,7 +9438,7 @@ ${JSON.stringify(compactPool)}`,
       } else {
         const { key } = await resolveGeminiApiKey();
         if (settings.enabled && key) {
-          const quota = await checkStudentAiQuota(normEmail, settings.dailyLimitPerStudent);
+          const quota = await checkStudentAiQuota(normEmail, settings.dailyLimitPerStudent, isAdmin);
           if (quota.allowed) {
             const parsed = await callGeminiJson({
               model: settings.model,
@@ -10081,7 +10088,7 @@ app.post("/api/ai/mock-interview/evaluate", aiStudentLimiter, async (req, res) =
       return res.status(400).json({ error: "Invalid question index." });
     }
 
-    const quota = await checkStudentAiQuota(normEmail, settings.dailyLimitPerStudent);
+    const quota = await checkStudentAiQuota(normEmail, settings.dailyLimitPerStudent, isAdmin);
     if (!quota.allowed) {
       return res.status(429).json({ error: `Daily AI limit reached (${settings.dailyLimitPerStudent}/day).` });
     }
