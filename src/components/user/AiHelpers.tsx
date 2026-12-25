@@ -16,6 +16,7 @@ import {
   Shuffle,
   Layers,
   LayoutGrid,
+  Lock,
 } from 'lucide-react';
 import type {
   AiDoubtAssistResult,
@@ -343,22 +344,45 @@ export const AiJobEligibilityCard: React.FC<AiJobEligibilityCardProps> = ({
           </span>
           <h3 className="text-sm font-bold text-slate-900">Eligibility &amp; Interview Prep</h3>
         </div>
-        <button
-          type="button"
-          onClick={() => setOpen((v) => !v)}
-          className="text-xs font-semibold text-indigo-600 hover:underline cursor-pointer shrink-0"
-        >
-          {open ? 'Hide' : 'Check Now'}
-        </button>
+        {isAuthenticated ? (
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            className="text-xs font-semibold text-indigo-600 hover:underline cursor-pointer shrink-0"
+          >
+            {open ? 'Hide' : 'Check Now'}
+          </button>
+        ) : (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[10px] font-semibold text-slate-600 shrink-0">
+            <Lock className="w-2.5 h-2.5" />
+            <span>Members</span>
+          </span>
+        )}
       </div>
 
-      {!open && (
-        <p className="text-[11px] text-slate-500 leading-relaxed">
-          Verify your LIS degree eligibility against this post and get tailored interview questions.
-        </p>
-      )}
+      {!isAuthenticated ? (
+        <div className="space-y-2.5">
+          <p className="text-[11px] text-slate-500 leading-relaxed">
+            Match your DLIS / BLIS / MLIS / UGC NET profile against this vacancy and get likely interview &amp; skill-test questions.
+          </p>
+          <button
+            type="button"
+            onClick={() => onRequireAuth?.()}
+            className="w-full px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <Lock className="w-3.5 h-3.5" />
+            <span>Sign In to Check Eligibility</span>
+          </button>
+        </div>
+      ) : (
+        <>
+          {!open && (
+            <p className="text-[11px] text-slate-500 leading-relaxed">
+              Verify your LIS degree eligibility against this post and get tailored interview questions.
+            </p>
+          )}
 
-      {open && (
+          {open && (
         <div className="space-y-3 pt-1 text-xs">
           <div className="grid grid-cols-2 gap-2">
             <div>
@@ -458,6 +482,8 @@ export const AiJobEligibilityCard: React.FC<AiJobEligibilityCardProps> = ({
             </div>
           )}
         </div>
+      )}
+        </>
       )}
     </div>
   );
