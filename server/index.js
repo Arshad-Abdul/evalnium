@@ -1123,6 +1123,15 @@ async function initDatabase(retryCount = 0) {
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
     `);
 
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS user_notifications_state (
+        user_email VARCHAR(255) PRIMARY KEY,
+        cleared_before VARCHAR(50) DEFAULT NULL,
+        read_ids_json LONGTEXT,
+        updated_at VARCHAR(50)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `);
+
     // Check if banners initial seed has ever been executed
     // Once seed flag is set, user deletions are permanent and will NEVER be resurrected on server restart
     const [seedFlagRows] = await pool.query("SELECT setting_value FROM system_settings WHERE setting_key = 'banners_seed_completed'");
@@ -8401,6 +8410,318 @@ app.post('/api/admin/ai/test', authenticateAdmin, async (req, res) => {
       userPrompt: 'Ping',
     });
     return res.json({ success: true, model: settings.model, reply });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ error: err.message });
+  }
+});
+
+// =========================================================================
+// IN-APP NOTIFICATION BELL (Logged-in Users Only + Persistent Clear All)
+// =========================================================================
+
+app.get('/api/notifications', async (req, res) => {
+  const candidate = getAuthenticatedCandidate(req);
+  if (!candidate || !candidate.email) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+  try {
+    const normEmail = String(candidate.email).toLowerCase().trim();
+    const [stateRows] = await pool.query(
+      'SELECT cleared_before, read_ids_json FROM user_notifications_state WHERE user_email = ? LIMIT 1',
+      [normEmail]
+    );
+    const defaultCutoff = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString();
+    const clearedBefore = stateRows[0]?.cleared_before || null;
+    const cutoffIso = clearedBefore && clearedBefore > defaultCutoff ? clearedBefore : defaultCutoff;
+
+    let readIds = new Set();
+    if (stateRows[0]?.read_ids_json) {
+      try {
+        const parsed = JSON.parse(stateRows[0].read_ids_json);
+        if (Array.isArray(parsed)) readIds = new Set(parsed.map(String));
+      } catch { /* ignore */ }
+    }
+
+    const [[quizRows], [jobRows], [doubtReplyRows]] = await Promise.all([
+      pool.query(
+        'SELECT id, slug, title, quiz_type, created_at FROM quizzes WHERE is_published = 1 AND created_at > ? ORDER BY created_at DESC LIMIT 12',
+        [cutoffIso]
+      ),
+      pool.query(
+        'SELECT id, slug, title, organization, created_at FROM lis_jobs WHERE is_published = 1 AND created_at > ? ORDER BY created_at DESC LIMIT 10',
+        [cutoffIso]
+      ),
+      pool.query(
+        `SELECT d.id, d.quiz_id, d.question_id, d.user_name, d.role, d.comment, d.created_at
+         FROM discussions d
+         WHERE d.created_at > ?
+           AND LOWER(TRIM(COALESCE(d.user_email, ''))) != ?
+           AND EXISTS (
+             SELECT 1 FROM discussions mine
+             WHERE mine.quiz_id = d.quiz_id
+               AND mine.question_id = d.question_id
+               AND LOWER(TRIM(COALESCE(mine.user_email, ''))) = ?
+           )
+         ORDER BY d.created_at DESC
+         LIMIT 10`,
+        [cutoffIso, normEmail, normEmail]
+      ),
+    ]);
+
+    const items = [];
+    for (const q of quizRows) {
+      const id = `quiz:${q.id}`;
+      const isLive = q.quiz_type === 'live_contest';
+      items.push({
+        id,
+        type: isLive ? 'live_contest' : 'new_quiz',
+        title: isLive ? `Live Contest: ${q.title}` : `New Mock Test: ${q.title}`,
+        subtitle: isLive ? 'Join the live timed contest now' : 'Free NTA-style CBT paper added',
+        targetTab: 'user',
+        targetId: q.slug || q.id,
+        createdAt: q.created_at,
+        isRead: readIds.has(id),
+      });
+    }
+
+    for (const j of jobRows) {
+      const id = `job:${j.id}`;
+      items.push({
+        id,
+        type: 'new_job',
+        title: `New LIS Job: ${j.title}`,
+        subtitle: j.organization || 'Latest Librarian / LIS Recruitment',
+        targetTab: 'jobs',
+        targetId: j.slug || j.id,
+        createdAt: j.created_at,
+        isRead: readIds.has(id),
+      });
+    }
+
+    for (const r of doubtReplyRows) {
+      const id = `doubt:${r.id}`;
+      const isOfficial = r.role === 'admin' || r.role === 'faculty';
+      items.push({
+        id,
+        type: 'doubt_reply',
+        title: isOfficial ? `Faculty replied to your doubt` : `${r.user_name || 'A learner'} replied to your doubt`,
+        subtitle: String(r.comment || '').slice(0, 90),
+        targetTab: 'doubts',
+        targetId: r.question_id || '',
+        createdAt: r.created_at,
+        isRead: readIds.has(id),
+      });
+    }
+
+    items.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    const limited = items.slice(0, 25);
+    const unreadCount = limited.filter((it) => !it.isRead).length;
+
+    return res.json({ items: limited, unreadCount });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/notifications/read', async (req, res) => {
+  const candidate = getAuthenticatedCandidate(req);
+  if (!candidate || !candidate.email) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+  try {
+    const normEmail = String(candidate.email).toLowerCase().trim();
+    const idsToMark = Array.isArray(req.body?.ids)
+      ? req.body.ids.map(String).filter(Boolean).slice(0, 50)
+      : (req.body?.id ? [String(req.body.id)] : []);
+
+    const [rows] = await pool.query(
+      'SELECT read_ids_json FROM user_notifications_state WHERE user_email = ? LIMIT 1',
+      [normEmail]
+    );
+    let existing = [];
+    if (rows[0]?.read_ids_json) {
+      try {
+        const parsed = JSON.parse(rows[0].read_ids_json);
+        if (Array.isArray(parsed)) existing = parsed.map(String);
+      } catch { /* ignore */ }
+    }
+    const merged = Array.from(new Set([...existing, ...idsToMark])).slice(-150);
+    const nowIso = new Date().toISOString();
+    await pool.query(
+      `INSERT INTO user_notifications_state (user_email, read_ids_json, updated_at)
+       VALUES (?, ?, ?)
+       ON DUPLICATE KEY UPDATE read_ids_json = VALUES(read_ids_json), updated_at = VALUES(updated_at)`,
+      [normEmail, JSON.stringify(merged), nowIso]
+    );
+    return res.json({ success: true });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/notifications/clear', async (req, res) => {
+  const candidate = getAuthenticatedCandidate(req);
+  if (!candidate || !candidate.email) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+  try {
+    const normEmail = String(candidate.email).toLowerCase().trim();
+    const nowIso = new Date().toISOString();
+    await pool.query(
+      `INSERT INTO user_notifications_state (user_email, cleared_before, read_ids_json, updated_at)
+       VALUES (?, ?, '[]', ?)
+       ON DUPLICATE KEY UPDATE cleared_before = VALUES(cleared_before), read_ids_json = '[]', updated_at = VALUES(updated_at)`,
+      [normEmail, nowIso, nowIso]
+    );
+    return res.json({ success: true, clearedBefore: nowIso });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// =========================================================================
+// BANK-FIRST AI CUSTOM TOPIC PRACTICE QUIZ GENERATOR
+// Searches Evalnium uploaded question bank FIRST, optionally fills remaining via Gemini
+// =========================================================================
+
+app.post('/api/ai/topic-quiz', aiStudentLimiter, async (req, res) => {
+  const candidate = getAuthenticatedCandidate(req);
+  if (!candidate || !candidate.email) {
+    return res.status(401).json({ error: 'Please sign in to launch Custom Topic Practice.' });
+  }
+  try {
+    const normEmail = String(candidate.email).toLowerCase().trim();
+    const rawTopic = String(req.body?.topic || '').trim().slice(0, 120);
+    const requestedCount = Math.min(20, Math.max(5, Math.round(Number(req.body?.count) || 10)));
+    const bankOnly = req.body?.bankOnly === true;
+
+    if (rawTopic.length < 2) {
+      return res.status(400).json({ error: 'Please enter a topic (e.g. Colon Classification, MARC 21, Five Laws, Teaching Aptitude).' });
+    }
+
+    // Build flexible keyword tokens (ignore tiny stopwords)
+    const stop = new Set(['the', 'and', 'for', 'of', 'in', 'to', 'on', 'by', 'with', 'a', 'an', 'mcq', 'mcqs', 'quiz', 'test', 'questions']);
+    const tokens = rawTopic
+      .toLowerCase()
+      .split(/[\s,/&-]+/)
+      .map((t) => t.trim())
+      .filter((t) => t.length >= 2 && !stop.has(t))
+      .slice(0, 5);
+
+    const searchTerms = tokens.length > 0 ? tokens : [rawTopic.toLowerCase()];
+    const likeConditions = [];
+    const params = [];
+    for (const term of searchTerms) {
+      const like = `%${term}%`;
+      likeConditions.push("(LOWER(COALESCE(q.topic, '')) LIKE ? OR LOWER(COALESCE(q.question_english, q.question_text, '')) LIKE ? OR LOWER(COALESCE(q.explanation_english, q.explanation, '')) LIKE ? OR LOWER(COALESCE(qz.title, '')) LIKE ?)");
+      params.push(like, like, like, like);
+    }
+
+    // Step 1: Search Evalnium uploaded Question Bank FIRST (strictly published & non-hidden-result quizzes)
+    const [bankRows] = await pool.query(
+      `SELECT q.id, q.quiz_id, q.topic, q.question_text, q.question_english, q.question_hindi,
+              q.correct_option_id, q.explanation, q.explanation_english, q.explanation_hindi,
+              qz.title AS quiz_title
+       FROM questions q
+       INNER JOIN quizzes qz ON qz.id = q.quiz_id
+       WHERE qz.is_published = 1
+         AND (qz.hide_result_questions IS NULL OR qz.hide_result_questions = 0)
+         AND (q.question_type IS NULL OR q.question_type = 'mcq')
+         AND q.correct_option_id IS NOT NULL AND q.correct_option_id != ''
+         AND (${likeConditions.join(' OR ')})
+       ORDER BY RAND()
+       LIMIT ?`,
+      [...params, requestedCount]
+    );
+
+    const bankIds = bankRows.map((r) => r.id);
+    const optMap = new Map();
+    if (bankIds.length > 0) {
+      const [optRows] = await pool.query(
+        'SELECT question_id, option_letter, option_text FROM options WHERE question_id IN (?) ORDER BY option_letter ASC',
+        [bankIds]
+      );
+      for (const o of optRows) {
+        if (!optMap.has(o.question_id)) optMap.set(o.question_id, []);
+        optMap.get(o.question_id).push({ id: o.option_letter, text: o.option_text });
+      }
+    }
+
+    const bankQuestions = bankRows
+      .filter((r) => (optMap.get(r.id) || []).length >= 2)
+      .map((r) => ({
+        id: r.id,
+        questionEnglish: r.question_english || r.question_text || '',
+        questionHindi: r.question_hindi || null,
+        options: optMap.get(r.id) || [],
+        correctOptionId: String(r.correct_option_id).trim().toUpperCase(),
+        explanationEnglish: r.explanation_english || r.explanation || '',
+        explanationHindi: r.explanation_hindi || null,
+        topic: r.topic || rawTopic,
+        source: 'bank',
+        sourceQuizTitle: r.quiz_title || 'Evalnium Question Bank',
+      }));
+
+    // Step 2: If bank has fewer than requested and AI fill is allowed, generate only the remaining MCQs via Gemini
+    let aiQuestions = [];
+    const needed = requestedCount - bankQuestions.length;
+    if (needed > 0 && !bankOnly) {
+      const settings = await getAiSettings();
+      const { key } = await resolveGeminiApiKey();
+      if (settings.enabled && key) {
+        const quota = await checkStudentAiQuota(normEmail, settings.dailyLimitPerStudent);
+        if (quota.allowed) {
+          const parsed = await callGeminiJson({
+            model: settings.model,
+            systemInstruction: `You are an expert UGC NET Paper 1 & Library & Information Science (LIS) exam paper setter. Generate ${needed} factually accurate, high-yield NTA-style bilingual MCQs (English + Hindi) on the given topic. Every question must have exactly 4 distinct options with IDs "A", "B", "C", "D" and 1 unambiguously correct answer. Return STRICT JSON: {"questions": [{"questionEnglish": "...", "questionHindi": "...", "options": [{"id": "A", "text": "..."}, {"id": "B", "text": "..."}, {"id": "C", "text": "..."}, {"id": "D", "text": "..."}], "correctOptionId": "A", "explanationEnglish": "2 concise sentences", "explanationHindi": "..."}]}`,
+            userPrompt: `Topic: ${rawTopic}\nGenerate exactly ${needed} unique exam-level MCQs.`,
+          });
+
+          const rawList = Array.isArray(parsed?.questions) ? parsed.questions : (Array.isArray(parsed) ? parsed : []);
+          aiQuestions = rawList.slice(0, needed).map((q, idx) => ({
+            id: `ai_topic_${Date.now()}_${idx}`,
+            questionEnglish: String(q?.questionEnglish || q?.questionText || '').trim(),
+            questionHindi: q?.questionHindi ? String(q.questionHindi).trim() : null,
+            options: Array.isArray(q?.options) ? q.options.slice(0, 4).map((o, oi) => ({
+              id: String(o?.id || ['A', 'B', 'C', 'D'][oi] || 'A').trim().toUpperCase(),
+              text: String(o?.text || '').trim(),
+            })) : [],
+            correctOptionId: String(q?.correctOptionId || 'A').trim().toUpperCase(),
+            explanationEnglish: String(q?.explanationEnglish || '').trim(),
+            explanationHindi: q?.explanationHindi ? String(q.explanationHindi).trim() : null,
+            topic: rawTopic,
+            source: 'ai',
+            sourceQuizTitle: 'AI Generated Practice',
+          })).filter((q) => q.questionEnglish && q.options.length >= 2);
+
+          await logAiUsage({
+            feature: 'topic_quiz',
+            actorEmail: normEmail,
+            actorRole: 'student',
+            model: settings.model,
+            cached: false,
+            promptSummary: `Topic: ${rawTopic} (${bankQuestions.length} bank + ${aiQuestions.length} AI)`,
+          });
+        }
+      }
+    }
+
+    const combined = [...bankQuestions, ...aiQuestions];
+    if (combined.length === 0) {
+      return res.status(404).json({
+        error: bankOnly
+          ? `No uploaded questions matched "${rawTopic}" in the question bank. Try a broader keyword or enable AI Fill.`
+          : `Could not find or generate questions for "${rawTopic}". Please try another topic.`,
+      });
+    }
+
+    return res.json({
+      topic: rawTopic,
+      totalCount: combined.length,
+      bankCount: bankQuestions.length,
+      aiCount: aiQuestions.length,
+      questions: combined,
+    });
   } catch (err) {
     return res.status(err.statusCode || 500).json({ error: err.message });
   }

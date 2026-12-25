@@ -9,6 +9,7 @@ import { useAuth } from '../../context/AuthContext';
 import { HeroBannerCarousel } from '../home/HeroBannerCarousel';
 import { CatalogAdCard } from './CatalogAdCard';
 import { DailyQuestionCard } from './DailyQuestionCard';
+import { TopicQuizGenerator } from './TopicQuizGenerator';
 import { SubjectFilterBar } from '../common/SubjectFilterBar';
 import { ExamCountdownBadge, ExamCountdownAction } from '../common/ExamCountdownBadge';
 import { SmartQuizBadge } from '../common/SmartQuizBadge';
@@ -832,6 +833,9 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
 
             {/* Optional Daily Question / Capsule Card (Above Folders Placement) */}
             <DailyQuestionCard placement="above_folders" onRequireAuth={onRequireAuth} />
+
+            {/* Bank-First AI Custom Topic Practice Quiz Generator */}
+            <TopicQuizGenerator onRequireAuth={onRequireAuth} />
 
             {/* 3. Category Folders Grid */}
             <div className="space-y-2.5">

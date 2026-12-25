@@ -8,6 +8,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { getQuizTypeDescriptor } from '../../utils/badgeHelper';
 import { parseISTDateMs } from '../../utils/countdown';
+import { getActiveChallenge, formatChallengeTime } from '../../utils/challenge';
 
 interface QuizInstructionsModalProps {
   quiz: Quiz;
@@ -295,6 +296,24 @@ export const QuizInstructionsModal: React.FC<QuizInstructionsModalProps> = ({
                       <strong>{isUntimed ? 'assessment window' : `${quiz.timeLimitMinutes} minutes`}</strong> to complete and submit your paper.
                     </span>
                   )}
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Head-to-Head Challenge Banner (when opened via a friend's ?challenge= link) */}
+          {(() => {
+            const activeChallenge = getActiveChallenge(quiz.id);
+            if (!activeChallenge) return null;
+            return (
+              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-xs flex items-start gap-2.5">
+                <Trophy className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <div className="space-y-0.5 leading-relaxed">
+                  <div className="font-bold">Head-to-Head Challenge from {activeChallenge.n}</div>
+                  <div className="text-[11px] text-amber-900">
+                    Target to beat: <strong>{activeChallenge.s}/{activeChallenge.m} ({activeChallenge.p}%)</strong> in{' '}
+                    <strong>{formatChallengeTime(activeChallenge.t)}</strong>. Finish this paper to see your side-by-side comparison!
+                  </div>
                 </div>
               </div>
             );

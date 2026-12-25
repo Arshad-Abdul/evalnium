@@ -19,6 +19,8 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { EvalniumLogo } from './brand/EvalniumLogo';
+import { NotificationBell } from './NotificationBell';
+import { ThemeToggle } from './ThemeToggle';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
 import { AuthModal } from './auth/AuthModal';
 
@@ -304,6 +306,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <span>Exit Admin</span>
               </button>
             )}
+
+            {/* Eye-Comfort Reading Mode Toggle (Light / Sepia / Dark) */}
+            <ThemeToggle />
+
+            {/* In-App Notification Bell (Strictly for Logged-In Users) */}
+            {currentUser && <NotificationBell onNavigateTab={setActiveTab} />}
 
             {/* Account Dropdown or Sign In CTA */}
             {currentUser ? (

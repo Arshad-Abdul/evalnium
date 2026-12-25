@@ -11,6 +11,7 @@ import { AiExplainButton } from './AiHelpers';
 import { useAuth } from '../../context/AuthContext';
 import { getQuizTypeDescriptor } from '../../utils/badgeHelper';
 import { parseISTDateMs } from '../../utils/countdown';
+import { buildChallengeUrl, getActiveChallenge, formatChallengeTime } from '../../utils/challenge';
 import { useAntiPiracyGuard, ForensicWatermark, ScreenshotBlurShield } from '../common/AntiPiracyGuard';
 import {
   saveBookmarkedQuestion,
@@ -502,6 +503,29 @@ export const ExamResultView: React.FC<ExamResultViewProps> = ({
                 <Share2 className="w-3.5 h-3.5 text-sky-600" />
                 <span>Telegram</span>
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const challengeUrl = buildChallengeUrl(quiz.slug || quiz.id, {
+                    q: quiz.id,
+                    n: result.candidateName || currentUser?.name || 'A friend',
+                    s: result.score,
+                    m: result.maxScore,
+                    p: result.percentage,
+                    t: result.timeSpentSeconds,
+                  });
+                  const text = `⚔️ Head-to-Head Challenge!\n\nI scored ${result.score}/${result.maxScore} (${result.percentage}%) in ${formatChallengeTime(result.timeSpentSeconds)} on "${quiz.title}" at Evalnium.\n\nCan you beat my score? Accept challenge:\n${challengeUrl}`;
+                  if (navigator.clipboard) {
+                    navigator.clipboard.writeText(challengeUrl).catch(() => {});
+                  }
+                  window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+                }}
+                className="px-3.5 py-2 rounded border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold text-xs flex items-center space-x-1.5 transition-colors cursor-pointer"
+                title="Send a Head-to-Head Challenge link to a friend"
+              >
+                <Trophy className="w-3.5 h-3.5 text-amber-600" />
+                <span>Challenge a Friend</span>
+              </button>
             </>
           )}
 
@@ -515,6 +539,54 @@ export const ExamResultView: React.FC<ExamResultViewProps> = ({
         </div>
 
       </div>
+
+      {/* Head-to-Head Challenge Side-by-Side Comparison Card */}
+      {(() => {
+        const challenge = !isPreview ? getActiveChallenge(quiz.id) : null;
+        if (!challenge) return null;
+        const youWon = result.percentage > challenge.p || (result.percentage === challenge.p && result.timeSpentSeconds < challenge.t);
+        const isTie = result.percentage === challenge.p && result.timeSpentSeconds === challenge.t;
+        return (
+          <div className="portal-card p-5 bg-white border border-amber-300 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <Trophy className="w-4 h-4 text-amber-600" />
+                <h3 className="text-sm font-bold text-slate-900">Head-to-Head Challenge Result</h3>
+              </div>
+              <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${
+                isTie
+                  ? 'bg-slate-100 text-slate-700'
+                  : youWon
+                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                  : 'bg-amber-50 text-amber-800 border border-amber-200'
+              }`}>
+                {isTie ? 'Exact Tie!' : youWon ? 'You Beat the Challenge!' : `${challenge.n} Holds the Lead`}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div className={`p-3.5 rounded-xl border ${youWon ? 'bg-emerald-50/60 border-emerald-300' : 'bg-slate-50 border-slate-200'}`}>
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">You</div>
+                <div className="text-xl font-bold text-slate-900 mt-1 font-mono">
+                  {result.score}/{result.maxScore} ({result.percentage}%)
+                </div>
+                <div className="text-[11px] text-slate-500 mt-0.5 font-mono">
+                  Time: {formatChallengeTime(result.timeSpentSeconds)}
+                </div>
+              </div>
+              <div className={`p-3.5 rounded-xl border ${!youWon && !isTie ? 'bg-amber-50/60 border-amber-300' : 'bg-slate-50 border-slate-200'}`}>
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 truncate">{challenge.n}</div>
+                <div className="text-xl font-bold text-slate-900 mt-1 font-mono">
+                  {challenge.s}/{challenge.m} ({challenge.p}%)
+                </div>
+                <div className="text-[11px] text-slate-500 mt-0.5 font-mono">
+                  Time: {formatChallengeTime(challenge.t)}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Benchmark Topper Comparison & Syllabus Diagnosis Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">

@@ -4,6 +4,14 @@
 <head>
   <meta charset="UTF-8" />
   <script>
+    try {
+      var savedTheme = localStorage.getItem('evalnium_theme_v1');
+      if (savedTheme === 'dark' || savedTheme === 'sepia' || savedTheme === 'light') {
+        document.documentElement.setAttribute('data-theme', savedTheme);
+      }
+    } catch (e) {}
+  </script>
+  <script>
     if (window.location.hostname === 'www.evalnium.com') {
       window.location.replace('https://evalnium.com' + window.location.pathname + window.location.search + window.location.hash);
     } else if (typeof fetch === 'function' && window.location.search.indexOf('skipApi=1') === -1) {
