@@ -7797,13 +7797,16 @@ async function callGeminiJson({ systemInstruction, userPrompt, model }) {
     throw err;
   }
   const activeModel = model || 'gemini-2.5-flash';
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(activeModel)}:generateContent?key=${encodeURIComponent(key)}`;
+  const isVertexKey = key.startsWith('AQ.');
+  const endpoint = isVertexKey
+    ? `https://aiplatform.googleapis.com/v1/publishers/google/models/${encodeURIComponent(activeModel)}:generateContent?key=${encodeURIComponent(key)}`
+    : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(activeModel)}:generateContent?key=${encodeURIComponent(key)}`;
 
   const resp = await fetch(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      system_instruction: { parts: [{ text: systemInstruction }] },
+      systemInstruction: { parts: [{ text: systemInstruction }] },
       contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
       generationConfig: {
         temperature: 0.25,
@@ -8217,8 +8220,8 @@ app.put('/api/admin/ai/settings', authenticateAdmin, async (req, res) => {
     if (typeof req.body?.geminiApiKey === 'string') {
       const trimmedKey = req.body.geminiApiKey.trim();
       if (trimmedKey) {
-        if (!trimmedKey.startsWith('AIza') || trimmedKey.length < 30) {
-          return res.status(400).json({ error: 'Invalid Gemini API key format. Google AI Studio keys start with "AIza" (make sure browser password autofill did not fill your Admin password).' });
+        if ((!trimmedKey.startsWith('AIza') && !trimmedKey.startsWith('AQ.')) || trimmedKey.length < 30) {
+          return res.status(400).json({ error: 'Invalid Gemini API key format. Keys must start with "AIza" (AI Studio) or "AQ." (Vertex AI / Google Cloud).' });
         }
         await pool.query(
           `INSERT INTO system_settings (setting_key, setting_value)
