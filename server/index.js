@@ -8549,18 +8549,18 @@ app.get('/api/notifications', async (req, res) => {
       ),
       pool.query(
         `SELECT d.id, d.quiz_id, d.question_id, d.user_name, d.role, d.comment, d.created_at
-         FROM discussions d
+         FROM question_discussions d
          WHERE d.created_at > ?
            AND LOWER(TRIM(COALESCE(d.user_email, ''))) != ?
            AND EXISTS (
-             SELECT 1 FROM discussions mine
+             SELECT 1 FROM question_discussions mine
              WHERE mine.quiz_id = d.quiz_id
                AND mine.question_id = d.question_id
                AND LOWER(TRIM(COALESCE(mine.user_email, ''))) = ?
            )
          ORDER BY d.created_at DESC
          LIMIT 10`,
-        [cutoffIso, normEmail, normEmail]
+        [cutoffIso.slice(0, 19).replace("T", " "), normEmail, normEmail]
       ),
     ]);
 
