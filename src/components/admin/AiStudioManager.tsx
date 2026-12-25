@@ -13,6 +13,9 @@ import {
   Square,
   Search,
   Check,
+  ChevronLeft,
+  ChevronRight,
+  GitMerge,
 } from 'lucide-react';
 import {
   DEFAULT_AI_SETTINGS,
@@ -47,16 +50,54 @@ export const AiStudioManager: React.FC = () => {
 
   const [selectedInspectTag, setSelectedInspectTag] = useState<string>('');
   const [inspectQuery, setInspectQuery] = useState<string>('');
+  const [tagFilterText, setTagFilterText] = useState<string>('');
+  const [tagPage, setTagPage] = useState<number>(1);
   const [inspectRows, setInspectRows] = useState<Array<{ id: string; quizTitle: string; questionText: string; subtopicTags: string }>>([]);
+  const [inspectPage, setInspectPage] = useState<number>(1);
+  const [inspectTotal, setInspectTotal] = useState<number>(0);
+  const [inspectTotalPages, setInspectTotalPages] = useState<number>(1);
   const [inspectLoading, setInspectLoading] = useState<boolean>(false);
   const [editingTagsMap, setEditingTagsMap] = useState<Record<string, string>>({});
   const [savingTagId, setSavingTagId] = useState<string | null>(null);
   const [savedTagId, setSavedTagId] = useState<string | null>(null);
 
-  const loadInspectQuestions = async (tagVal: string, qVal: string) => {
+  // Merge duplicate tag controls
+  const [mergeSource, setMergeSource] = useState<string>('');
+  const [mergeTarget, setMergeTarget] = useState<string>('');
+  const [merging, setMerging] = useState<boolean>(false);
+  const [mergeMsg, setMergeMsg] = useState<string | null>(null);
+
+  // Paginated AI Activity Logs state
+  const [logsPage, setLogsPage] = useState<number>(1);
+  const [logsFeature, setLogsFeature] = useState<string>('all');
+  const [logsRows, setLogsRows] = useState<AdminAiOverview['recentLogs']>([]);
+  const [logsTotal, setLogsTotal] = useState<number>(0);
+  const [logsTotalPages, setLogsTotalPages] = useState<number>(1);
+  const [logsFeaturesList, setLogsFeaturesList] = useState<string[]>([]);
+  const [logsLoading, setLogsLoading] = useState<boolean>(false);
+
+  const fetchPaginatedLogs = async (pageNum = 1, feat = 'all') => {
+    setLogsLoading(true);
+    try {
+      const params = new URLSearchParams({ page: String(pageNum), limit: '20', feature: feat });
+      const res = await fetch(`${getApiBase()}/admin/ai/logs?${params.toString()}`, { credentials: 'include' });
+      if (res.ok) {
+        const d = await res.json();
+        setLogsRows(Array.isArray(d.logs) ? d.logs : []);
+        setLogsTotal(Number(d.total || 0));
+        setLogsPage(Number(d.page || pageNum));
+        setLogsTotalPages(Number(d.totalPages || 1));
+        if (Array.isArray(d.features)) setLogsFeaturesList(d.features);
+      }
+    } catch { /* ignore */ } finally {
+      setLogsLoading(false);
+    }
+  };
+
+  const loadInspectQuestions = async (tagVal: string, qVal: string, pageNum = 1) => {
     setInspectLoading(true);
     try {
-      const params = new URLSearchParams();
+      const params = new URLSearchParams({ page: String(pageNum), limit: '20' });
       if (tagVal) params.set('tag', tagVal);
       if (qVal) params.set('q', qVal);
       const res = await fetch(`${getApiBase()}/admin/ai-subtopic-questions?${params.toString()}`, { credentials: 'include' });
@@ -64,12 +105,42 @@ export const AiStudioManager: React.FC = () => {
         const d = await res.json();
         const list = Array.isArray(d.questions) ? d.questions : [];
         setInspectRows(list);
+        setInspectTotal(Number(d.total || list.length));
+        setInspectPage(Number(d.page || pageNum));
+        setInspectTotalPages(Number(d.totalPages || 1));
         const map: Record<string, string> = {};
         for (const item of list) map[item.id] = item.subtopicTags || '';
         setEditingTagsMap(map);
       }
     } catch { /* ignore */ } finally {
       setInspectLoading(false);
+    }
+  };
+
+  const handleMergeTags = async () => {
+    if (!mergeSource.trim() || !mergeTarget.trim()) return;
+    setMerging(true);
+    setMergeMsg(null);
+    try {
+      const res = await fetch(`${getApiBase()}/admin/ai-subtopic-merge`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ sourceTag: mergeSource.trim(), targetTag: mergeTarget.trim() }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Merge failed.');
+      setMergeMsg(`Merged "${json.sourceTag}" → "${json.targetTag}" across ${json.updatedCount} questions.`);
+      setMergeSource('');
+      setMergeTarget('');
+      await fetchTagStats();
+      if (selectedInspectTag) {
+        loadInspectQuestions(selectedInspectTag, inspectQuery.trim(), 1);
+      }
+    } catch (e) {
+      setMergeMsg(e instanceof Error ? e.message : 'Unable to merge tags.');
+    } finally {
+      setMerging(false);
     }
   };
 
@@ -115,6 +186,7 @@ export const AiStudioManager: React.FC = () => {
       setOverview(data);
       setForm(data.settings || DEFAULT_AI_SETTINGS);
       fetchTagStats();
+      fetchPaginatedLogs(1, logsFeature);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to fetch AI Studio overview.');
     } finally {
@@ -524,14 +596,34 @@ export const AiStudioManager: React.FC = () => {
           <p className="text-xs font-semibold text-slate-700">{tagMsg}</p>
         )}
 
-        {/* Tag Explorer: Top Tags Distribution + Inline Question Tag Inspector */}
-        {tagStats && (tagStats.topTags?.length || 0) > 0 && (
+        {/* Tag Explorer: Full Paginated Tags + Merge Duplicate Tags + Paginated Question Inspector */}
+        {tagStats && (tagStats.topTags?.length || 0) > 0 && (() => {
+          const allTags = tagStats.topTags || [];
+          const filteredTags = tagFilterText.trim()
+            ? allTags.filter((t) => t.tag.toLowerCase().includes(tagFilterText.trim().toLowerCase()))
+            : allTags;
+          const TAGS_PER_PAGE = 30;
+          const totalTagPages = Math.max(1, Math.ceil(filteredTags.length / TAGS_PER_PAGE));
+          const safeTagPage = Math.min(tagPage, totalTagPages);
+          const visibleTags = filteredTags.slice((safeTagPage - 1) * TAGS_PER_PAGE, safeTagPage * TAGS_PER_PAGE);
+
+          return (
           <div className="pt-3 border-t border-slate-100 space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                Top Subtopic Tags (Click any tag to inspect or edit questions)
+                All Subtopic Tags ({filteredTags.length} unique · Page {safeTagPage}/{totalTagPages})
               </span>
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={tagFilterText}
+                    onChange={(e) => { setTagFilterText(e.target.value); setTagPage(1); }}
+                    placeholder="Filter tags..."
+                    className="pl-7 pr-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800 w-36 focus:outline-none focus:border-blue-600"
+                  />
+                </div>
                 <div className="relative">
                   <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
@@ -539,15 +631,15 @@ export const AiStudioManager: React.FC = () => {
                     value={inspectQuery}
                     onChange={(e) => setInspectQuery(e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter') loadInspectQuestions(selectedInspectTag, inspectQuery.trim());
+                      if (e.key === 'Enter') loadInspectQuestions(selectedInspectTag, inspectQuery.trim(), 1);
                     }}
-                    placeholder="Search questions or tags..."
-                    className="pl-7 pr-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800 w-52 focus:outline-none focus:border-blue-600"
+                    placeholder="Search questions..."
+                    className="pl-7 pr-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800 w-44 focus:outline-none focus:border-blue-600"
                   />
                 </div>
                 <button
                   type="button"
-                  onClick={() => loadInspectQuestions(selectedInspectTag, inspectQuery.trim())}
+                  onClick={() => loadInspectQuestions(selectedInspectTag, inspectQuery.trim(), 1)}
                   className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
                 >
                   Inspect
@@ -556,7 +648,7 @@ export const AiStudioManager: React.FC = () => {
             </div>
 
             <div className="flex flex-wrap gap-1.5">
-              {(tagStats.topTags || []).map((item) => {
+              {visibleTags.map((item) => {
                 const isActive = selectedInspectTag.toLowerCase() === item.tag.toLowerCase();
                 return (
                   <button
@@ -566,9 +658,10 @@ export const AiStudioManager: React.FC = () => {
                       const nextTag = isActive ? '' : item.tag;
                       setSelectedInspectTag(nextTag);
                       if (nextTag) {
-                        loadInspectQuestions(nextTag, inspectQuery.trim());
+                        loadInspectQuestions(nextTag, inspectQuery.trim(), 1);
                       } else {
                         setInspectRows([]);
+                        setInspectTotal(0);
                       }
                     }}
                     className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer ${
@@ -586,25 +679,111 @@ export const AiStudioManager: React.FC = () => {
               })}
             </div>
 
+            {/* Tag List Pagination */}
+            {totalTagPages > 1 && (
+              <div className="flex items-center justify-between text-xs text-slate-500 pt-1">
+                <span>
+                  Showing {(safeTagPage - 1) * TAGS_PER_PAGE + 1}–{Math.min(safeTagPage * TAGS_PER_PAGE, filteredTags.length)} of {filteredTags.length} subtopics
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={safeTagPage <= 1}
+                    onClick={() => setTagPage((p) => Math.max(1, p - 1))}
+                    className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold disabled:opacity-40 inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" /> Prev
+                  </button>
+                  <button
+                    type="button"
+                    disabled={safeTagPage >= totalTagPages}
+                    onClick={() => setTagPage((p) => Math.min(totalTagPages, p + 1))}
+                    className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold disabled:opacity-40 inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    Next <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* 1-Click Merge Duplicate Tag Tool (₹0 SQL cleanup) */}
+            <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 flex flex-col sm:flex-row sm:items-center gap-2 text-xs">
+              <div className="inline-flex items-center gap-1.5 font-bold text-slate-700 shrink-0">
+                <GitMerge className="w-3.5 h-3.5 text-blue-600" />
+                <span>Merge Duplicate Tag:</span>
+              </div>
+              <input
+                type="text"
+                list="evalnium-all-subtopics-list"
+                value={mergeSource}
+                onChange={(e) => setMergeSource(e.target.value)}
+                placeholder="Old tag (e.g. Ranganathan)"
+                className="flex-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-blue-600"
+              />
+              <span className="text-slate-400 font-bold text-center">→</span>
+              <input
+                type="text"
+                list="evalnium-all-subtopics-list"
+                value={mergeTarget}
+                onChange={(e) => setMergeTarget(e.target.value)}
+                placeholder="Target tag (e.g. S.R. Ranganathan)"
+                className="flex-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-blue-600"
+              />
+              <datalist id="evalnium-all-subtopics-list">
+                {allTags.map((t) => <option key={t.tag} value={t.tag} />)}
+              </datalist>
+              <button
+                type="button"
+                disabled={merging || !mergeSource.trim() || !mergeTarget.trim()}
+                onClick={handleMergeTags}
+                className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-45 cursor-pointer shrink-0"
+              >
+                {merging ? 'Merging...' : 'Merge (₹0)'}
+              </button>
+            </div>
+            {mergeMsg && <p className="text-xs font-semibold text-emerald-700">{mergeMsg}</p>}
+
             {inspectLoading && (
               <p className="text-xs text-slate-500 py-2">Loading tagged questions...</p>
             )}
 
             {!inspectLoading && inspectRows.length > 0 && (
               <div className="border border-slate-200 rounded-xl overflow-hidden">
-                <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-[11px] font-semibold text-slate-600">
+                <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-slate-600">
                   <span>
-                    Showing {inspectRows.length} questions {selectedInspectTag ? `for "${selectedInspectTag}"` : ''}
+                    Showing {(inspectPage - 1) * 20 + 1}–{Math.min(inspectPage * 20, inspectTotal)} of <strong>{inspectTotal}</strong> questions {selectedInspectTag ? `for "${selectedInspectTag}"` : ''} (Page {inspectPage}/{inspectTotalPages})
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => { setSelectedInspectTag(''); setInspectRows([]); }}
-                    className="text-slate-500 hover:text-slate-900 cursor-pointer"
-                  >
-                    Close Preview
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {inspectTotalPages > 1 && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={inspectPage <= 1}
+                          onClick={() => loadInspectQuestions(selectedInspectTag, inspectQuery.trim(), inspectPage - 1)}
+                          className="px-2 py-0.5 rounded border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
+                        >
+                          Prev
+                        </button>
+                        <button
+                          type="button"
+                          disabled={inspectPage >= inspectTotalPages}
+                          onClick={() => loadInspectQuestions(selectedInspectTag, inspectQuery.trim(), inspectPage + 1)}
+                          className="px-2 py-0.5 rounded border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
+                        >
+                          Next
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => { setSelectedInspectTag(''); setInspectRows([]); setInspectTotal(0); }}
+                      className="text-slate-500 hover:text-slate-900 cursor-pointer"
+                    >
+                      Close
+                    </button>
+                  </div>
                 </div>
-                <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto">
+                <div className="divide-y divide-slate-100 max-h-96 overflow-y-auto">
                   {inspectRows.map((row) => (
                     <div key={row.id} className="p-3 space-y-1.5 bg-white text-xs">
                       <div className="flex items-start justify-between gap-2">
@@ -640,14 +819,56 @@ export const AiStudioManager: React.FC = () => {
               </div>
             )}
           </div>
-        )}
+          );
+        })()}
       </div>
 
-      {/* Recent AI Usage Logs */}
+      {/* Paginated AI Usage & Cache Logs */}
       <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-        <div className="px-4 py-3 border-b border-slate-100 flex items-center gap-2">
-          <Activity className="w-4 h-4 text-slate-500" />
-          <h3 className="text-sm font-bold text-slate-900">Recent AI Activity &amp; Cache Log</h3>
+        <div className="px-4 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Activity className="w-4 h-4 text-slate-500" />
+            <h3 className="text-sm font-bold text-slate-900">AI Activity &amp; Cache Log ({logsTotal})</h3>
+          </div>
+          <div className="flex items-center gap-2 text-xs">
+            <select
+              value={logsFeature}
+              onChange={(e) => {
+                const nextFeat = e.target.value;
+                setLogsFeature(nextFeat);
+                fetchPaginatedLogs(1, nextFeat);
+              }}
+              className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 cursor-pointer"
+            >
+              <option value="all">All Features</option>
+              {logsFeaturesList.map((f) => (
+                <option key={f} value={f}>{f}</option>
+              ))}
+            </select>
+            {logsTotalPages > 1 && (
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  disabled={logsPage <= 1 || logsLoading}
+                  onClick={() => fetchPaginatedLogs(logsPage - 1, logsFeature)}
+                  className="px-2 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+                <span className="font-mono text-[11px] text-slate-600 px-1">
+                  {logsPage}/{logsTotalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={logsPage >= logsTotalPages || logsLoading}
+                  onClick={() => fetchPaginatedLogs(logsPage + 1, logsFeature)}
+                  className="px-2 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
@@ -661,14 +882,18 @@ export const AiStudioManager: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {(overview?.recentLogs || []).length === 0 ? (
+              {logsLoading ? (
+                <tr>
+                  <td colSpan={5} className="px-4 py-8 text-center text-slate-400">Loading AI logs...</td>
+                </tr>
+              ) : logsRows.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
-                    No AI calls recorded yet. Add your Gemini API key above and test it!
+                    No AI calls recorded yet.
                   </td>
                 </tr>
               ) : (
-                (overview?.recentLogs || []).map((log) => (
+                logsRows.map((log) => (
                   <tr key={log.id} className="hover:bg-slate-50/70">
                     <td className="px-4 py-2.5 font-mono text-[11px] font-semibold text-slate-800">{log.feature}</td>
                     <td className="px-4 py-2.5 text-slate-700">{log.actorEmail}</td>

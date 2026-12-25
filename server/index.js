@@ -8954,6 +8954,13 @@ app.post('/api/ai/topic-quiz', aiStudentLimiter, async (req, res) => {
       "library legislation": ["public libraries act", "madras public", "model public library", "library legislation", "delivery of books"],
       "research methodology": ["hypothesis", "sampling", "chi-square", "anova", "plagiarism", "research design"],
       "teaching aptitude": ["teaching", "pedagogy", "bloom", "evaluation", "micro-teaching"],
+      classification: ["classification", "ddc", "dewey decimal", "colon classification", "cc", "udc", "universal decimal", "knowledge organization", "library classification", "facet"],
+      ranganathan: ["ranganathan", "s.r. ranganathan", "s r ranganathan", "five laws", "colon classification"],
+      "s.r. ranganathan": ["s.r. ranganathan", "ranganathan", "five laws", "colon classification"],
+      ipr: ["ipr", "intellectual property", "intellectual property rights", "copyright", "patent", "trademark"],
+      "intellectual property rights": ["intellectual property rights", "ipr", "copyright", "patent"],
+      cataloguing: ["cataloguing", "cataloging", "cataloguing standards", "aacr", "aacr2", "rda", "marc 21", "ccc"],
+      cataloging: ["cataloguing", "cataloging", "cataloguing standards", "aacr", "aacr2", "rda", "marc 21", "ccc"],
     };
 
     const normLower = rawTopic.toLowerCase().trim();
@@ -9820,7 +9827,6 @@ app.get("/api/admin/ai-subtopic-stats", authenticateAdmin, async (req, res) => {
     }
     const topTags = Array.from(freqMap.entries())
       .sort((a, b) => b[1] - a[1])
-      .slice(0, 30)
       .map(([k, count]) => ({ tag: displayMap.get(k) || k, count }));
 
     const totalQuestions = Number(rows[0]?.totalQuestions || 0);
@@ -9840,26 +9846,38 @@ app.get("/api/admin/ai-subtopic-questions", authenticateAdmin, async (req, res) 
   try {
     const tag = String(req.query?.tag || "").trim().slice(0, 120);
     const qText = String(req.query?.q || "").trim().slice(0, 120);
+    const page = Math.max(1, Math.round(Number(req.query?.page) || 1));
+    const limit = Math.min(50, Math.max(5, Math.round(Number(req.query?.limit) || 20)));
+    const offset = (page - 1) * limit;
+
     const where = ["qz.is_published = 1"];
     const params = [];
     if (tag) {
-      where.push("LOWER(COALESCE(q.subtopic_tags, \x27\x27)) LIKE ?");
+      where.push("LOWER(COALESCE(q.subtopic_tags, '')) LIKE ?");
       params.push(`%${tag.toLowerCase()}%`);
     }
     if (qText) {
-      where.push("(LOWER(COALESCE(q.question_english, q.question_text, \x27\x27)) LIKE ? OR LOWER(COALESCE(q.subtopic_tags, \x27\x27)) LIKE ? OR LOWER(COALESCE(qz.title, \x27\x27)) LIKE ?)");
+      where.push("(LOWER(COALESCE(q.question_english, q.question_text, '')) LIKE ? OR LOWER(COALESCE(q.subtopic_tags, '')) LIKE ? OR LOWER(COALESCE(qz.title, '')) LIKE ?)");
       const lk = `%${qText.toLowerCase()}%`;
       params.push(lk, lk, lk);
     }
-    const [rows] = await pool.query(
-      `SELECT q.id, q.quiz_id, q.question_english, q.question_text, q.subtopic_tags, qz.title AS quiz_title
-       FROM questions q
-       INNER JOIN quizzes qz ON qz.id = q.quiz_id
-       WHERE ${where.join(" AND ")}
-       ORDER BY q.id DESC
-       LIMIT 50`,
-      params
-    );
+    const whereSql = where.join(" AND ");
+    const [[cntRows], [rows]] = await Promise.all([
+      pool.query(
+        `SELECT COUNT(*) AS cnt FROM questions q INNER JOIN quizzes qz ON qz.id = q.quiz_id WHERE ${whereSql}`,
+        params
+      ),
+      pool.query(
+        `SELECT q.id, q.quiz_id, q.question_english, q.question_text, q.subtopic_tags, qz.title AS quiz_title
+         FROM questions q
+         INNER JOIN quizzes qz ON qz.id = q.quiz_id
+         WHERE ${whereSql}
+         ORDER BY q.id DESC
+         LIMIT ? OFFSET ?`,
+        [...params, limit, offset]
+      ),
+    ]);
+    const total = Number(cntRows[0]?.cnt || 0);
     return res.json({
       questions: rows.map((r) => ({
         id: r.id,
@@ -9868,7 +9886,174 @@ app.get("/api/admin/ai-subtopic-questions", authenticateAdmin, async (req, res) 
         questionText: String(r.question_english || r.question_text || "").replace(/\s+/g, " ").slice(0, 220),
         subtopicTags: String(r.subtopic_tags || ""),
       })),
+      total,
+      page,
+      limit,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
     });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Admin 1-Click Merge Duplicate Subtopic Tag (pure SQL, 0 AI cost)
+app.post("/api/admin/ai-subtopic-merge", authenticateAdmin, async (req, res) => {
+  try {
+    const sourceTag = String(req.body?.sourceTag || "").trim().slice(0, 120);
+    const targetTag = String(req.body?.targetTag || "").trim().slice(0, 120);
+    if (!sourceTag || !targetTag) {
+      return res.status(400).json({ error: "Both source tag and target tag are required." });
+    }
+    if (sourceTag.toLowerCase() === targetTag.toLowerCase()) {
+      return res.status(400).json({ error: "Source and target tags must be different." });
+    }
+
+    const [rows] = await pool.query(
+      "SELECT id, subtopic_tags FROM questions WHERE LOWER(COALESCE(subtopic_tags, '')) LIKE ?",
+      [`%${sourceTag.toLowerCase()}%`]
+    );
+    const srcLower = sourceTag.toLowerCase();
+    let updatedCount = 0;
+    for (const r of rows) {
+      const parts = String(r.subtopic_tags || "").split(",").map((t) => t.trim()).filter(Boolean);
+      let matched = false;
+      const mapped = parts.map((t) => {
+        if (t.toLowerCase() === srcLower) {
+          matched = true;
+          return targetTag;
+        }
+        return t;
+      });
+      if (!matched) continue;
+      // Deduplicate case-insensitively while preserving order
+      const seen = new Set();
+      const deduped = [];
+      for (const item of mapped) {
+        const k = item.toLowerCase();
+        if (!seen.has(k)) {
+          seen.add(k);
+          deduped.push(item);
+        }
+      }
+      await pool.query("UPDATE questions SET subtopic_tags = ? WHERE id = ?", [deduped.join(", ").slice(0, 500), r.id]);
+      updatedCount++;
+    }
+
+    invalidateQuestionBankCache();
+    recordAuditLog({
+      eventType: "ai_subtopic_merge",
+      severity: "info",
+      actorName: "Admin",
+      actorEmail: "admin",
+      actorRole: "admin",
+      actionTitle: `Merged Subtopic Tag: "${sourceTag}" -> "${targetTag}" (${updatedCount} Qs)`,
+      detailsText: `Updated ${updatedCount} questions cleanly in MySQL.`,
+      ipAddress: req.ip || "127.0.0.1",
+    });
+
+    return res.json({ success: true, updatedCount, sourceTag, targetTag });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Admin Paginated AI Usage & Cache Logs
+app.get("/api/admin/ai/logs", authenticateAdmin, async (req, res) => {
+  try {
+    const page = Math.max(1, Math.round(Number(req.query?.page) || 1));
+    const limit = Math.min(50, Math.max(5, Math.round(Number(req.query?.limit) || 20)));
+    const offset = (page - 1) * limit;
+    const feature = String(req.query?.feature || "all").trim();
+
+    const where = feature && feature !== "all" ? "WHERE feature = ?" : "";
+    const params = feature && feature !== "all" ? [feature] : [];
+
+    const [[cntRows], [rows], [featRows]] = await Promise.all([
+      pool.query(`SELECT COUNT(*) AS cnt FROM ai_usage_logs ${where}`, params),
+      pool.query(
+        `SELECT id, feature, actor_email, actor_role, model, cached, prompt_summary, created_at
+         FROM ai_usage_logs ${where}
+         ORDER BY id DESC
+         LIMIT ? OFFSET ?`,
+        [...params, limit, offset]
+      ),
+      pool.query("SELECT DISTINCT feature FROM ai_usage_logs ORDER BY feature ASC"),
+    ]);
+
+    const total = Number(cntRows[0]?.cnt || 0);
+    return res.json({
+      logs: rows.map((r) => ({
+        id: r.id,
+        feature: r.feature,
+        actorEmail: r.actor_email,
+        actorRole: r.actor_role,
+        model: r.model,
+        cached: Boolean(r.cached),
+        promptSummary: r.prompt_summary,
+        createdAt: r.created_at,
+      })),
+      total,
+      page,
+      limit,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+      features: featRows.map((f) => f.feature).filter(Boolean),
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Candidate Dashboard: Subtopic Weakness & Mastery Analytics (powered by questions.subtopic_tags!)
+app.get("/api/dashboard/subtopic-analytics", async (req, res) => {
+  const candidate = getAuthenticatedCandidate(req);
+  if (!candidate || !candidate.email) {
+    return res.status(401).json({ error: "Authentication required." });
+  }
+  try {
+    const normEmail = String(candidate.email).toLowerCase().trim();
+    const [rows] = await pool.query(
+      `SELECT m.status, m.wrong_count, q.subtopic_tags, q.topic
+       FROM user_mistakes m
+       LEFT JOIN questions q ON q.id = m.question_id
+       WHERE LOWER(TRIM(m.candidate_email)) = ?`,
+      [normEmail]
+    );
+
+    const genericSkip = new Set(["general", "library and information science", "library science", "lis", "ugc net", "ugc net lis", "general knowledge"]);
+    const map = new Map();
+    for (const r of rows) {
+      const rawTags = String(r.subtopic_tags || "")
+        .split(",")
+        .map((t) => t.trim())
+        .filter((t) => t.length >= 2 && !genericSkip.has(t.toLowerCase()));
+      const primaryTags = rawTags.slice(0, 2);
+      if (primaryTags.length === 0 && r.topic && !genericSkip.has(String(r.topic).toLowerCase().trim())) {
+        primaryTags.push(String(r.topic).trim());
+      }
+      for (const tag of primaryTags) {
+        const key = tag.toLowerCase();
+        if (!map.has(key)) {
+          map.set(key, { tag, activeCount: 0, masteredCount: 0, totalWrongCount: 0 });
+        }
+        const entry = map.get(key);
+        if (r.status === "mastered") entry.masteredCount += 1;
+        else entry.activeCount += 1;
+        entry.totalWrongCount += Math.max(1, Number(r.wrong_count || 1));
+      }
+    }
+
+    const subtopics = Array.from(map.values())
+      .map((s) => {
+        const total = s.activeCount + s.masteredCount;
+        return {
+          ...s,
+          recoveryPct: total > 0 ? Math.round((s.masteredCount / total) * 100) : 0,
+        };
+      })
+      .sort((a, b) => b.activeCount - a.activeCount || b.totalWrongCount - a.totalWrongCount)
+      .slice(0, 12);
+
+    return res.json({ subtopics, totalRecords: rows.length });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }

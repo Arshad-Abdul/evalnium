@@ -77,6 +77,27 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
   const [attemptSearch, setAttemptSearch] = useState<string>('');
   const [attemptTopicFilter, setAttemptTopicFilter] = useState<string>('All');
   const [showEditProfileModal, setShowEditProfileModal] = useState<boolean>(false);
+  const [subtopicAnalytics, setSubtopicAnalytics] = useState<Array<{
+    tag: string;
+    activeCount: number;
+    masteredCount: number;
+    totalWrongCount: number;
+    recoveryPct: number;
+  }>>([]);
+
+  useEffect(() => {
+    if (!currentUser?.email) return;
+    let active = true;
+    fetch('/api/dashboard/subtopic-analytics', { credentials: 'include' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (active && Array.isArray(d?.subtopics)) {
+          setSubtopicAnalytics(d.subtopics);
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [currentUser?.email]);
 
   useEffect(() => {
     let active = true;
@@ -439,6 +460,57 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
 
       {/* AI Weakness Diagnosis & 7-Day Study Plan */}
       <AiStudyPlanCard />
+
+      {/* Subtopic Weakness & Mastery Breakdown (powered by tagged LIS subtopics) */}
+      {subtopicAnalytics.length > 0 && (
+        <div className="portal-card p-5 sm:p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">LIS Subtopic Weakness &amp; Mastery</h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Granular weak areas detected from your mistakes across tagged LIS subtopics (DDC, CC, MARC 21, Legislation, Bibliometrics, etc.)
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleSelectHubTab('mistakes')}
+              className="text-xs font-semibold text-blue-600 hover:text-blue-800 inline-flex items-center gap-1 cursor-pointer"
+            >
+              <span>Practice in Mistake Notebook</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {subtopicAnalytics.slice(0, 9).map((st) => {
+              const isWeak = st.activeCount >= 3;
+              return (
+                <div key={st.tag} className="p-3 rounded-lg bg-slate-50 border border-slate-200/80 space-y-2">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-bold text-slate-900 truncate">{st.tag}</span>
+                    <span className={`font-mono text-[11px] font-bold shrink-0 ${
+                      st.activeCount === 0 ? 'text-emerald-700' : isWeak ? 'text-rose-700' : 'text-amber-700'
+                    }`}>
+                      {st.activeCount === 0 ? 'Mastered' : `${st.activeCount} weak`}
+                    </span>
+                  </div>
+                  <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all ${
+                        st.recoveryPct >= 70 ? 'bg-emerald-600' : st.recoveryPct >= 30 ? 'bg-amber-500' : 'bg-rose-500'
+                      }`}
+                      style={{ width: `${Math.max(8, st.recoveryPct)}%` }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-slate-500">
+                    <span>{st.masteredCount} mastered · {st.totalWrongCount}× missed</span>
+                    <span className="font-mono">{st.recoveryPct}%</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Main Analytics Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
