@@ -1534,7 +1534,7 @@ function MainAppContent() {
                   </span>
                 </div>
                 <p className="text-xs text-slate-500 leading-relaxed max-w-sm">
-                  Dedicated Mock Test &amp; Study Portal for UGC NET LIS, KVS/NVS Librarian, and State SET aspirants.
+                  Free NTA-Style CBT Mock Tests, Mistake Notebook, Study Resources &amp; Librarian Job Alerts for UGC NET, KVS/NVS, DSSSB &amp; State SET.
                 </p>
                 <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 pt-0.5">
                   <a

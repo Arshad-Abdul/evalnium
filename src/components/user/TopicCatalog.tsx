@@ -447,10 +447,10 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
           </div>
           <div className="min-w-0">
             <h1 id="catalog-heading" className="text-base sm:text-lg font-bold tracking-tight text-slate-900">
-              Library &amp; Information Science (LIS) CBT Mock Tests
+              NTA-Style CBT Mock Tests &amp; PYQ Bank for LIS &amp; UGC NET
             </h1>
             <p className="seo-lead text-xs text-slate-500 font-medium mt-0.5">
-              {publishedQuizzes.length} free {publishedQuizzes.length === 1 ? 'paper' : 'papers'} for UGC NET LIS (Code 59), KVS/NVS Librarian, State SET &amp; BLIS/MLIS practice
+              {publishedQuizzes.length} free timed {publishedQuizzes.length === 1 ? 'paper' : 'papers'} for UGC NET (Paper 1 &amp; LIS Code 59), KVS/NVS/DSSSB Librarian &amp; State SET — with instant analytics &amp; Mistake Notebook
             </p>
           </div>
         </div>
