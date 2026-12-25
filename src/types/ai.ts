@@ -6,6 +6,10 @@ export interface AiSuiteSettings {
   minFullExamsForTopicPractice: number;
   maxTopicPracticeQuestions: 5 | 10 | 15 | 20;
   topicPracticeBankOnlyDefault: boolean;
+  enableMockInterview: boolean;
+  dailyMockInterviewLimit: number;
+  mockInterviewQuestionCount: number;
+  enableMockInterviewWebSearch: boolean;
   enableQuestionTutor: boolean;
   enableWeaknessPlan: boolean;
   enableJobEligibility: boolean;
@@ -21,6 +25,10 @@ export const DEFAULT_AI_SETTINGS: AiSuiteSettings = {
   minFullExamsForTopicPractice: 1,
   maxTopicPracticeQuestions: 15,
   topicPracticeBankOnlyDefault: true,
+  enableMockInterview: true,
+  dailyMockInterviewLimit: 2,
+  mockInterviewQuestionCount: 5,
+  enableMockInterviewWebSearch: false,
   enableQuestionTutor: true,
   enableWeaknessPlan: true,
   enableJobEligibility: true,

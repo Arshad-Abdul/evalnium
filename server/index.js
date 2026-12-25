@@ -7748,6 +7748,10 @@ const DEFAULT_AI_SETTINGS = {
   minFullExamsForTopicPractice: 1,
   maxTopicPracticeQuestions: 15,
   topicPracticeBankOnlyDefault: true,
+  enableMockInterview: true,
+  dailyMockInterviewLimit: 2,
+  mockInterviewQuestionCount: 5,
+  enableMockInterviewWebSearch: false,
   enableQuestionTutor: true,
   enableWeaknessPlan: true,
   enableJobEligibility: true,
@@ -7763,6 +7767,8 @@ function sanitizeAiSettings(raw) {
   const topicLimitNum = Number(src.dailyTopicPracticeLimit);
   const minExamsNum = Number(src.minFullExamsForTopicPractice);
   const maxQNum = Number(src.maxTopicPracticeQuestions);
+  const mockLimitNum = Number(src.dailyMockInterviewLimit);
+  const mockQCountNum = Number(src.mockInterviewQuestionCount);
   return {
     enabled: src.enabled !== false,
     model: ['gemini-3-flash-preview', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'].includes(src.model) ? src.model : 'gemini-3-flash-preview',
@@ -7771,6 +7777,10 @@ function sanitizeAiSettings(raw) {
     minFullExamsForTopicPractice: Number.isFinite(minExamsNum) ? Math.min(100, Math.max(0, Math.round(minExamsNum))) : 1,
     maxTopicPracticeQuestions: [5, 10, 15, 20].includes(maxQNum) ? maxQNum : 15,
     topicPracticeBankOnlyDefault: src.topicPracticeBankOnlyDefault !== false,
+    enableMockInterview: src.enableMockInterview !== false,
+    dailyMockInterviewLimit: Number.isFinite(mockLimitNum) ? Math.min(50, Math.max(1, Math.round(mockLimitNum))) : 2,
+    mockInterviewQuestionCount: Number.isFinite(mockQCountNum) ? Math.min(15, Math.max(1, Math.round(mockQCountNum))) : 5,
+    enableMockInterviewWebSearch: src.enableMockInterviewWebSearch === true,
     enableQuestionTutor: src.enableQuestionTutor !== false,
     enableWeaknessPlan: src.enableWeaknessPlan !== false,
     enableJobEligibility: src.enableJobEligibility !== false,
@@ -7861,7 +7871,7 @@ async function setAiCache(cacheKey, feature, model, payload) {
   } catch { /* non-blocking */ }
 }
 
-async function callGeminiJson({ systemInstruction, userPrompt, model }) {
+async function callGeminiJson({ systemInstruction, userPrompt, model, useWebSearch = false }) {
   const { key } = await resolveGeminiApiKey();
   if (!key) {
     const err = new Error('Gemini API key is not configured yet. Admin can add a free key from aistudio.google.com in Admin Studio → AI Studio.');
@@ -7873,14 +7883,15 @@ async function callGeminiJson({ systemInstruction, userPrompt, model }) {
   const aiStudioUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(activeModel)}:generateContent?key=${encodeURIComponent(key)}`;
   const fallbackVertex3 = `https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-3-flash-preview:generateContent?key=${encodeURIComponent(key)}`;
   const endpoints = key.startsWith('AQ.') ? [vertexUrl, fallbackVertex3, aiStudioUrl] : [aiStudioUrl, vertexUrl, fallbackVertex3];
-  const reqBody = JSON.stringify({
-    systemInstruction: { parts: [{ text: systemInstruction }] },
-    contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-    generationConfig: {
-      temperature: 0.25,
-      responseMimeType: 'application/json',
-    },
+  const buildBody = (withSearch) => JSON.stringify({
+    systemInstruction: { parts: [{ text: withSearch ? systemInstruction + "\nIMPORTANT: Return ONLY raw valid JSON with no markdown or commentary." : systemInstruction }] },
+    contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+    ...(withSearch ? { tools: [{ googleSearch: {} }] } : {}),
+    generationConfig: withSearch
+      ? { temperature: 0.25 }
+      : { temperature: 0.25, responseMimeType: "application/json" },
   });
+  let reqBody = buildBody(Boolean(useWebSearch));
 
   let resp = null;
   let data = {};
@@ -7895,6 +7906,21 @@ async function callGeminiJson({ systemInstruction, userPrompt, model }) {
     if (resp.status !== 402 && resp.status !== 403 && resp.status !== 404) break;
   }
 
+  // If Google Search grounding failed (e.g. unsupported on key/region), gracefully retry standard JSON mode
+  if ((!resp || !resp.ok) && useWebSearch) {
+    reqBody = buildBody(false);
+    for (const endpoint of endpoints) {
+      resp = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: reqBody,
+      });
+      data = await resp.json().catch(() => ({}));
+      if (resp.ok) break;
+      if (resp.status !== 402 && resp.status !== 403 && resp.status !== 404) break;
+    }
+  }
+
   if (!resp || !resp.ok) {
     const msg = data?.error?.message || `Gemini API returned HTTP ${resp?.status || 500}`;
     const err = new Error(msg);
@@ -7902,12 +7928,22 @@ async function callGeminiJson({ systemInstruction, userPrompt, model }) {
     throw err;
   }
 
-  const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+  const parts = data?.candidates?.[0]?.content?.parts || [];
+  const rawText = parts.map((pt) => pt?.text || "").join("").trim();
   if (!rawText) {
-    throw new Error('Gemini returned an empty response.');
+    throw new Error("Gemini returned an empty response.");
   }
-  const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
-  return JSON.parse(cleaned);
+  const cleaned = rawText.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const firstBrace = cleaned.indexOf("{");
+    const lastBrace = cleaned.lastIndexOf("}");
+    if (firstBrace !== -1 && lastBrace > firstBrace) {
+      return JSON.parse(cleaned.slice(firstBrace, lastBrace + 1));
+    }
+    throw new Error("Gemini returned non-JSON response.");
+  }
 }
 
 const aiStudentLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 20, message: 'Too many AI requests. Please wait a moment.' });
@@ -8128,7 +8164,7 @@ app.post('/api/ai/mistake-flashcards', aiStudentLimiter, async (req, res) => {
       }
     }
 
-    const quota = await checkStudentAiQuota(normEmail, settings.dailyLimitPerStudent);
+    const quota = await checkStudentAiQuota(normEmail, settings.dailyLimitPerStudent, isAdmin);
     if (!quota.allowed) {
       return res.status(429).json({ error: `Daily AI limit reached (${settings.dailyLimitPerStudent}/day).` });
     }
@@ -9788,11 +9824,34 @@ app.get("/api/ai/mock-interview", async (req, res) => {
   }
   try {
     const normEmail = String(candidate.email).toLowerCase().trim();
-    const [rows] = await pool.query(
-      "SELECT * FROM ai_mock_interviews WHERE user_email = ? ORDER BY id DESC LIMIT 10",
-      [normEmail]
-    );
-    return res.json({ sessions: rows.map(serializeMockInterviewRow) });
+    const isAdmin = isAdminAuthenticatedRequest(req) || candidate.role === "admin";
+    const todayPrefix = new Date().toISOString().slice(0, 10);
+    const [settings, [rows], [jobRows], [usedRows]] = await Promise.all([
+      getAiSettings(),
+      pool.query("SELECT * FROM ai_mock_interviews WHERE user_email = ? ORDER BY id DESC LIMIT 10", [normEmail]),
+      pool.query("SELECT id, title, organization, category, pay_scale FROM lis_jobs WHERE is_published = 1 ORDER BY created_at DESC LIMIT 30"),
+      pool.query("SELECT COUNT(*) AS cnt FROM ai_mock_interviews WHERE user_email = ? AND created_at LIKE ?", [normEmail, `${todayPrefix}%`]),
+    ]);
+    const usedToday = Number(usedRows[0]?.cnt || 0);
+    return res.json({
+      sessions: rows.map(serializeMockInterviewRow),
+      liveJobs: jobRows.map((j) => ({
+        id: j.id,
+        title: j.title,
+        organization: j.organization || "",
+        category: j.category || "",
+        payScale: j.pay_scale || "",
+      })),
+      config: {
+        enabled: Boolean(settings.enabled && settings.enableMockInterview),
+        dailyLimit: settings.dailyMockInterviewLimit,
+        usedToday,
+        remainingToday: isAdmin ? 999 : Math.max(0, settings.dailyMockInterviewLimit - usedToday),
+        questionCount: settings.mockInterviewQuestionCount,
+        webSearchEnabled: Boolean(settings.enableMockInterviewWebSearch),
+        isAdminBypass: isAdmin,
+      },
+    });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
@@ -9805,20 +9864,52 @@ app.post("/api/ai/mock-interview/start", aiStudentLimiter, async (req, res) => {
   }
   try {
     const settings = await getAiSettings();
-    if (!settings.enabled || !settings.enableJobEligibility) {
+    if (!settings.enabled || !settings.enableMockInterview) {
       return res.status(403).json({ error: "AI Mock Interview Simulator is currently paused by the administrator." });
     }
     const normEmail = String(candidate.email).toLowerCase().trim();
-    const quota = await checkStudentAiQuota(normEmail, settings.dailyLimitPerStudent);
+    const isAdmin = isAdminAuthenticatedRequest(req) || candidate.role === "admin";
+    const todayPrefix = new Date().toISOString().slice(0, 10);
+    const [miUsedRows] = await pool.query(
+      "SELECT COUNT(*) AS cnt FROM ai_mock_interviews WHERE user_email = ? AND created_at LIKE ?",
+      [normEmail, `${todayPrefix}%`]
+    );
+    const miUsedToday = Number(miUsedRows[0]?.cnt || 0);
+    if (!isAdmin && miUsedToday >= settings.dailyMockInterviewLimit) {
+      return res.status(429).json({ error: `Daily Mock Interview limit reached (${settings.dailyMockInterviewLimit}/day). Review your past interviews below.` });
+    }
+    const quota = await checkStudentAiQuota(normEmail, settings.dailyLimitPerStudent, isAdmin);
     if (!quota.allowed) {
       return res.status(429).json({ error: `Daily AI limit reached (${settings.dailyLimitPerStudent}/day). Review your past interviews below.` });
     }
 
-    const targetPost = String(req.body?.targetPost || "IIT / NIT Assistant Librarian").trim().slice(0, 140);
-    const interviewMode = String(req.body?.interviewMode || "Mixed Technical + Viva Panel").trim().slice(0, 80);
-    const qualification = String(req.body?.qualification || "MLIS + UGC NET").trim().slice(0, 80);
-    const experience = String(req.body?.experience || "Fresher / 0-1 yr").trim().slice(0, 60);
+    const qCount = Math.min(15, Math.max(1, Number(settings.mockInterviewQuestionCount) || 5));
+    const jobId = String(req.body?.jobId || "").trim();
+    let targetPost = String(req.body?.targetPost || "IIT / NIT Assistant Librarian").trim().slice(0, 140);
+    const interviewMode = String(req.body?.interviewMode || "Mixed Technical + Viva Panel").trim().slice(0, 100);
+    const qualification = String(req.body?.qualification || "MLIS + UGC NET").trim().slice(0, 100);
+    const experience = String(req.body?.experience || "Fresher / 0-1 yr").trim().slice(0, 80);
+    const skills = Array.isArray(req.body?.skills) ? req.body.skills.map((s) => String(s).trim()).filter(Boolean).slice(0, 12) : [];
+    const extraSkills = String(req.body?.extraSkills || "").trim().slice(0, 300);
     const language = req.body?.language === "hi" ? "hi" : "en";
+
+    // Pull full official job details from MySQL if a live Evalnium job was selected
+    let officialJobBlock = "";
+    if (jobId) {
+      const [jRows] = await pool.query("SELECT * FROM lis_jobs WHERE id = ? LIMIT 1", [jobId]);
+      if (jRows.length > 0) {
+        const j = jRows[0];
+        targetPost = `${j.title}${j.organization ? " at " + j.organization : ""}`.slice(0, 140);
+        officialJobBlock = `\nOfficial Recruitment Notification Details (From Evalnium Jobs):
+- Post: ${j.title}
+- Organization: ${j.organization || "N/A"}
+- Category: ${j.category || "N/A"}
+- Qualification: ${j.qualification || "N/A"}
+- Pay Scale: ${j.pay_scale || "N/A"}
+- Selection Process: ${j.selection_process || "N/A"}
+- Summary: ${String(j.summary || j.description || "").slice(0, 900)}`;
+      }
+    }
 
     const langRule = language === "hi"
       ? "Write all interview questions in clear Hindi (Devanagari) keeping standard LIS terms like Koha, MARC21, DDC, UDC, DSpace, RFID, OPAC in English."
@@ -9826,17 +9917,20 @@ app.post("/api/ai/mock-interview/start", aiStudentLimiter, async (req, res) => {
 
     const parsed = await callGeminiJson({
       model: settings.model,
-      systemInstruction: `You are the Chairperson of an Indian Library & Information Science (LIS) selection interview board (IIT/NIT/AIIMS/KVS/Central University). ${langRule}
-Generate exactly 5 sequential, realistic oral viva/interview questions tailored to the target post — progressing from foundational LIS concept -> practical library automation/cataloguing (Koha, MARC21, DDC/UDC, DSpace, RFID, E-resources) -> situational/user-service scenario -> institutional/current trends (AI in libraries, NEP 2020, ONOS, Open Access).
+      useWebSearch: Boolean(settings.enableMockInterviewWebSearch),
+      systemInstruction: `You are the Chairperson of an Indian Library & Information Science (LIS) selection interview board (IIT/NIT/AIIMS/KVS/Central University/Research Institutes). ${langRule}
+Generate exactly ${qCount} sequential, authentic oral viva/interview questions tailored specifically to the target post, organization, and the candidate's listed LIS automation skills — progressing from foundational LIS concept -> practical automation/cataloguing cross-questions based on their skills -> institutional/situational scenario -> current trends (NEP 2020, ONOS, Open Access, AI in libraries).
 Return STRICT JSON:
 { "questions": [ { "question": "...", "focusArea": "Short 2-4 word tag e.g. Koha & MARC21" } ] }`,
       userPrompt: `Target Post: ${targetPost}
 Panel Focus: ${interviewMode}
 Candidate Qualification: ${qualification}
-Experience: ${experience}`,
+Experience: ${experience}
+Candidate LIS Automation Skills: ${skills.length > 0 ? skills.join(", ") : "Standard LIS"}
+Candidate Extra Skills / Resume Highlights: ${extraSkills || "None"}${officialJobBlock}`,
     });
 
-    const rawQs = Array.isArray(parsed.questions) ? parsed.questions.slice(0, 5) : [];
+    const rawQs = Array.isArray(parsed.questions) ? parsed.questions.slice(0, qCount) : [];
     if (rawQs.length === 0) {
       return res.status(502).json({ error: "AI could not generate interview questions. Please try again." });
     }
@@ -9902,10 +9996,11 @@ app.post("/api/ai/mock-interview/evaluate", aiStudentLimiter, async (req, res) =
   }
   try {
     const settings = await getAiSettings();
-    if (!settings.enabled || !settings.enableJobEligibility) {
+    if (!settings.enabled || !settings.enableMockInterview) {
       return res.status(403).json({ error: "AI Mock Interview Simulator is currently paused by the administrator." });
     }
     const normEmail = String(candidate.email).toLowerCase().trim();
+    const isAdmin = isAdminAuthenticatedRequest(req) || candidate.role === "admin";
     const sessionId = Number(req.body?.sessionId);
     const questionIndex = Number(req.body?.questionIndex);
     const answer = String(req.body?.answer || "").trim().slice(0, 2000);

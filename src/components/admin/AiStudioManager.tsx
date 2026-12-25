@@ -466,12 +466,36 @@ export const AiStudioManager: React.FC = () => {
                 <option value={20}>20 MCQs</option>
               </select>
             </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Daily Mock Interviews / Student (Custom)</label>
+              <input
+                type="number"
+                min={1}
+                max={50}
+                value={form.dailyMockInterviewLimit ?? 2}
+                onChange={(e) => setForm((p) => ({ ...p, dailyMockInterviewLimit: Math.max(1, Math.min(50, Number(e.target.value) || 2)) }))}
+                className="w-full px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Questions per Mock Interview (Custom 1–15)</label>
+              <input
+                type="number"
+                min={1}
+                max={15}
+                value={form.mockInterviewQuestionCount ?? 5}
+                onChange={(e) => setForm((p) => ({ ...p, mockInterviewQuestionCount: Math.max(1, Math.min(15, Number(e.target.value) || 5)) }))}
+                className="w-full px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
+              />
+            </div>
           </div>
 
           <div className="space-y-2.5 pt-1">
             {([
               { key: 'enabled', label: 'Master Switch: Enable Evalnium AI Suite' },
               { key: 'topicPracticeBankOnlyDefault', label: 'Topic Practice: Default to "Uploaded Bank Only" (₹0 Cost)' },
+              { key: 'enableMockInterview', label: 'Student: AI Mock Interview Simulator' },
+              { key: 'enableMockInterviewWebSearch', label: 'Mock Interview: Live Google Search Grounding (Authentic Institute Info)' },
               { key: 'enableQuestionTutor', label: 'Student: AI "Explain My Mistake" Question Tutor' },
               { key: 'enableWeaknessPlan', label: 'Student: AI Weakness Diagnosis & 7-Day Study Plan' },
               { key: 'enableJobEligibility', label: 'Student: AI Job Eligibility & Interview Prep Helper' },

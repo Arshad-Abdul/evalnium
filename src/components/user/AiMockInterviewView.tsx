@@ -64,9 +64,30 @@ const INTERVIEW_MODES = [
   'User Services, E-Resources & NEP 2020',
 ];
 
+const LIS_AUTOMATION_SKILLS = ['Koha', 'DSpace', 'MARC 21', 'RFID', 'PGDLAN', 'SOUL'];
+
+interface LiveJobOption {
+  id: string;
+  title: string;
+  organization: string;
+  category: string;
+  payScale: string;
+}
+
+interface MockInterviewConfig {
+  enabled: boolean;
+  dailyLimit: number;
+  usedToday: number;
+  remainingToday: number;
+  questionCount: number;
+  webSearchEnabled: boolean;
+  isAdminBypass: boolean;
+}
+
 export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }> = ({ initialTargetPost }) => {
   const { currentUser } = useAuth();
   const [targetPost, setTargetPost] = useState(initialTargetPost || TARGET_POSTS[0]);
+  const [selectedJobId, setSelectedJobId] = useState<string>('');
   const [isCustomPost, setIsCustomPost] = useState(false);
   const [customPostInput, setCustomPostInput] = useState('');
   const [interviewMode, setInterviewMode] = useState(INTERVIEW_MODES[0]);
@@ -78,7 +99,12 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
   const [experience, setExperience] = useState('Fresher / 0-1 yr');
   const [isCustomExp, setIsCustomExp] = useState(false);
   const [customExpInput, setCustomExpInput] = useState('');
+  const [skills, setSkills] = useState<string[]>(['Koha', 'MARC 21']);
+  const [extraSkills, setExtraSkills] = useState<string>('');
   const [language, setLanguage] = useState<'en' | 'hi'>('en');
+
+  const [liveJobs, setLiveJobs] = useState<LiveJobOption[]>([]);
+  const [miConfig, setMiConfig] = useState<MockInterviewConfig | null>(null);
 
   useEffect(() => {
     if (initialTargetPost && initialTargetPost.trim()) {
@@ -102,11 +128,18 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
     if (!currentUser?.email) return;
     let active = true;
     setLoadingHistory(true);
-    fetch(`${getApiBase()}/ai/mock-interview`, { credentials: 'include' })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (active && Array.isArray(d?.sessions)) {
-          setSessions(d.sessions);
+    Promise.all([
+      fetch(`${getApiBase()}/ai/mock-interview`, { credentials: 'include' }).then((r) => (r.ok ? r.json() : null)),
+      fetch(`${getApiBase()}/ai/career-profile`, { credentials: 'include' }).then((r) => (r.ok ? r.json() : null)),
+    ])
+      .then(([d, profData]) => {
+        if (!active) return;
+        if (Array.isArray(d?.sessions)) setSessions(d.sessions);
+        if (Array.isArray(d?.liveJobs)) setLiveJobs(d.liveJobs);
+        if (d?.config) setMiConfig(d.config);
+        if (profData?.profile) {
+          if (Array.isArray(profData.profile.skills)) setSkills(profData.profile.skills);
+          if (typeof profData.profile.customNote === 'string') setExtraSkills(profData.profile.customNote);
         }
       })
       .catch(() => {})
@@ -115,6 +148,10 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
       });
     return () => { active = false; };
   }, [currentUser?.email]);
+
+  const toggleSkill = (sk: string) => {
+    setSkills((prev) => (prev.includes(sk) ? prev.filter((x) => x !== sk) : [...prev, sk]));
+  };
 
   const handleStartInterview = async () => {
     const resolvedPost = isCustomPost ? customPostInput.trim() : targetPost;
@@ -133,10 +170,13 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify({
+          jobId: selectedJobId || undefined,
           targetPost: resolvedPost,
           interviewMode: resolvedMode,
           qualification: resolvedQual,
           experience: resolvedExp,
+          skills,
+          extraSkills,
           language,
         }),
       });
@@ -145,6 +185,11 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
       const sess: MockInterviewSession = json.session;
       setActiveSession(sess);
       setSessions((prev) => [sess, ...prev.filter((s) => s.id !== sess.id)]);
+      setMiConfig((prev) =>
+        prev && !prev.isAdminBypass
+          ? { ...prev, usedToday: prev.usedToday + 1, remainingToday: Math.max(0, prev.remainingToday - 1) }
+          : prev
+      );
       setActiveQIdx(0);
       setAnswerInput('');
     } catch (e) {
@@ -216,11 +261,21 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
             <span className="text-[10.5px] font-bold uppercase tracking-wider text-blue-600 inline-flex items-center gap-1.5">
               <Mic className="w-3.5 h-3.5" /> LIS Selection Board Simulator
             </span>
-            <h2 className="text-lg sm:text-xl font-bold text-slate-900 mt-0.5">
-              AI Mock Interview &amp; Viva Panel
+            <h2 className="text-lg sm:text-xl font-bold text-slate-900 mt-0.5 flex flex-wrap items-center gap-2">
+              <span>AI Mock Interview &amp; Viva Panel</span>
+              {miConfig && (
+                <span className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[11px] font-mono font-semibold text-slate-700">
+                  {miConfig.isAdminBypass ? 'Admin ∞' : `${miConfig.remainingToday}/${miConfig.dailyLimit} left today`}
+                </span>
+              )}
+              {miConfig?.webSearchEnabled && (
+                <span className="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[10.5px] font-semibold text-emerald-700">
+                  Live Web Grounded
+                </span>
+              )}
             </h2>
             <p className="text-xs text-slate-500 mt-1">
-              Practice a 5-question sequential viva for IIT, NIT, AIIMS, KVS, or Library Trainee interviews with instant /10 scoring, model answers, and panel tips.
+              Practice a {miConfig?.questionCount || 5}-question sequential viva for live Evalnium LIS jobs or IIT, NIT, AIIMS, KVS &amp; Trainee interviews with instant /10 scoring and model answers.
             </p>
           </div>
           {activeSession && (
@@ -241,23 +296,45 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Target Post / Board</label>
                 <select
-                  value={isCustomPost ? '__custom__' : targetPost}
+                  value={isCustomPost ? '__custom__' : selectedJobId ? `job:${selectedJobId}` : targetPost}
                   onChange={(e) => {
-                    if (e.target.value === '__custom__') {
+                    const val = e.target.value;
+                    if (val === '__custom__') {
                       setIsCustomPost(true);
+                      setSelectedJobId('');
+                    } else if (val.startsWith('job:')) {
+                      const jId = val.slice(4);
+                      const found = liveJobs.find((j) => j.id === jId);
+                      setIsCustomPost(false);
+                      setSelectedJobId(jId);
+                      if (found) {
+                        setTargetPost(found.organization ? `${found.title} at ${found.organization}` : found.title);
+                      }
                     } else {
                       setIsCustomPost(false);
-                      setTargetPost(e.target.value);
+                      setSelectedJobId('');
+                      setTargetPost(val);
                     }
                   }}
                   className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-900"
                 >
-                  {initialTargetPost && !TARGET_POSTS.includes(initialTargetPost) && (
+                  {initialTargetPost && !TARGET_POSTS.includes(initialTargetPost) && !selectedJobId && (
                     <option value={initialTargetPost}>{initialTargetPost}</option>
                   )}
-                  {TARGET_POSTS.map((p) => (
-                    <option key={p} value={p}>{p}</option>
-                  ))}
+                  {liveJobs.length > 0 && (
+                    <optgroup label="Live Openings on Evalnium Jobs">
+                      {liveJobs.map((j) => (
+                        <option key={j.id} value={`job:${j.id}`}>
+                          {j.title}{j.organization ? ` — ${j.organization}` : ''}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  <optgroup label="Standard LIS Selection Boards">
+                    {TARGET_POSTS.map((p) => (
+                      <option key={p} value={p}>{p}</option>
+                    ))}
+                  </optgroup>
                   <option value="__custom__">Other / Custom Post...</option>
                 </select>
                 {isCustomPost && (
@@ -384,12 +461,49 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
                 <button
                   type="button"
                   onClick={handleStartInterview}
-                  disabled={starting}
+                  disabled={starting || (miConfig ? !miConfig.enabled || (!miConfig.isAdminBypass && miConfig.remainingToday <= 0) : false)}
                   className="w-full px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
                 >
                   <Sparkles className={`w-3.5 h-3.5 ${starting ? 'animate-spin' : ''}`} />
-                  <span>{starting ? 'Convening Viva Panel...' : 'Start 5-Question Interview'}</span>
+                  <span>{starting ? 'Convening Viva Panel...' : `Start ${miConfig?.questionCount || 5}-Question Interview`}</span>
                 </button>
+              </div>
+            </div>
+
+            {/* Synced LIS Automation Skills + Extra Skills for Resume-Based Viva Cross-Questions */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-2 border-t border-slate-100 text-xs">
+              <div className="space-y-1.5">
+                <span className="block font-semibold text-slate-700">Your LIS Automation Skills (Panel will cross-question these)</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {LIS_AUTOMATION_SKILLS.map((sk) => {
+                    const active = skills.includes(sk);
+                    return (
+                      <button
+                        key={sk}
+                        type="button"
+                        onClick={() => toggleSkill(sk)}
+                        className={`px-2.5 py-1 rounded-md border text-[11px] font-semibold transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-blue-50 border-blue-300 text-blue-800'
+                            : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                        }`}
+                      >
+                        {active ? '✓ ' : '+ '}{sk}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <label className="block font-semibold text-slate-700">Extra Skills / Resume Highlights (Optional)</label>
+                <input
+                  type="text"
+                  value={extraSkills}
+                  onChange={(e) => setExtraSkills(e.target.value)}
+                  maxLength={300}
+                  placeholder="e.g. EPrints, Greenstone, BibTeX, Python, 6m IIT Library Trainee..."
+                  className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-blue-600"
+                />
               </div>
             </div>
 
