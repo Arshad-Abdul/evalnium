@@ -18,12 +18,12 @@ import {
   User,
 } from 'lucide-react';
 import { EditProfileModal } from '../auth/EditProfileModal';
+import { MistakeNotebookSection } from './MistakeNotebookSection';
+import { RevisionHubView } from './RevisionHubView';
+import { AiCareerCounselorView } from './AiCareerCounselorView';
 
 const PDFCertificateModal = lazy(() => import('./PDFCertificateModal').then(m => ({ default: m.PDFCertificateModal })));
 const ExamResultView = lazy(() => import('./ExamResultView').then(m => ({ default: m.ExamResultView })));
-const MistakeNotebookSection = lazy(() => import('./MistakeNotebookSection').then(m => ({ default: m.MistakeNotebookSection })));
-const RevisionHubView = lazy(() => import('./RevisionHubView').then(m => ({ default: m.RevisionHubView })));
-const AiCareerCounselorView = lazy(() => import('./AiCareerCounselorView').then(m => ({ default: m.AiCareerCounselorView })));
 
 interface CandidateDashboardProps {
   quizzes: Quiz[];
@@ -32,6 +32,7 @@ interface CandidateDashboardProps {
   onNavigateToCatalog: () => void;
   onRequireAuth?: () => void;
   onNavigateToDoubts?: () => void;
+  initialHubTab?: 'overview' | 'mistakes' | 'saved' | 'career';
 }
 
 export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
@@ -41,9 +42,33 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
   onNavigateToCatalog,
   onRequireAuth,
   onNavigateToDoubts,
+  initialHubTab = 'overview',
 }) => {
   const { currentUser } = useAuth();
-  const [hubTab, setHubTab] = useState<'overview' | 'mistakes' | 'saved' | 'career'>('overview');
+  const [hubTab, setHubTab] = useState<'overview' | 'mistakes' | 'saved' | 'career'>(initialHubTab);
+  const [visitedHubTabs, setVisitedHubTabs] = useState<Set<'overview' | 'mistakes' | 'saved' | 'career'>>(
+    () => new Set(['overview', 'mistakes', 'saved', initialHubTab])
+  );
+
+  useEffect(() => {
+    setHubTab(initialHubTab);
+    setVisitedHubTabs((prev) => {
+      if (prev.has(initialHubTab)) return prev;
+      const next = new Set(prev);
+      next.add(initialHubTab);
+      return next;
+    });
+  }, [initialHubTab]);
+
+  const handleSelectHubTab = (tab: 'overview' | 'mistakes' | 'saved' | 'career') => {
+    setHubTab(tab);
+    setVisitedHubTabs((prev) => {
+      if (prev.has(tab)) return prev;
+      const next = new Set(prev);
+      next.add(tab);
+      return next;
+    });
+  };
   const [selectedCertAttempt, setSelectedCertAttempt] = useState<QuizAttemptResult | null>(null);
   const [reviewAttempt, setReviewAttempt] = useState<QuizAttemptResult | null>(null);
   const [reviewQuestions, setReviewQuestions] = useState<Question[] | null>(null);
@@ -284,7 +309,7 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
           <button
             key={tab.id}
             type="button"
-            onClick={() => setHubTab(tab.id)}
+            onClick={() => handleSelectHubTab(tab.id)}
             className={`pb-3 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
               hubTab === tab.id
                 ? 'border-slate-900 text-slate-900'
@@ -296,12 +321,15 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
         ))}
       </nav>
 
-      {hubTab === 'mistakes' ? (
-        <Suspense fallback={<div className="portal-card p-10 text-center text-xs text-slate-500">Loading Mistake Notebook...</div>}>
+      {/* Keep Mistake Notebook, Saved Questions & visited AI Career tabs mounted with `hidden` for 0ms instant switching */}
+      {visitedHubTabs.has('mistakes') && (
+        <div className={hubTab === 'mistakes' ? '' : 'hidden'}>
           <MistakeNotebookSection onNavigateToDoubts={onNavigateToDoubts} />
-        </Suspense>
-      ) : hubTab === 'saved' ? (
-        <Suspense fallback={<div className="portal-card p-10 text-center text-xs text-slate-500">Loading Saved Questions...</div>}>
+        </div>
+      )}
+
+      {visitedHubTabs.has('saved') && (
+        <div className={hubTab === 'saved' ? '' : 'hidden'}>
           <RevisionHubView
             quizzes={quizzes}
             onNavigateToCatalog={onNavigateToCatalog}
@@ -310,13 +338,16 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
             onNavigateToDoubts={onNavigateToDoubts}
             embedded
           />
-        </Suspense>
-      ) : hubTab === 'career' ? (
-        <Suspense fallback={<div className="portal-card p-10 text-center text-xs text-slate-500">Loading AI Career Advisor...</div>}>
+        </div>
+      )}
+
+      {visitedHubTabs.has('career') && (
+        <div className={hubTab === 'career' ? '' : 'hidden'}>
           <AiCareerCounselorView />
-        </Suspense>
-      ) : (
-        <>
+        </div>
+      )}
+
+      <div className={hubTab === 'overview' ? 'space-y-6' : 'hidden'}>
       {/* Unified 4-Cell Ledger Metric Strip */}
       <div className="portal-card overflow-hidden grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
         <div className="p-4 sm:p-5 space-y-1">
@@ -766,8 +797,7 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
       </div>
 
       {/* PDF Certificate Download Modal */}
-        </>
-      )}
+      </div>
 
       {/* Official PDF Certificate Modal */}
       {selectedCertAttempt && (

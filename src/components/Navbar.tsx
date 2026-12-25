@@ -6,7 +6,6 @@ import {
   LogOut,
   LogIn,
   ChevronDown,
-  Bookmark,
   User,
   LayoutDashboard,
   Lock,
@@ -274,26 +273,6 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Right: Utility Controls, Account Menu, Mobile Drawer Trigger */}
           <div className="flex items-center gap-2.5 shrink-0">
-            {/* Saved Bookmarks (Desktop) - Strictly visible for signed-in candidates */}
-            {currentUser && (
-              <button
-                type="button"
-                onClick={() => {
-                  navigateTo('saved');
-                  onOpenRevisionHub?.();
-                }}
-                className={`hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
-                  activeTab === 'saved'
-                    ? 'bg-amber-50 border-amber-300 text-amber-900 shadow-2xs'
-                    : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
-                }`}
-                title="Saved Questions & Bookmarks"
-              >
-                <Bookmark className={`w-3.5 h-3.5 ${activeTab === 'saved' ? 'fill-amber-500 text-amber-600' : 'text-amber-500'}`} />
-                <span className="hidden xl:inline">Saved</span>
-              </button>
-            )}
-
             {/* Desktop Exit Admin shortcut when logged in purely as Admin */}
             {!currentUser && isAdminAuthenticated && (
               <button
@@ -380,22 +359,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                         <User className="w-3.5 h-3.5 text-slate-500" />
                         <span>Edit Profile</span>
                       </button>
-
-                      {currentUser && (
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setShowUserDropdown(false);
-                            navigateTo('saved');
-                            onOpenRevisionHub?.();
-                          }}
-                          className="w-full lg:hidden px-2.5 py-2 rounded-lg text-left text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 flex items-center gap-2 transition-colors cursor-pointer"
-                        >
-                          <Bookmark className="w-3.5 h-3.5 text-amber-500" />
-                          <span>Saved Questions</span>
-                        </button>
-                      )}
 
                       <button
                         type="button"
@@ -575,22 +538,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <span>About Evalnium</span>
                   </span>
                 </button>
-
-                {currentUser && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      navigateTo('saved');
-                      onOpenRevisionHub?.();
-                    }}
-                    className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <Bookmark className="w-4 h-4 text-amber-500" />
-                      <span>Saved Questions</span>
-                    </span>
-                  </button>
-                )}
 
                 {isAdminVisible && (
                   <a

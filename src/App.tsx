@@ -47,7 +47,6 @@ const CandidateDashboard = lazyWithRetry(() => import('./components/user/Candida
 const ExamRunner = lazyWithRetry(() => import('./components/user/ExamRunner').then(m => ({ default: m.ExamRunner })));
 const ExamResultView = lazyWithRetry(() => import('./components/user/ExamResultView').then(m => ({ default: m.ExamResultView })));
 const RevisionHubModal = lazyWithRetry(() => import('./components/user/RevisionHubModal').then(m => ({ default: m.RevisionHubModal })));
-const RevisionHubView = lazyWithRetry(() => import('./components/user/RevisionHubView').then(m => ({ default: m.RevisionHubView })));
 const AboutPage = lazyWithRetry(() => import('./components/common/AboutPage').then(m => ({ default: m.AboutPage })));
 const DoubtsHubView = lazyWithRetry(() => import('./components/user/DoubtsHubView').then(m => ({ default: m.DoubtsHubView })));
 const LisResourcesPage = lazyWithRetry(() => import('./components/user/LisResourcesPage').then(m => ({ default: m.LisResourcesPage })));
@@ -60,6 +59,7 @@ const LegalPolicyPage = lazyWithRetry(() => import('./components/common/LegalPol
 function MainAppContent() {
   const { isAdminAuthenticated, logoutAdmin, currentUser } = useAuth();
   const [activeTab, setActiveTab] = useState<'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'jobs' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin'>('user');
+  const [dashboardInitialTab, setDashboardInitialTab] = useState<'overview' | 'mistakes' | 'saved' | 'career'>('overview');
   const [visitedTabs, setVisitedTabs] = useState<Set<string>>(() => new Set(['user']));
 
   useEffect(() => {
@@ -270,7 +270,8 @@ function MainAppContent() {
       return;
     }
     if (pathname === '/saved' || hash === '#/saved') {
-      setActiveTab('saved');
+      setDashboardInitialTab('saved');
+      setActiveTab('dashboard');
       examPhaseRef.current = 'catalog';
       setExamPhase('catalog');
       setSelectedQuiz(null);
@@ -904,7 +905,12 @@ function MainAppContent() {
         setExamPhase('catalog');
         setSelectedQuiz(null);
         if (!skipUrlSync) syncUrl('/');
+      } else if (tab === 'saved') {
+        setDashboardInitialTab('saved');
+        setActiveTab('dashboard');
+        if (!skipUrlSync) syncUrl('/dashboard');
       } else {
+        if (tab === 'dashboard') setDashboardInitialTab('overview');
         setActiveTab(tab);
         if (tab === 'jobs') setActiveJobSlug(null);
         if (!skipUrlSync) syncUrl(getPathForTab(tab));
@@ -1254,6 +1260,7 @@ function MainAppContent() {
                 onNavigateToCatalog={() => handleTabChange('user')}
                 onRequireAuth={() => setShowAuthModal(true)}
                 onNavigateToDoubts={() => handleTabChange('doubts')}
+                initialHubTab={dashboardInitialTab}
               />
             </div>
           )}
@@ -1275,18 +1282,6 @@ function MainAppContent() {
                 onSelectQuiz={handleSelectQuiz}
                 onNavigateToCatalog={() => handleTabChange('user')}
                 onRequireAuth={() => setShowAuthModal(true)}
-              />
-            </div>
-          )}
-
-          {visitedTabs.has('saved') && (
-            <div className={activeTab === 'saved' ? '' : 'hidden'}>
-              <RevisionHubView
-                quizzes={candidateVisibleQuizzes}
-                onNavigateToCatalog={() => handleTabChange('user')}
-                onSelectQuiz={handleSelectQuiz}
-                onRequireAuth={() => setShowAuthModal(true)}
-                onNavigateToDoubts={() => handleTabChange('doubts')}
               />
             </div>
           )}
