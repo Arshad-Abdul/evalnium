@@ -88,6 +88,89 @@ export const TopicQuizGenerator: React.FC<{
   const [syncingMistakes, setSyncingMistakes] = useState<boolean>(false);
   const [syncedMistakesCount, setSyncedMistakesCount] = useState<number | null>(null);
 
+  // Auto-save & Resume state (prevents accidental close / refresh from wasting a daily attempt)
+  const [savedDraft, setSavedDraft] = useState<{
+    quizData: TopicQuizPayload;
+    index: number;
+    answers: Record<string, string>;
+    lang: 'en' | 'hi';
+    savedAt: number;
+  } | null>(null);
+  const [showCloseConfirm, setShowCloseConfirm] = useState<boolean>(false);
+
+  const draftStorageKey = currentUser?.email
+    ? `evalnium_active_topic_drill_${currentUser.email.toLowerCase().trim()}`
+    : null;
+
+  // Hydrate unfinished saved drill on mount / user switch
+  useEffect(() => {
+    if (!draftStorageKey) {
+      setSavedDraft(null);
+      return;
+    }
+    try {
+      const raw = localStorage.getItem(draftStorageKey);
+      if (!raw) {
+        setSavedDraft(null);
+        return;
+      }
+      const parsed = JSON.parse(raw);
+      const isFresh = parsed?.savedAt && Date.now() - Number(parsed.savedAt) < 24 * 60 * 60 * 1000;
+      if (isFresh && parsed?.quizData?.questions?.length > 0) {
+        setSavedDraft(parsed);
+      } else {
+        localStorage.removeItem(draftStorageKey);
+        setSavedDraft(null);
+      }
+    } catch {
+      setSavedDraft(null);
+    }
+  }, [draftStorageKey]);
+
+  // Continuously auto-save active unfinished drill
+  useEffect(() => {
+    if (!draftStorageKey) return;
+    if (quizData && !finished) {
+      const payload = { quizData, index, answers, lang, savedAt: Date.now() };
+      try {
+        localStorage.setItem(draftStorageKey, JSON.stringify(payload));
+      } catch { /* ignore quota errors */ }
+      setSavedDraft(payload);
+    } else if (quizData && finished) {
+      try {
+        localStorage.removeItem(draftStorageKey);
+      } catch { /* ignore */ }
+      setSavedDraft(null);
+    }
+  }, [draftStorageKey, quizData, finished, index, answers, lang]);
+
+  const handleResumeDraft = () => {
+    if (!savedDraft) return;
+    setQuizData(savedDraft.quizData);
+    setIndex(Math.min(savedDraft.index || 0, Math.max(0, savedDraft.quizData.questions.length - 1)));
+    setAnswers(savedDraft.answers || {});
+    setLang(savedDraft.lang === 'hi' ? 'hi' : 'en');
+    setFinished(false);
+    setShowCloseConfirm(false);
+    setError(null);
+  };
+
+  const handleDiscardDraft = () => {
+    if (draftStorageKey) {
+      try { localStorage.removeItem(draftStorageKey); } catch { /* ignore */ }
+    }
+    setSavedDraft(null);
+  };
+
+  const handleRequestCloseModal = () => {
+    if (quizData && !finished) {
+      setShowCloseConfirm(true);
+    } else {
+      setShowCloseConfirm(false);
+      setQuizData(null);
+    }
+  };
+
   useEffect(() => {
     let active = true;
     fetch('/api/ai/topic-quiz/meta', { credentials: 'include' })
@@ -226,6 +309,36 @@ export const TopicQuizGenerator: React.FC<{
           </div>
         )}
 
+        {savedDraft && !quizData && (
+          <div className="rounded-lg bg-blue-50 border border-blue-200 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+            <div className="text-blue-950">
+              <strong className="font-bold">Unfinished Drill Saved:</strong>{' '}
+              <span>{savedDraft.quizData.topic}</span>{' '}
+              <span className="font-mono text-[11px] text-blue-700">
+                ({Object.keys(savedDraft.answers || {}).length}/{savedDraft.quizData.questions.length} answered)
+              </span>
+              <span className="hidden sm:inline text-blue-700"> · Resuming uses 0 extra attempts</span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleResumeDraft}
+                className="px-3 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Play className="w-3 h-3 fill-current" />
+                <span>Resume Drill</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleDiscardDraft}
+                className="px-2.5 py-1.5 rounded-lg border border-blue-200 bg-white hover:bg-blue-100 text-blue-800 text-xs font-semibold cursor-pointer"
+              >
+                Discard
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
           <input
             type="text"
@@ -328,13 +441,40 @@ export const TopicQuizGenerator: React.FC<{
                 </div>
                 <button
                   type="button"
-                  onClick={() => setQuizData(null)}
+                  onClick={handleRequestCloseModal}
                   className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
             </div>
+
+            {showCloseConfirm && !finished && (
+              <div className="px-4 sm:px-5 py-3 bg-amber-50 border-b border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                <span className="text-amber-950 font-medium">
+                  <strong>Pause &amp; Save Drill?</strong> Your progress is auto-saved — resuming later will <strong>not</strong> use another daily attempt.
+                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setShowCloseConfirm(false)}
+                    className="px-3 py-1.5 rounded-lg border border-amber-300 bg-white hover:bg-amber-100 text-amber-900 font-semibold cursor-pointer"
+                  >
+                    Keep Practicing
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowCloseConfirm(false);
+                      setQuizData(null);
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold cursor-pointer"
+                  >
+                    Pause &amp; Save
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Body */}
             <div className="flex-1 overflow-y-auto p-4 sm:p-6">

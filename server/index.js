@@ -8907,14 +8907,22 @@ app.post('/api/ai/topic-quiz', aiStudentLimiter, async (req, res) => {
       }
     }
 
-    // Gate 2: Daily Topic Practice Limit / Student (Admin-configurable)
+    // Gate 2: Daily Topic Practice Limit / Student + 30-Min Same-Topic Grace Window (prevents double-count on reload/device switch)
     const todayPrefix = new Date().toISOString().slice(0, 10);
-    const [tqUsedRows] = await pool.query(
-      "SELECT COUNT(*) AS cnt FROM ai_usage_logs WHERE actor_email = ? AND feature = 'topic_quiz_session' AND created_at LIKE ?",
-      [normEmail, `${todayPrefix}%`]
-    );
+    const thirtyMinAgoIso = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+    const [[tqUsedRows], [graceRows]] = await Promise.all([
+      pool.query(
+        "SELECT COUNT(*) AS cnt FROM ai_usage_logs WHERE actor_email = ? AND feature = 'topic_quiz_session' AND created_at LIKE ?",
+        [normEmail, `${todayPrefix}%`]
+      ),
+      pool.query(
+        "SELECT id FROM ai_usage_logs WHERE actor_email = ? AND feature = 'topic_quiz_session' AND created_at >= ? AND LOWER(prompt_summary) LIKE ? LIMIT 1",
+        [normEmail, thirtyMinAgoIso, `drill: ${rawTopic.toLowerCase()} (%`]
+      ),
+    ]);
     const tqUsedToday = Number(tqUsedRows[0]?.cnt || 0);
-    if (tqUsedToday >= settings.dailyTopicPracticeLimit) {
+    const isSameTopicGrace = graceRows.length > 0;
+    if (!isSameTopicGrace && tqUsedToday >= settings.dailyTopicPracticeLimit) {
       return res.status(429).json({
         error: `Daily Topic Practice limit reached (${settings.dailyTopicPracticeLimit}/day). Attempt full mock tests or review your Mistake Notebook!`,
       });
@@ -9209,14 +9217,16 @@ ${JSON.stringify(compactPool)}`,
       ipAddress: req.ip || '127.0.0.1',
     });
 
-    await logAiUsage({
-      feature: "topic_quiz_session",
-      actorEmail: normEmail,
-      actorRole: "student",
-      model: aiQuestions.length > 0 ? settings.model : "bank",
-      cached: aiQuestions.length === 0,
-      promptSummary: `Drill: ${rawTopic} (${bankQuestions.length}B + ${aiQuestions.length}AI)`.slice(0, 120),
-    });
+    if (!isSameTopicGrace) {
+      await logAiUsage({
+        feature: "topic_quiz_session",
+        actorEmail: normEmail,
+        actorRole: "student",
+        model: aiQuestions.length > 0 ? settings.model : "bank",
+        cached: aiQuestions.length === 0,
+        promptSummary: `Drill: ${rawTopic} (${bankQuestions.length}B + ${aiQuestions.length}AI)`.slice(0, 120),
+      });
+    }
 
     // Build up to 3 recommended full papers from matched bank questions
     const recMap = new Map();
@@ -9232,7 +9242,7 @@ ${JSON.stringify(compactPool)}`,
       totalCount: combined.length,
       bankCount: bankQuestions.length,
       aiCount: aiQuestions.length,
-      remainingToday: Math.max(0, settings.dailyTopicPracticeLimit - (tqUsedToday + 1)),
+      remainingToday: Math.max(0, settings.dailyTopicPracticeLimit - (isSameTopicGrace ? tqUsedToday : tqUsedToday + 1)),
       dailyLimit: settings.dailyTopicPracticeLimit,
       recommendedQuizzes,
       questions: combined,
