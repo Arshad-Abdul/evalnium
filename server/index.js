@@ -7797,29 +7797,35 @@ async function callGeminiJson({ systemInstruction, userPrompt, model }) {
     throw err;
   }
   const activeModel = model || 'gemini-2.5-flash';
-  const isVertexKey = key.startsWith('AQ.');
-  const endpoint = isVertexKey
-    ? `https://aiplatform.googleapis.com/v1/publishers/google/models/${encodeURIComponent(activeModel)}:generateContent?key=${encodeURIComponent(key)}`
-    : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(activeModel)}:generateContent?key=${encodeURIComponent(key)}`;
-
-  const resp = await fetch(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: systemInstruction }] },
-      contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-      generationConfig: {
-        temperature: 0.25,
-        responseMimeType: 'application/json',
-      },
-    }),
+  const vertexUrl = `https://aiplatform.googleapis.com/v1/publishers/google/models/${encodeURIComponent(activeModel)}:generateContent?key=${encodeURIComponent(key)}`;
+  const aiStudioUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(activeModel)}:generateContent?key=${encodeURIComponent(key)}`;
+  const endpoints = key.startsWith('AQ.') ? [vertexUrl, aiStudioUrl] : [aiStudioUrl, vertexUrl];
+  const reqBody = JSON.stringify({
+    systemInstruction: { parts: [{ text: systemInstruction }] },
+    contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+    generationConfig: {
+      temperature: 0.25,
+      responseMimeType: 'application/json',
+    },
   });
 
-  const data = await resp.json().catch(() => ({}));
-  if (!resp.ok) {
-    const msg = data?.error?.message || `Gemini API returned HTTP ${resp.status}`;
+  let resp = null;
+  let data = {};
+  for (const endpoint of endpoints) {
+    resp = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: reqBody,
+    });
+    data = await resp.json().catch(() => ({}));
+    if (resp.ok) break;
+    if (resp.status !== 402 && resp.status !== 403 && resp.status !== 404) break;
+  }
+
+  if (!resp || !resp.ok) {
+    const msg = data?.error?.message || `Gemini API returned HTTP ${resp?.status || 500}`;
     const err = new Error(msg);
-    err.statusCode = resp.status === 429 ? 429 : 400;
+    err.statusCode = resp?.status === 429 ? 429 : 400;
     throw err;
   }
 
