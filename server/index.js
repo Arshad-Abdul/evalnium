@@ -8704,26 +8704,56 @@ app.post('/api/ai/topic-quiz', aiStudentLimiter, async (req, res) => {
       return res.status(400).json({ error: 'Please enter a topic (e.g. Colon Classification, MARC 21, Five Laws, Teaching Aptitude).' });
     }
 
-    // Build flexible keyword tokens (ignore tiny stopwords)
-    const stop = new Set(['the', 'and', 'for', 'of', 'in', 'to', 'on', 'by', 'with', 'a', 'an', 'mcq', 'mcqs', 'quiz', 'test', 'questions']);
-    const tokens = rawTopic
-      .toLowerCase()
+    // Build LIS-aware acronym/synonym expansion + keyword tokens
+    const LIS_SYNONYMS = {
+      ddc: ["ddc", "dewey decimal", "dewey", "melvil dewey", "relative index", "phoenix schedule"],
+      "dewey decimal classification": ["dewey decimal", "ddc", "melvil dewey", "relative index"],
+      cc: ["colon classification", "pmest", "ranganathan", "facet formula", "fundamental categories", "phase relation"],
+      "colon classification": ["colon classification", "pmest", "facet", "ranganathan", "phase relation"],
+      udc: ["udc", "universal decimal", "paul otlet", "henri la fontaine"],
+      "universal decimal classification": ["universal decimal", "udc", "paul otlet"],
+      marc: ["marc", "marc 21", "marc21", "iso 2709", "bibliographic record"],
+      "marc 21": ["marc 21", "marc21", "marc", "iso 2709"],
+      "five laws": ["five laws", "first law", "second law", "third law", "fourth law", "fifth law", "every reader", "every book", "growing organism"],
+      opac: ["opac", "web opac", "online public access"],
+      koha: ["koha", "ilms", "library automation", "libsys", "soul"],
+      dspace: ["dspace", "institutional repository", "eprints", "greenstone", "oai-pmh"],
+      ifla: ["ifla", "frbr", "isbd", "lrm"],
+      aacr: ["aacr", "aacr2", "rda", "cataloguing", "ccc"],
+      rda: ["rda", "frbr", "aacr", "cataloguing"],
+      bibliometrics: ["bibliometrics", "scientometrics", "lotka", "bradford", "zipf", "h-index", "impact factor", "citation"],
+      "reference service": ["reference service", "ready reference", "long range reference", "cas", "sdi"],
+      "library legislation": ["public libraries act", "madras public", "model public library", "library legislation", "delivery of books"],
+      "research methodology": ["hypothesis", "sampling", "chi-square", "anova", "plagiarism", "research design"],
+      "teaching aptitude": ["teaching", "pedagogy", "bloom", "evaluation", "micro-teaching"],
+    };
+
+    const normLower = rawTopic.toLowerCase().trim();
+    const stop = new Set(["the", "and", "for", "of", "in", "to", "on", "by", "with", "a", "an", "mcq", "mcqs", "quiz", "test", "questions", "library", "science"]);
+    const baseTokens = normLower
       .split(/[\s,/&-]+/)
       .map((t) => t.trim())
       .filter((t) => t.length >= 2 && !stop.has(t))
       .slice(0, 5);
 
-    const searchTerms = tokens.length > 0 ? tokens : [rawTopic.toLowerCase()];
+    const expandedSet = new Set([normLower, ...baseTokens]);
+    for (const [key, syns] of Object.entries(LIS_SYNONYMS)) {
+      if (normLower === key || baseTokens.includes(key) || normLower.includes(key)) {
+        for (const s of syns) expandedSet.add(s);
+      }
+    }
+    const searchTerms = Array.from(expandedSet).filter((t) => t.length >= 2).slice(0, 8);
+
     const likeConditions = [];
     const params = [];
     for (const term of searchTerms) {
       const like = `%${term}%`;
-      likeConditions.push("(LOWER(COALESCE(q.topic, '')) LIKE ? OR LOWER(COALESCE(q.question_english, q.question_text, '')) LIKE ? OR LOWER(COALESCE(q.explanation_english, q.explanation, '')) LIKE ? OR LOWER(COALESCE(qz.title, '')) LIKE ?)");
+      likeConditions.push("(LOWER(COALESCE(q.topic, \x27\x27)) LIKE ? OR LOWER(COALESCE(q.question_english, q.question_text, \x27\x27)) LIKE ? OR LOWER(COALESCE(q.explanation_english, q.explanation, \x27\x27)) LIKE ? OR LOWER(COALESCE(qz.title, \x27\x27)) LIKE ?)");
       params.push(like, like, like, like);
     }
 
-    // Step 1: Search Evalnium uploaded Question Bank FIRST (strictly published & non-hidden-result quizzes)
-    const [bankRows] = await pool.query(
+    // Step 1: Fetch up to 60 candidate questions from Admin uploaded Question Bank
+    const [rawBankRows] = await pool.query(
       `SELECT q.id, q.quiz_id, q.topic, q.question_text, q.question_english, q.question_hindi,
               q.correct_option_id, q.explanation, q.explanation_english, q.explanation_hindi,
               qz.title AS quiz_title
@@ -8731,19 +8761,94 @@ app.post('/api/ai/topic-quiz', aiStudentLimiter, async (req, res) => {
        INNER JOIN quizzes qz ON qz.id = q.quiz_id
        WHERE qz.is_published = 1
          AND (qz.hide_result_questions IS NULL OR qz.hide_result_questions = 0)
-         AND (q.question_type IS NULL OR q.question_type = 'mcq')
-         AND q.correct_option_id IS NOT NULL AND q.correct_option_id != ''
-         AND (${likeConditions.join(' OR ')})
-       ORDER BY RAND()
-       LIMIT ?`,
-      [...params, requestedCount]
+         AND (q.question_type IS NULL OR q.question_type = \x27mcq\x27)
+         AND q.correct_option_id IS NOT NULL AND q.correct_option_id != \x27\x27
+         AND (${likeConditions.join(" OR ")})
+       LIMIT 60`,
+      params
     );
+
+    // Score candidates with strict word-boundary matching so "ddc" never matches substrings inside unrelated words
+    const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const termRegexes = searchTerms.map((t) => ({ term: t, re: new RegExp(`\\b${escRe(t)}\\b`, "i") }));
+    const exactTopicRe = new RegExp(`\\b${escRe(normLower)}\\b`, "i");
+
+    const scoredCandidates = rawBankRows
+      .map((r) => {
+        const stem = String(r.question_english || r.question_text || "");
+        const exp = String(r.explanation_english || r.explanation || "");
+        const qTopic = String(r.topic || "");
+        const qzTitle = String(r.quiz_title || "");
+        let score = 0;
+        if (exactTopicRe.test(stem)) score += 10;
+        if (exactTopicRe.test(qzTitle)) score += 6;
+        if (exactTopicRe.test(qTopic)) score += 5;
+        if (exactTopicRe.test(exp)) score += 4;
+        for (const { re } of termRegexes) {
+          if (re.test(stem)) score += 4;
+          if (re.test(exp)) score += 2;
+          if (re.test(qzTitle)) score += 2;
+        }
+        return { row: r, score };
+      })
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 45);
+
+    // Step 1B: Use Gemini AI to semantically select ONLY genuinely relevant Admin-uploaded questions!
+    let selectedRows = scoredCandidates.map((x) => x.row);
+    if (scoredCandidates.length > 0) {
+      try {
+        const settings = await getAiSettings();
+        const { key } = await resolveGeminiApiKey();
+        if (settings.enabled && key) {
+          const compactPool = scoredCandidates.map(({ row }, i) => ({
+            id: String(row.id),
+            idx: i + 1,
+            q: String(row.question_english || row.question_text || "").replace(/\s+/g, " ").slice(0, 220),
+          }));
+          const aiPick = await callGeminiJson({
+            model: settings.model,
+            systemInstruction: `You are a strict Library & Information Science (LIS) exam curator.
+Given a student requested topic and a list of existing Admin-uploaded bank questions, return ONLY the IDs of questions that are genuinely and specifically about the requested topic.
+STRICT RULE: Exclude questions that merely mention the topic as one of 4 unrelated schemes/options unless the core question tests that topic. Order IDs from most directly relevant to least relevant. Return STRICT JSON: { "selectedIds": ["id1", "id2"] }`,
+            userPrompt: `Requested Topic: "${rawTopic}"
+Max Questions Needed: ${requestedCount}
+Uploaded Bank Candidates:
+${JSON.stringify(compactPool)}`,
+          });
+          const pickedIds = Array.isArray(aiPick?.selectedIds) ? aiPick.selectedIds.map(String) : [];
+          if (pickedIds.length > 0) {
+            const byId = new Map(scoredCandidates.map(({ row }) => [String(row.id), row]));
+            const curated = [];
+            for (const pid of pickedIds) {
+              const found = byId.get(pid);
+              if (found && !curated.some((c) => String(c.id) === pid)) {
+                curated.push(found);
+              }
+              if (curated.length >= requestedCount) break;
+            }
+            if (curated.length > 0) {
+              selectedRows = curated;
+            }
+          } else {
+            // AI confirmed none of the candidates are genuinely about this topic
+            selectedRows = [];
+          }
+        }
+      } catch (aiSelErr) {
+        console.warn("[AI Topic Bank Selector fallback]", aiSelErr.message);
+        selectedRows = scoredCandidates.slice(0, requestedCount).map((x) => x.row);
+      }
+    }
+
+    const bankRows = selectedRows.slice(0, requestedCount);
 
     const bankIds = bankRows.map((r) => r.id);
     const optMap = new Map();
     if (bankIds.length > 0) {
       const [optRows] = await pool.query(
-        'SELECT question_id, option_letter, option_text FROM options WHERE question_id IN (?) ORDER BY option_letter ASC',
+        "SELECT question_id, option_letter, option_text FROM options WHERE question_id IN (?) ORDER BY option_letter ASC",
         [bankIds]
       );
       for (const o of optRows) {
@@ -8756,15 +8861,15 @@ app.post('/api/ai/topic-quiz', aiStudentLimiter, async (req, res) => {
       .filter((r) => (optMap.get(r.id) || []).length >= 2)
       .map((r) => ({
         id: r.id,
-        questionEnglish: r.question_english || r.question_text || '',
+        questionEnglish: r.question_english || r.question_text || "",
         questionHindi: r.question_hindi || null,
         options: optMap.get(r.id) || [],
         correctOptionId: String(r.correct_option_id).trim().toUpperCase(),
-        explanationEnglish: r.explanation_english || r.explanation || '',
+        explanationEnglish: r.explanation_english || r.explanation || "",
         explanationHindi: r.explanation_hindi || null,
         topic: r.topic || rawTopic,
-        source: 'bank',
-        sourceQuizTitle: r.quiz_title || 'Evalnium Question Bank',
+        source: "bank",
+        sourceQuizTitle: r.quiz_title || "Evalnium Question Bank",
       }));
 
     // Step 2: If bank has fewer than requested and AI fill is allowed, generate only the remaining MCQs via Gemini
