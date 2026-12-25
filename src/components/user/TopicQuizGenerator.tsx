@@ -53,6 +53,7 @@ interface TopicQuizMeta {
   remainingToday: number;
   completedFullExams: number;
   weakestTopic: { topic: string; wrongCount: number } | null;
+  popularTopics?: Array<{ topic: string; count: number }>;
 }
 
 const PRESET_TOPICS = [
@@ -385,16 +386,22 @@ export const TopicQuizGenerator: React.FC<{
               <span>Weak Area: {meta.weakestTopic.topic}</span>
             </button>
           )}
-          <span className="text-[11px] font-semibold text-slate-400 mr-1">Quick topics:</span>
-          {PRESET_TOPICS.map((preset) => (
+          <span className="text-[11px] font-semibold text-slate-400 mr-1">Top LIS topics:</span>
+          {(meta?.popularTopics && meta.popularTopics.length > 0
+            ? meta.popularTopics
+            : PRESET_TOPICS.map((t) => ({ topic: t, count: 0 }))
+          ).map((item) => (
             <button
-              key={preset}
+              key={item.topic}
               type="button"
-              disabled={loading}
-              onClick={() => launchTopicQuiz(preset)}
-              className="px-2.5 py-1 rounded-md bg-slate-50 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-200 text-[11px] font-semibold text-slate-700 hover:text-indigo-700 transition-colors cursor-pointer disabled:opacity-50"
+              disabled={loading || isLockedByMinExams || isDailyLimitHit}
+              onClick={() => launchTopicQuiz(item.topic)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-50 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-200 text-[11px] font-semibold text-slate-700 hover:text-indigo-700 transition-colors cursor-pointer disabled:opacity-50"
             >
-              {preset}
+              <span>{item.topic}</span>
+              {item.count > 0 && (
+                <span className="font-mono text-[10px] text-slate-400">{item.count}</span>
+              )}
             </button>
           ))}
         </div>

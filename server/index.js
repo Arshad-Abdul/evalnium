@@ -8704,13 +8704,53 @@ app.post('/api/notifications/clear', async (req, res) => {
 
 
 // Topic Practice Meta: returns Admin limits, student daily usage, full-exam unlock status, and Weakest Topic chip
+let popularSubtopicsCache = { at: 0, items: [] };
+async function getPopularSubtopicsCached() {
+  if (popularSubtopicsCache.items.length > 0 && Date.now() - popularSubtopicsCache.at < 5 * 60 * 1000) {
+    return popularSubtopicsCache.items;
+  }
+  try {
+    const [tagRows] = await pool.query(
+      `SELECT q.subtopic_tags
+       FROM questions q
+       INNER JOIN quizzes qz ON qz.id = q.quiz_id
+       WHERE qz.is_published = 1
+         AND (qz.hide_result_questions IS NULL OR qz.hide_result_questions = 0)
+         AND q.subtopic_tags IS NOT NULL AND TRIM(q.subtopic_tags) != ""`
+    );
+    const genericSkip = new Set(["general", "library and information science", "library science", "lis", "ugc net", "ugc net lis", "general knowledge", "lis foundations"]);
+    const freqMap = new Map();
+    const displayMap = new Map();
+    for (const r of tagRows) {
+      const parts = String(r.subtopic_tags || "").split(",").map((t) => t.trim()).filter(Boolean);
+      const seenInQ = new Set();
+      for (const rawTag of parts) {
+        const key = rawTag.toLowerCase();
+        if (key.length < 2 || genericSkip.has(key) || seenInQ.has(key)) continue;
+        seenInQ.add(key);
+        freqMap.set(key, (freqMap.get(key) || 0) + 1);
+        if (!displayMap.has(key)) displayMap.set(key, rawTag);
+      }
+    }
+    const items = Array.from(freqMap.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 10)
+      .map(([k, count]) => ({ topic: displayMap.get(k) || k, count }));
+    popularSubtopicsCache = { at: Date.now(), items };
+    return items;
+  } catch {
+    return popularSubtopicsCache.items;
+  }
+}
+
 app.get("/api/ai/topic-quiz/meta", async (req, res) => {
   try {
-    const settings = await getAiSettings();
+    const [settings, popularTopics] = await Promise.all([getAiSettings(), getPopularSubtopicsCached()]);
     const candidate = getAuthenticatedCandidate(req);
     if (!candidate || !candidate.email) {
       return res.json({
         maxQuestions: settings.maxTopicPracticeQuestions,
+        popularTopics,
         bankOnlyDefault: settings.topicPracticeBankOnlyDefault,
         dailyLimit: settings.dailyTopicPracticeLimit,
         minFullExamsRequired: settings.minFullExamsForTopicPractice,
@@ -8778,6 +8818,7 @@ app.get("/api/ai/topic-quiz/meta", async (req, res) => {
       remainingToday: Math.max(0, settings.dailyTopicPracticeLimit - usedToday),
       completedFullExams,
       weakestTopic,
+      popularTopics,
     });
   } catch (err) {
     return res.status(500).json({ error: err.message });
