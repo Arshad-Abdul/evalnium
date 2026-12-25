@@ -871,142 +871,227 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
   }
 
   // =========================================================================
-  // MAIN JOBS BOARD (/jobs)
+  // MAIN JOBS BOARD (/jobs) — Editorial 2-Column Recruitment Directory
   // =========================================================================
+  const sortedCategories = [...categories].sort((a, b) => {
+    const ca = categoryCounts[a.slug] || 0;
+    const cb = categoryCounts[b.slug] || 0;
+    if (ca > 0 && cb === 0) return -1;
+    if (ca === 0 && cb > 0) return 1;
+    return 0;
+  });
+
+  const hasAnyFilter =
+    activeCategory !== 'all' ||
+    selectedState !== 'All' ||
+    selectedQualification !== 'All' ||
+    selectedMode !== 'All' ||
+    searchTerm.trim().length > 0;
+
   return (
-    <div className="space-y-3.5 sm:space-y-4 pb-10">
-      {/* Compact Unified Header Card */}
-      <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-          <div className="p-2 rounded-lg border border-slate-200 bg-slate-50 text-indigo-600 shrink-0">
-            <Briefcase className="w-4 h-4" />
-          </div>
-          <div className="min-w-0">
-            <h1 className="text-sm sm:text-lg font-bold text-slate-900 tracking-tight truncate">
-              LIS Jobs, Notifications &amp; Events
-            </h1>
-            <p className="text-[11px] sm:text-xs text-slate-500 truncate">
-              Librarian vacancies, IIT/NIT traineeships, admissions &amp; LIS conferences
-            </p>
-          </div>
+    <div className="space-y-5 pb-12">
+      {/* Editorial Masthead — Clean Typography, No Floating Box */}
+      <header className="pb-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="space-y-1 min-w-0">
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+            LIS Jobs &amp; Recruitment Board
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-500">
+            Verified Librarian vacancies, IIT/NIT traineeships, admissions &amp; LIS conferences across India
+          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 shrink-0 text-[11px] font-mono">
+        {/* Clean Underline Status Tabs */}
+        <nav aria-label="Listing status" className="flex items-center gap-4 sm:gap-5 text-xs font-semibold shrink-0 -mb-[17px] overflow-x-auto no-scrollbar">
           <button
             type="button"
             onClick={() => handleSelectStatus('active')}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border font-semibold transition-colors cursor-pointer ${
+            className={`pb-3 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
               statusMode === 'active'
-                ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
-                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                ? 'border-slate-900 text-slate-900'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-            {activeJobsCount} Active
+            Active <span className="ml-1 font-mono text-[11px] text-slate-400">{activeJobsCount}</span>
           </button>
-          {closingSoonCount > 0 && statusMode === 'active' && (
+          {closingSoonCount > 0 && (
             <button
               type="button"
-              onClick={() => setSortBy('closing_soon')}
-              className="inline-flex items-center px-2.5 py-1 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 font-semibold cursor-pointer transition-colors"
+              onClick={() => {
+                handleSelectStatus('active');
+                setSortBy('closing_soon');
+              }}
+              className={`pb-3 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                statusMode === 'active' && sortBy === 'closing_soon'
+                  ? 'border-amber-600 text-amber-700'
+                  : 'border-transparent text-slate-500 hover:text-amber-700'
+              }`}
             >
-              {closingSoonCount} Closing Soon
+              Closing Soon <span className="ml-1 font-mono text-[11px] text-amber-600">{closingSoonCount}</span>
             </button>
           )}
           {savedValidCount > 0 && (
             <button
               type="button"
               onClick={() => handleSelectStatus(statusMode === 'saved' ? 'active' : 'saved')}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border font-semibold transition-colors cursor-pointer ${
+              className={`pb-3 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
                 statusMode === 'saved'
-                  ? 'bg-amber-50 text-amber-800 border-amber-300'
-                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  ? 'border-slate-900 text-slate-900'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
               }`}
             >
-              <Bookmark className="w-3 h-3" />
-              Saved ({savedValidCount})
+              Saved <span className="ml-1 font-mono text-[11px] text-slate-400">{savedValidCount}</span>
             </button>
           )}
           {expiredJobsCount > 0 && (
             <button
               type="button"
               onClick={() => handleSelectStatus(statusMode === 'expired' ? 'active' : 'expired')}
-              className={`inline-flex items-center px-2.5 py-1 rounded-full border font-semibold transition-colors cursor-pointer ${
+              className={`pb-3 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
                 statusMode === 'expired'
-                  ? 'bg-slate-900 text-white border-slate-900'
-                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  ? 'border-slate-900 text-slate-900'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
               }`}
             >
-              Archive ({expiredJobsCount})
+              Archive <span className="ml-1 font-mono text-[11px] text-slate-400">{expiredJobsCount}</span>
             </button>
           )}
-        </div>
-      </div>
+        </nav>
+      </header>
 
-      {/* Category Tabs + Compact Collapsible Mobile Filter Bar */}
-      <div className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 space-y-2.5">
-        {/* Category Strip — wraps cleanly so ALL categories are visible (zero clipped/hidden options) */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => handleSelectCategory('all')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-              activeCategory === 'all'
-                ? 'bg-slate-900 text-white shadow-2xs'
-                : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200/80'
-            }`}
-          >
-            All <span className={`ml-1 text-[11px] font-mono ${activeCategory === 'all' ? 'text-slate-300' : 'text-slate-400'}`}>{categoryCounts.all || 0}</span>
-          </button>
-          {[...categories]
-            .sort((a, b) => {
-              const ca = categoryCounts[a.slug] || 0;
-              const cb = categoryCounts[b.slug] || 0;
-              if (ca > 0 && cb === 0) return -1;
-              if (ca === 0 && cb > 0) return 1;
-              return 0;
-            })
-            .map((cat) => {
-              const meta = resolveJobCategoryMeta(cat.slug, categories);
-              const count = categoryCounts[cat.slug] || 0;
-              const isActive = activeCategory === cat.slug;
-              const displayLabel = cat.label ? cat.label.charAt(0).toUpperCase() + cat.label.slice(1) : cat.label;
-              return (
+      {/* 2-Column Editorial Layout: Sticky Left Filter Rail + Unified Main Directory */}
+      <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-6 items-start">
+        {/* Desktop Sticky Filter Rail */}
+        <aside className="hidden lg:block sticky top-20 space-y-5">
+          {/* Categories List — All Categories Always Visible, Zero Rainbow Dots */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between px-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Category</span>
+              {hasAnyFilter && (
                 <button
-                  key={cat.slug}
                   type="button"
-                  onClick={() => handleSelectCategory(cat.slug)}
-                  className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
-                    isActive
-                      ? 'bg-slate-900 text-white shadow-2xs'
-                      : count > 0
-                      ? 'bg-white hover:bg-slate-50 text-slate-800 border border-slate-200'
-                      : 'bg-slate-50/70 hover:bg-slate-100 text-slate-400 border border-slate-200/60'
-                  }`}
+                  onClick={() => {
+                    handleSelectCategory('all');
+                    setSelectedState('All');
+                    setSelectedQualification('All');
+                    setSelectedMode('All');
+                    setSearchTerm('');
+                  }}
+                  className="text-[11px] font-semibold text-indigo-600 hover:underline cursor-pointer"
                 >
-                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isActive ? 'bg-white' : meta.dotClass}`} />
-                  <span>{displayLabel}</span>
-                  <span className={`text-[10.5px] font-mono ${isActive ? 'text-slate-300' : count > 0 ? 'text-slate-500' : 'text-slate-400'}`}>
-                    {count}
-                  </span>
+                  Reset
                 </button>
-              );
-            })}
-        </div>
+              )}
+            </div>
+            <div className="space-y-0.5">
+              <button
+                type="button"
+                onClick={() => handleSelectCategory('all')}
+                className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-xs transition-colors cursor-pointer ${
+                  activeCategory === 'all'
+                    ? 'bg-slate-900 text-white font-semibold'
+                    : 'text-slate-700 hover:bg-slate-100 font-medium'
+                }`}
+              >
+                <span className="truncate">All Openings</span>
+                <span className={`font-mono text-[11px] ${activeCategory === 'all' ? 'text-slate-300' : 'text-slate-400'}`}>
+                  {categoryCounts.all || 0}
+                </span>
+              </button>
+              {sortedCategories.map((cat) => {
+                const count = categoryCounts[cat.slug] || 0;
+                const isActive = activeCategory === cat.slug;
+                const displayLabel = cat.label ? cat.label.charAt(0).toUpperCase() + cat.label.slice(1) : cat.label;
+                return (
+                  <button
+                    key={cat.slug}
+                    type="button"
+                    onClick={() => handleSelectCategory(cat.slug)}
+                    className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-xs transition-colors cursor-pointer ${
+                      isActive
+                        ? 'bg-slate-900 text-white font-semibold'
+                        : count > 0
+                        ? 'text-slate-700 hover:bg-slate-100 font-medium'
+                        : 'text-slate-400 hover:bg-slate-100/70 font-normal'
+                    }`}
+                  >
+                    <span className="truncate pr-2">{displayLabel}</span>
+                    <span className={`font-mono text-[11px] shrink-0 ${isActive ? 'text-slate-300' : 'text-slate-400'}`}>
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
-        {/* Search + Collapsible Filter Trigger (Mobile: 1 row; Desktop: full 5-way strip) */}
-        <div className="pt-2 border-t border-slate-100 space-y-2">
-          <div className="flex items-center gap-2 lg:grid lg:grid-cols-12">
-            {/* Search */}
-            <div className="relative flex-1 lg:col-span-4">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <div className="border-t border-slate-200 pt-4 space-y-3.5 px-1">
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                Region / State
+              </label>
+              <select
+                value={selectedState}
+                onChange={(e) => setSelectedState(e.target.value)}
+                aria-label="Filter by state"
+                className="w-full px-2.5 py-1.5 rounded-md bg-white border border-slate-200 text-xs font-medium text-slate-700 focus:outline-none focus:border-slate-400 cursor-pointer"
+              >
+                <option value="All">All Regions / States</option>
+                {availableStates.map((st) => (
+                  <option key={st} value={st}>{st}</option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                Qualification
+              </label>
+              <select
+                value={selectedQualification}
+                onChange={(e) => setSelectedQualification(e.target.value)}
+                aria-label="Filter by qualification"
+                className="w-full px-2.5 py-1.5 rounded-md bg-white border border-slate-200 text-xs font-medium text-slate-700 focus:outline-none focus:border-slate-400 cursor-pointer"
+              >
+                <option value="All">All Qualifications</option>
+                {QUALIFICATION_OPTIONS.map((q) => (
+                  <option key={q} value={q}>{q}</option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                Application Mode
+              </label>
+              <select
+                value={selectedMode}
+                onChange={(e) => setSelectedMode(e.target.value)}
+                aria-label="Filter by mode"
+                className="w-full px-2.5 py-1.5 rounded-md bg-white border border-slate-200 text-xs font-medium text-slate-700 focus:outline-none focus:border-slate-400 cursor-pointer"
+              >
+                <option value="All">All Modes</option>
+                {availableModes.map((m) => (
+                  <option key={m} value={m}>{m}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </aside>
+
+        {/* Right Main Column: Search Toolbar + Unified Hairline Directory */}
+        <div className="min-w-0 space-y-3">
+          {/* Search + Sort Bar */}
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1 min-w-0">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Search post, institute, city, advt no..."
+                placeholder="Search post, institute, city, or advt no..."
                 aria-label="Search LIS jobs"
-                className="w-full pl-8 pr-8 py-1.5 sm:py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-indigo-500"
+                className="w-full pl-9 pr-8 py-2 rounded-lg bg-white border border-slate-200 text-base sm:text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-slate-400"
               />
               {searchTerm && (
                 <button
@@ -1020,354 +1105,320 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
               )}
             </div>
 
-            {/* Mobile Filter Toggle Button */}
+            {/* Mobile Filter Drawer Trigger */}
             <button
               type="button"
               onClick={() => setMobileFiltersOpen((prev) => !prev)}
-              className={`lg:hidden px-3 py-1.5 sm:py-2 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors ${
-                mobileFiltersOpen || activeFiltersCount > 0
-                  ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
-                  : 'bg-slate-50 border-slate-200 text-slate-700'
+              className={`lg:hidden px-3 py-2 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors ${
+                mobileFiltersOpen || activeFiltersCount > 0 || activeCategory !== 'all'
+                  ? 'bg-slate-900 border-slate-900 text-white'
+                  : 'bg-white border-slate-200 text-slate-700'
               }`}
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span>Filters{activeFiltersCount > 0 ? ` (${activeFiltersCount})` : ''}</span>
+              <span>Filters{activeFiltersCount + (activeCategory !== 'all' ? 1 : 0) > 0 ? ` (${activeFiltersCount + (activeCategory !== 'all' ? 1 : 0)})` : ''}</span>
             </button>
-
-            {/* Desktop Inline Selects */}
-            <select
-              value={selectedState}
-              onChange={(e) => setSelectedState(e.target.value)}
-              aria-label="Filter by state"
-              className="hidden lg:block lg:col-span-2 px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs font-medium text-slate-700 focus:outline-none focus:bg-white focus:border-indigo-500 cursor-pointer"
-            >
-              <option value="All">All Regions / States</option>
-              {availableStates.map((st) => (
-                <option key={st} value={st}>{st}</option>
-              ))}
-            </select>
-
-            <select
-              value={selectedQualification}
-              onChange={(e) => setSelectedQualification(e.target.value)}
-              aria-label="Filter by qualification"
-              className="hidden lg:block lg:col-span-2 px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs font-medium text-slate-700 focus:outline-none focus:bg-white focus:border-indigo-500 cursor-pointer"
-            >
-              <option value="All">All Qualifications</option>
-              {QUALIFICATION_OPTIONS.map((q) => (
-                <option key={q} value={q}>{q}</option>
-              ))}
-            </select>
-
-            <select
-              value={selectedMode}
-              onChange={(e) => setSelectedMode(e.target.value)}
-              aria-label="Filter by mode"
-              className="hidden lg:block lg:col-span-2 px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs font-medium text-slate-700 focus:outline-none focus:bg-white focus:border-indigo-500 cursor-pointer"
-            >
-              <option value="All">All Modes</option>
-              {availableModes.map((m) => (
-                <option key={m} value={m}>{m}</option>
-              ))}
-            </select>
 
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as 'newest' | 'closing_soon')}
               aria-label="Sort listings"
-              className="hidden lg:block lg:col-span-2 px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs font-medium text-slate-700 focus:outline-none focus:bg-white focus:border-indigo-500 cursor-pointer"
+              className="hidden sm:block px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-medium text-slate-700 focus:outline-none focus:border-slate-400 cursor-pointer shrink-0"
             >
               <option value="newest">Newest First</option>
               <option value="closing_soon">Closing Soonest</option>
             </select>
           </div>
 
-          {/* Mobile Expanded 2x2 Compact Filter Grid */}
+          {/* Mobile Collapsible Filter Panel */}
           {mobileFiltersOpen && (
-            <div className="lg:hidden grid grid-cols-2 gap-2 pt-1">
-              <select
-                value={selectedState}
-                onChange={(e) => setSelectedState(e.target.value)}
-                className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-medium text-slate-700"
-              >
-                <option value="All">All Regions</option>
-                {availableStates.map((st) => (
-                  <option key={st} value={st}>{st}</option>
-                ))}
-              </select>
-
-              <select
-                value={selectedQualification}
-                onChange={(e) => setSelectedQualification(e.target.value)}
-                className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-medium text-slate-700"
-              >
-                <option value="All">Qualification</option>
-                {QUALIFICATION_OPTIONS.map((q) => (
-                  <option key={q} value={q}>{q}</option>
-                ))}
-              </select>
-
-              <select
-                value={selectedMode}
-                onChange={(e) => setSelectedMode(e.target.value)}
-                className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-medium text-slate-700"
-              >
-                <option value="All">Apply Mode</option>
-                {availableModes.map((m) => (
-                  <option key={m} value={m}>{m}</option>
-                ))}
-              </select>
-
-              <select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as 'newest' | 'closing_soon')}
-                className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-medium text-slate-700"
-              >
-                <option value="newest">Newest First</option>
-                <option value="closing_soon">Closing Soonest</option>
-              </select>
-
-              {activeFiltersCount > 0 && (
+            <div className="lg:hidden bg-white border border-slate-200 rounded-lg p-3.5 space-y-3">
+              <div className="flex flex-wrap gap-1.5">
                 <button
                   type="button"
-                  onClick={() => {
-                    setSelectedState('All');
-                    setSelectedQualification('All');
-                    setSelectedMode('All');
-                    setSortBy('newest');
-                  }}
-                  className="col-span-2 py-1 text-[11px] font-semibold text-indigo-600 hover:underline cursor-pointer"
-                >
-                  Reset all filters
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Listings Body — Individual Spaced Cards */}
-      {loading || loadingDetail ? (
-        <div className="space-y-2.5">
-          {[1, 2, 3, 4].map((n) => (
-            <div key={n} className="bg-white border border-slate-200 rounded-xl p-4 animate-pulse flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="space-y-2 flex-1">
-                <div className="h-3 w-40 bg-slate-100 rounded" />
-                <div className="h-4 w-72 bg-slate-200/80 rounded" />
-                <div className="h-3 w-56 bg-slate-100 rounded" />
-              </div>
-              <div className="h-8 w-28 bg-slate-100 rounded-lg" />
-            </div>
-          ))}
-        </div>
-      ) : error ? (
-        <div className="bg-white border border-rose-200 rounded-xl p-6 text-center text-xs text-rose-700 font-medium">
-          {error}
-        </div>
-      ) : filteredJobs.length === 0 ? (
-        <div className="bg-white border border-slate-200 rounded-xl p-8 text-center space-y-2">
-          <Briefcase className="w-7 h-7 text-slate-300 mx-auto" />
-          <h2 className="text-sm font-bold text-slate-900">
-            {jobs.length === 0 ? 'No listings published yet' : 'No matching vacancies found'}
-          </h2>
-          <p className="text-xs text-slate-500 max-w-md mx-auto">
-            {jobs.length === 0
-              ? 'New Library & Information Science vacancies, traineeships, and conferences will appear here as soon as they are posted.'
-              : 'Try clearing your search or switching category, state, or qualification filters.'}
-          </p>
-        </div>
-      ) : (
-        <>
-          <div className="space-y-3">
-            {paginatedJobs.map((job) => {
-              const catMeta = resolveJobCategoryMeta(job.category, categories);
-              const isSaved = savedJobIds.includes(job.id);
-              const showNew = !job.isExpired && isRecentlyPosted(job.postedDate, job.createdAt);
-              const daysLeft = getDaysRemaining(job.lastDate);
-              const isClosingSoon = !job.isExpired && daysLeft !== null && daysLeft >= 0 && daysLeft <= 7;
-              const locLabel =
-                job.state === 'International / Abroad'
-                  ? [job.location, job.country || 'International'].filter(Boolean).join(', ')
-                  : job.location || job.state;
-              const cleanCatLabel = catMeta.shortLabel
-                ? catMeta.shortLabel.charAt(0).toUpperCase() + catMeta.shortLabel.slice(1)
-                : catMeta.shortLabel;
-
-              return (
-                <article
-                  key={job.id}
-                  onClick={() => handleOpenJob(job)}
-                  className={`bg-white border rounded-xl p-4 sm:px-5 sm:py-4 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-all hover:shadow-sm cursor-pointer group ${
-                    job.isFeatured
-                      ? 'border-indigo-200 border-l-[3px] border-l-indigo-600'
-                      : isClosingSoon
-                      ? 'border-slate-200 border-l-[3px] border-l-amber-500 hover:border-slate-300'
-                      : 'border-slate-200 hover:border-slate-300'
+                  onClick={() => handleSelectCategory('all')}
+                  className={`px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer ${
+                    activeCategory === 'all' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'
                   }`}
                 >
-                  <div className="min-w-0 flex-1 space-y-2">
-                    {/* Top row: Organization + Location + Category */}
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-                      {job.isFeatured && (
-                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-semibold text-[10.5px]">
-                          <Pin className="w-2.5 h-2.5" />
-                          Featured
-                        </span>
-                      )}
-                      {showNew && !job.isFeatured && (
-                        <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold text-[10.5px]">
-                          New
-                        </span>
-                      )}
-                      <span className="font-semibold text-slate-700 truncate max-w-[240px] sm:max-w-none">{job.organization}</span>
-                      {locLabel && (
-                        <>
-                          <span className="text-slate-300">•</span>
-                          <span className="inline-flex items-center gap-1 text-slate-500">
-                            <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
-                            {locLabel}
-                          </span>
-                        </>
-                      )}
-                      <span className="text-slate-300 hidden sm:inline">•</span>
-                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium border ${catMeta.badgeClass}`}>
-                        {cleanCatLabel}
-                      </span>
+                  All ({categoryCounts.all || 0})
+                </button>
+                {sortedCategories.map((cat) => {
+                  const count = categoryCounts[cat.slug] || 0;
+                  const isActive = activeCategory === cat.slug;
+                  const displayLabel = cat.label ? cat.label.charAt(0).toUpperCase() + cat.label.slice(1) : cat.label;
+                  return (
+                    <button
+                      key={cat.slug}
+                      type="button"
+                      onClick={() => handleSelectCategory(cat.slug)}
+                      className={`px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer ${
+                        isActive ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'
+                      }`}
+                    >
+                      {displayLabel} ({count})
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={selectedState}
+                  onChange={(e) => setSelectedState(e.target.value)}
+                  className="px-2.5 py-2 rounded-md bg-slate-50 border border-slate-200 text-base sm:text-xs font-medium text-slate-700"
+                >
+                  <option value="All">All Regions</option>
+                  {availableStates.map((st) => (
+                    <option key={st} value={st}>{st}</option>
+                  ))}
+                </select>
+                <select
+                  value={selectedQualification}
+                  onChange={(e) => setSelectedQualification(e.target.value)}
+                  className="px-2.5 py-2 rounded-md bg-slate-50 border border-slate-200 text-base sm:text-xs font-medium text-slate-700"
+                >
+                  <option value="All">Qualification</option>
+                  {QUALIFICATION_OPTIONS.map((q) => (
+                    <option key={q} value={q}>{q}</option>
+                  ))}
+                </select>
+                <select
+                  value={selectedMode}
+                  onChange={(e) => setSelectedMode(e.target.value)}
+                  className="px-2.5 py-2 rounded-md bg-slate-50 border border-slate-200 text-base sm:text-xs font-medium text-slate-700"
+                >
+                  <option value="All">Apply Mode</option>
+                  {availableModes.map((m) => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
+                </select>
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as 'newest' | 'closing_soon')}
+                  className="px-2.5 py-2 rounded-md bg-slate-50 border border-slate-200 text-base sm:text-xs font-medium text-slate-700"
+                >
+                  <option value="newest">Newest First</option>
+                  <option value="closing_soon">Closing Soonest</option>
+                </select>
+              </div>
+            </div>
+          )}
+
+          {/* Unified Directory Container */}
+          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+            {loading || loadingDetail ? (
+              <div className="divide-y divide-slate-100">
+                {[1, 2, 3, 4].map((n) => (
+                  <div key={n} className="p-4 sm:px-5 animate-pulse flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="space-y-2 flex-1">
+                      <div className="h-3 w-44 bg-slate-100 rounded" />
+                      <div className="h-4 w-72 bg-slate-200/80 rounded" />
+                      <div className="h-3 w-56 bg-slate-100 rounded" />
                     </div>
-
-                    {/* Title */}
-                    <h2 className="text-[15px] sm:text-base font-bold text-slate-900 group-hover:text-indigo-700 transition-colors leading-snug">
-                      {job.title}
-                    </h2>
-
-                    {/* Clean Editorial Metadata Row (No Box/Pill Soup) */}
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-600">
-                      {job.payScale && (
-                        <span className="inline-flex items-center gap-1.5 font-semibold text-slate-800">
-                          <Banknote className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                          <span>{job.payScale}</span>
-                        </span>
-                      )}
-                      {job.vacanciesCount && (
-                        <span className="inline-flex items-center gap-1.5 text-slate-700 font-medium">
-                          <Users className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          <span>{/^\d+$/.test(job.vacanciesCount.trim()) ? `${job.vacanciesCount.trim()} Post${Number(job.vacanciesCount.trim()) > 1 ? 's' : ''}` : job.vacanciesCount}</span>
-                        </span>
-                      )}
-                      {job.applicationMode && (
-                        <span className="inline-flex items-center gap-1.5 text-slate-500 max-w-xs truncate">
-                          <FileText className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          <span className="truncate">{job.applicationMode}</span>
-                        </span>
-                      )}
-                      {job.eventDate && (
-                        <span className="inline-flex items-center gap-1.5 text-slate-600 font-medium">
-                          <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          <span>{formatJobDateLabel(job.eventDate)}</span>
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Eligibility Line */}
-                    {job.qualification && (
-                      <div className="flex items-start gap-1.5 text-xs text-slate-500">
-                        <GraduationCap className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
-                        <span className="line-clamp-1">{job.qualification}</span>
-                      </div>
-                    )}
+                    <div className="h-6 w-24 bg-slate-100 rounded" />
                   </div>
+                ))}
+              </div>
+            ) : error ? (
+              <div className="p-8 text-center text-xs text-rose-700 font-medium">{error}</div>
+            ) : filteredJobs.length === 0 ? (
+              <div className="p-10 text-center space-y-2">
+                <h2 className="text-sm font-bold text-slate-900">
+                  {jobs.length === 0 ? 'No listings published yet' : 'No matching vacancies found'}
+                </h2>
+                <p className="text-xs text-slate-500 max-w-md mx-auto">
+                  {jobs.length === 0
+                    ? 'New Library & Information Science vacancies, traineeships, and conferences will appear here as soon as they are posted.'
+                    : 'Try clearing your search or switching category, state, or qualification filters.'}
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="divide-y divide-slate-200/80">
+                  {paginatedJobs.map((job) => {
+                    const catMeta = resolveJobCategoryMeta(job.category, categories);
+                    const isSaved = savedJobIds.includes(job.id);
+                    const showNew = !job.isExpired && isRecentlyPosted(job.postedDate, job.createdAt);
+                    const locLabel =
+                      job.state === 'International / Abroad'
+                        ? [job.location, job.country || 'International'].filter(Boolean).join(', ')
+                        : job.location || job.state;
+                    const cleanCatLabel = catMeta.shortLabel
+                      ? catMeta.shortLabel.charAt(0).toUpperCase() + catMeta.shortLabel.slice(1)
+                      : catMeta.shortLabel;
 
-                  {/* Right: Deadline + Clean Actions */}
-                  <div className="flex items-center justify-between md:flex-col md:items-end gap-2.5 pt-3 border-t border-slate-100 md:pt-0 md:border-t-0 shrink-0">
-                    {renderDeadlineBadge(job)}
+                    return (
+                      <article
+                        key={job.id}
+                        onClick={() => handleOpenJob(job)}
+                        className="px-4 py-4 sm:px-5 sm:py-4 hover:bg-slate-50/80 transition-colors cursor-pointer group flex flex-col sm:flex-row sm:items-start justify-between gap-3 sm:gap-5"
+                      >
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                          {/* Organization · Location · Category */}
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
+                            <span className="font-semibold text-slate-700">{job.organization}</span>
+                            {locLabel && (
+                              <>
+                                <span className="text-slate-300">·</span>
+                                <span>{locLabel}</span>
+                              </>
+                            )}
+                            {cleanCatLabel && (
+                              <>
+                                <span className="text-slate-300">·</span>
+                                <span className="text-slate-500">{cleanCatLabel}</span>
+                              </>
+                            )}
+                            {job.isFeatured && (
+                              <span className="text-[10.5px] font-bold uppercase tracking-wider text-indigo-700">
+                                · Featured
+                              </span>
+                            )}
+                            {showNew && !job.isFeatured && (
+                              <span className="text-[10.5px] font-bold uppercase tracking-wider text-emerald-700">
+                                · New
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Job Title */}
+                          <h2 className="text-[15px] sm:text-base font-bold text-slate-900 group-hover:text-indigo-700 transition-colors leading-snug">
+                            {job.title}
+                          </h2>
+
+                          {/* Key Specs Inline */}
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
+                            {job.payScale && (
+                              <span className="inline-flex items-center gap-1 font-semibold text-slate-800">
+                                <Banknote className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                {job.payScale}
+                              </span>
+                            )}
+                            {job.vacanciesCount && (
+                              <span className="inline-flex items-center gap-1 text-slate-600">
+                                <Users className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                {/^\d+$/.test(job.vacanciesCount.trim())
+                                  ? `${job.vacanciesCount.trim()} Post${Number(job.vacanciesCount.trim()) > 1 ? 's' : ''}`
+                                  : job.vacanciesCount}
+                              </span>
+                            )}
+                            {job.applicationMode && (
+                              <span className="inline-flex items-center gap-1 text-slate-500 max-w-[260px] truncate">
+                                <FileText className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                <span className="truncate">{job.applicationMode}</span>
+                              </span>
+                            )}
+                            {job.eventDate && (
+                              <span className="inline-flex items-center gap-1 text-slate-600">
+                                <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                {formatJobDateLabel(job.eventDate)}
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Eligibility */}
+                          {job.qualification && (
+                            <p className="text-xs text-slate-500 line-clamp-1 flex items-center gap-1.5 pt-0.5">
+                              <GraduationCap className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                              <span className="truncate">{job.qualification}</span>
+                            </p>
+                          )}
+                        </div>
+
+                        {/* Right Column: Deadline + Subtle Actions */}
+                        <div className="flex items-center justify-between sm:flex-col sm:items-end gap-2 pt-2.5 border-t border-slate-100 sm:pt-0 sm:border-t-0 shrink-0">
+                          {renderDeadlineBadge(job)}
+
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={(e) => toggleSaveJob(e, job.id)}
+                              title={isSaved ? 'Remove from Saved Jobs' : 'Save Job'}
+                              className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                                isSaved
+                                  ? 'text-amber-600 bg-amber-50'
+                                  : 'text-slate-400 hover:text-slate-700 hover:bg-slate-100'
+                              }`}
+                              aria-label="Save job"
+                            >
+                              <Bookmark className={`w-3.5 h-3.5 ${isSaved ? 'fill-amber-500 text-amber-600' : ''}`} />
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={(e) => handleShareJob(e, job)}
+                              title="Copy WhatsApp/Telegram job alert"
+                              className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                                copiedId === job.id
+                                  ? 'text-emerald-700 bg-emerald-50'
+                                  : 'text-slate-400 hover:text-slate-700 hover:bg-slate-100'
+                              }`}
+                              aria-label="Share job"
+                            >
+                              {copiedId === job.id ? <Check className="w-3.5 h-3.5" /> : <Share2 className="w-3.5 h-3.5" />}
+                            </button>
+
+                            <span className="ml-1 text-xs font-semibold text-slate-500 group-hover:text-indigo-700 inline-flex items-center gap-0.5 transition-colors">
+                              <span>View</span>
+                              <ChevronRight className="w-3.5 h-3.5" />
+                            </span>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+
+                {/* Integrated Directory Footer / Pagination */}
+                {totalPages > 1 && (
+                  <div className="border-t border-slate-200 bg-slate-50/60 px-4 sm:px-5 py-3 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+                    <span className="text-slate-500 font-mono text-[11px]">
+                      Showing {(safePage - 1) * ITEMS_PER_PAGE + 1}–{Math.min(safePage * ITEMS_PER_PAGE, filteredJobs.length)} of {filteredJobs.length} listings
+                    </span>
 
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={(e) => toggleSaveJob(e, job.id)}
-                        title={isSaved ? 'Remove from Saved Jobs' : 'Save Job'}
-                        className={`p-1.5 sm:p-2 rounded-lg border transition-colors cursor-pointer ${
-                          isSaved
-                            ? 'bg-amber-50 border-amber-300 text-amber-700'
-                            : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-400 hover:text-slate-700'
-                        }`}
-                        aria-label="Save job"
+                        onClick={() => goToPage(safePage - 1)}
+                        disabled={safePage === 1}
+                        className="px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-700 font-semibold inline-flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed"
                       >
-                        <Bookmark className={`w-3.5 h-3.5 ${isSaved ? 'fill-amber-500 text-amber-600' : ''}`} />
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                        <span>Prev</span>
                       </button>
+
+                      {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
+                        <button
+                          key={pageNum}
+                          type="button"
+                          onClick={() => goToPage(pageNum)}
+                          className={`w-7 h-7 rounded-md font-mono text-xs font-semibold transition-colors cursor-pointer ${
+                            pageNum === safePage
+                              ? 'bg-slate-900 text-white'
+                              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                          }`}
+                        >
+                          {pageNum}
+                        </button>
+                      ))}
 
                       <button
                         type="button"
-                        onClick={(e) => handleShareJob(e, job)}
-                        title="Copy formatted WhatsApp/Telegram job alert"
-                        className={`p-1.5 sm:p-2 rounded-lg border transition-colors cursor-pointer ${
-                          copiedId === job.id
-                            ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
-                            : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-500 hover:text-slate-800'
-                        }`}
-                        aria-label="Share job"
+                        onClick={() => goToPage(safePage + 1)}
+                        disabled={safePage === totalPages}
+                        className="px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-700 font-semibold inline-flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed"
                       >
-                        {copiedId === job.id ? <Check className="w-3.5 h-3.5" /> : <Share2 className="w-3.5 h-3.5" />}
-                      </button>
-
-                      <span className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white group-hover:bg-slate-900 group-hover:border-slate-900 group-hover:text-white text-slate-800 text-xs font-semibold inline-flex items-center gap-1 transition-colors">
-                        <span>View Details</span>
+                        <span>Next</span>
                         <ChevronRight className="w-3.5 h-3.5" />
-                      </span>
+                      </button>
                     </div>
                   </div>
-                </article>
-              );
-            })}
+                )}
+              </>
+            )}
           </div>
-
-          {/* Pagination Bar */}
-          {totalPages > 1 && (
-            <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-              <span className="text-slate-500 font-mono text-[11px]">
-                Showing {(safePage - 1) * ITEMS_PER_PAGE + 1}–{Math.min(safePage * ITEMS_PER_PAGE, filteredJobs.length)} of {filteredJobs.length} listings
-              </span>
-
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => goToPage(safePage - 1)}
-                  disabled={safePage === 1}
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-700 font-semibold inline-flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed"
-                >
-                  <ChevronLeft className="w-3.5 h-3.5" />
-                  <span>Prev</span>
-                </button>
-
-                {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
-                  <button
-                    key={pageNum}
-                    type="button"
-                    onClick={() => goToPage(pageNum)}
-                    className={`w-8 h-8 rounded-lg font-mono text-xs font-semibold transition-colors cursor-pointer ${
-                      pageNum === safePage
-                        ? 'bg-slate-900 text-white'
-                        : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-                    }`}
-                  >
-                    {pageNum}
-                  </button>
-                ))}
-
-                <button
-                  type="button"
-                  onClick={() => goToPage(safePage + 1)}
-                  disabled={safePage === totalPages}
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-700 font-semibold inline-flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed"
-                >
-                  <span>Next</span>
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          )}
-        </>
-      )}
+        </div>
+      </div>
     </div>
   );
 };
