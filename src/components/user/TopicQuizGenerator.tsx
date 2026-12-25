@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { FormattedQuestionStem } from '../common/FormattedQuestionStem';
+import { translateToHindi } from '../../utils/translator';
 import type { Quiz } from '../../types/quiz';
 
 interface TopicQuizQuestion {
@@ -84,6 +85,70 @@ export const TopicQuizGenerator: React.FC<{
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [lang, setLang] = useState<'en' | 'hi'>('en');
   const [finished, setFinished] = useState<boolean>(false);
+  const [hiCache, setHiCache] = useState<Record<string, { q?: string; exp?: string; opts?: Record<string, string> }>>({});
+  const [translatingHi, setTranslatingHi] = useState<boolean>(false);
+
+  // Auto-translate active question + options + explanation (or all scorecard questions) when user toggles Hindi
+  useEffect(() => {
+    if (lang !== 'hi' || !quizData || quizData.questions.length === 0) return;
+    let active = true;
+
+    const translateQuestionItem = async (q: TopicQuizQuestion, includeOpts: boolean) => {
+      const existing = hiCache[q.id];
+      const needQ = !q.questionHindi && !existing?.q && Boolean(q.questionEnglish);
+      const needExp = !q.explanationHindi && !existing?.exp && Boolean(q.explanationEnglish);
+      const needOpts = includeOpts && (!existing?.opts || Object.keys(existing.opts).length < q.options.length);
+      if (!needQ && !needExp && !needOpts) return null;
+
+      const [qHi, expHi, optsHiEntries] = await Promise.all([
+        needQ ? translateToHindi(q.questionEnglish) : Promise.resolve(existing?.q),
+        needExp ? translateToHindi(q.explanationEnglish) : Promise.resolve(existing?.exp),
+        needOpts
+          ? Promise.all(q.options.map(async (o) => [o.id, await translateToHindi(o.text)] as const))
+          : Promise.resolve(null),
+      ]);
+
+      return {
+        id: q.id,
+        q: qHi || existing?.q,
+        exp: expHi || existing?.exp,
+        opts: optsHiEntries ? Object.fromEntries(optsHiEntries) : existing?.opts,
+      };
+    };
+
+    const run = async () => {
+      setTranslatingHi(true);
+      try {
+        if (finished) {
+          const updates = await Promise.all(quizData.questions.map((q) => translateQuestionItem(q, false)));
+          if (!active) return;
+          setHiCache((prev) => {
+            let changed = false;
+            const next = { ...prev };
+            for (const u of updates) {
+              if (u) {
+                next[u.id] = { q: u.q, exp: u.exp, opts: u.opts };
+                changed = true;
+              }
+            }
+            return changed ? next : prev;
+          });
+        } else {
+          const target = quizData.questions[index];
+          if (!target) return;
+          const u = await translateQuestionItem(target, true);
+          if (active && u) {
+            setHiCache((prev) => ({ ...prev, [u.id]: { q: u.q, exp: u.exp, opts: u.opts } }));
+          }
+        }
+      } finally {
+        if (active) setTranslatingHi(false);
+      }
+    };
+
+    run();
+    return () => { active = false; };
+  }, [lang, quizData, index, finished]);
 
   // Mistake Notebook sync state
   const [syncingMistakes, setSyncingMistakes] = useState<boolean>(false);
@@ -574,11 +639,11 @@ export const TopicQuizGenerator: React.FC<{
                             )}
                           </div>
                           <div className="font-semibold text-slate-900">
-                            {lang === 'hi' && q.questionHindi ? q.questionHindi : q.questionEnglish}
+                            {lang === 'hi' ? (q.questionHindi || hiCache[q.id]?.q || q.questionEnglish) : q.questionEnglish}
                           </div>
                           {(q.explanationEnglish || q.explanationHindi) && (
                             <p className="text-slate-600 bg-slate-50 p-2 rounded-lg">
-                              {lang === 'hi' && q.explanationHindi ? q.explanationHindi : q.explanationEnglish}
+                              {lang === 'hi' ? (q.explanationHindi || hiCache[q.id]?.exp || q.explanationEnglish) : q.explanationEnglish}
                             </p>
                           )}
                         </div>
@@ -597,11 +662,14 @@ export const TopicQuizGenerator: React.FC<{
                       {currentQ.source === 'bank' ? <Database className="w-3 h-3" /> : <Sparkles className="w-3 h-3" />}
                       {currentQ.source === 'bank' ? `Verified Bank · ${currentQ.sourceQuizTitle}` : 'AI Practice MCQ'}
                     </span>
+                    {lang === 'hi' && translatingHi && (
+                      <span className="text-[11px] font-medium text-blue-600 animate-pulse">Translating to Hindi...</span>
+                    )}
                   </div>
 
                   <div className="text-sm sm:text-base font-semibold text-slate-900 leading-relaxed">
                     <FormattedQuestionStem
-                      text={lang === 'hi' && currentQ.questionHindi ? currentQ.questionHindi : currentQ.questionEnglish}
+                      text={lang === 'hi' ? (currentQ.questionHindi || hiCache[currentQ.id]?.q || currentQ.questionEnglish) : currentQ.questionEnglish}
                     />
                   </div>
 
@@ -632,7 +700,9 @@ export const TopicQuizGenerator: React.FC<{
                           }`}>
                             {opt.id}
                           </span>
-                          <span className="flex-1">{opt.text}</span>
+                          <span className="flex-1">
+                            {lang === 'hi' ? (hiCache[currentQ.id]?.opts?.[opt.id] || opt.text) : opt.text}
+                          </span>
                         </button>
                       );
                     })}
@@ -644,7 +714,7 @@ export const TopicQuizGenerator: React.FC<{
                         Correct Answer: {currentQ.correctOptionId}
                       </div>
                       <p className="leading-relaxed">
-                        {lang === 'hi' && currentQ.explanationHindi ? currentQ.explanationHindi : currentQ.explanationEnglish}
+                        {lang === 'hi' ? (currentQ.explanationHindi || hiCache[currentQ.id]?.exp || currentQ.explanationEnglish) : currentQ.explanationEnglish}
                       </p>
                     </div>
                   )}
