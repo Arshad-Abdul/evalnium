@@ -3,7 +3,7 @@ import type { QuizAttemptResult, Quiz, Question, UserAnswer } from '../../types/
 import { getStoredResults } from '../../utils/storage';
 import { translateToHindi } from '../../utils/translator';
 import { getItemPrefix, cleanItemText } from '../../utils/listFormat';
-import { Trophy, AlertCircle, RotateCcw, Home, HelpCircle, BookOpen, Languages, Target, UserCheck, Clock, CheckCircle2, XCircle, Award, Bookmark, MessageSquare } from 'lucide-react';
+import { Trophy, AlertCircle, RotateCcw, Home, HelpCircle, BookOpen, Languages, Target, UserCheck, Clock, CheckCircle2, XCircle, Award, Bookmark, MessageSquare, Share2 } from 'lucide-react';
 import { AudioPlayerButton } from '../common/AudioPlayerButton';
 import { FormattedQuestionStem } from '../common/FormattedQuestionStem';
 import { QuestionDiscussion } from '../exam/QuestionDiscussion';
@@ -470,6 +470,38 @@ export const ExamResultView: React.FC<ExamResultViewProps> = ({
               <Award className="w-4 h-4 text-amber-300" />
               <span>Verified QR Certificate</span>
             </button>
+          )}
+
+          {/* 1-Click Share Score on WhatsApp & Telegram */}
+          {!isPreview && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  const examUrl = `${window.location.origin}/exam/${encodeURIComponent(quiz.slug || quiz.id)}`;
+                  const text = `I just scored ${result.score}/${result.maxScore} (${result.percentage}%) on "${quiz.title}" at Evalnium!\n\nAttempt this free NTA-style CBT mock test:\n${examUrl}`;
+                  window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+                }}
+                className="px-3.5 py-2 rounded border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold text-xs flex items-center space-x-1.5 transition-colors cursor-pointer"
+                title="Share your scorecard on WhatsApp"
+              >
+                <Share2 className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Share on WhatsApp</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const examUrl = `${window.location.origin}/exam/${encodeURIComponent(quiz.slug || quiz.id)}`;
+                  const text = `I scored ${result.score}/${result.maxScore} (${result.percentage}%) on "${quiz.title}" at Evalnium! Try this free CBT mock test:`;
+                  window.open(`https://t.me/share/url?url=${encodeURIComponent(examUrl)}&text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+                }}
+                className="px-3.5 py-2 rounded border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-800 font-semibold text-xs flex items-center space-x-1.5 transition-colors cursor-pointer"
+                title="Share your scorecard on Telegram"
+              >
+                <Share2 className="w-3.5 h-3.5 text-sky-600" />
+                <span>Telegram</span>
+              </button>
+            </>
           )}
 
           <button

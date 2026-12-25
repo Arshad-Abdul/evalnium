@@ -764,7 +764,7 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
               </p>
             </div>
 
-            {linkedQuiz && (
+            {linkedQuiz ? (
               <div className="bg-white border border-indigo-200/80 rounded-xl p-4 sm:p-5 space-y-3">
                 <div className="space-y-1">
                   <span className="text-[10.5px] font-bold uppercase tracking-wider text-indigo-600">
@@ -793,7 +793,42 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
                   <ChevronRight className="w-3.5 h-3.5" />
                 </button>
               </div>
-            )}
+            ) : quizzes.filter((q) => q.isPublished).length > 0 ? (() => {
+              const recommended = quizzes.filter((q) => q.isPublished).slice(0, 2);
+              return (
+                <div className="bg-white border border-indigo-200/80 rounded-xl p-4 sm:p-5 space-y-3">
+                  <div className="space-y-1">
+                    <span className="text-[10.5px] font-bold uppercase tracking-wider text-indigo-600">
+                      Prepare for This LIS Post
+                    </span>
+                    <h3 className="text-sm font-bold text-slate-900 leading-snug">
+                      Practice Free NTA-Style LIS CBT Mock Tests
+                    </h3>
+                    <p className="text-[11px] text-slate-500 leading-relaxed">
+                      Test your readiness with timed PYQs, instant scorecards &amp; Mistake Notebook.
+                    </p>
+                  </div>
+                  <div className="space-y-2">
+                    {recommended.map((rq) => (
+                      <button
+                        key={rq.id}
+                        type="button"
+                        onClick={() => onSelectQuiz(rq)}
+                        className="w-full text-left px-3 py-2 rounded-lg bg-slate-50 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-200 transition-colors flex items-center justify-between gap-2 cursor-pointer"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-slate-900 truncate">{rq.title}</div>
+                          <div className="text-[10.5px] text-slate-500 font-mono">
+                            {rq.questionCount ?? rq.questions.length} Qs · {rq.timeLimitMinutes > 0 ? `${rq.timeLimitMinutes} min` : 'Untimed'}
+                          </div>
+                        </div>
+                        <ChevronRight className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })() : null}
           </aside>
         </div>
 
