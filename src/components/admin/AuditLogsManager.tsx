@@ -341,6 +341,15 @@ export const AuditLogsManager: React.FC<{ isActive?: boolean }> = ({ isActive = 
       case 'mistake_settings_updated':
       case 'mistake_backfill_run':
         return <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 font-mono">MISTAKE CFG</span>;
+      case 'ai_tutor':
+      case 'ai_study_plan':
+      case 'ai_flashcards':
+      case 'ai_doubt_assist':
+      case 'ai_job_eligibility':
+      case 'ai_topic_quiz':
+        return <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200 font-mono">{type.replace('ai_', 'AI ').toUpperCase()}</span>;
+      case 'notifications_cleared':
+        return <span className="text-[10px] font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-300 font-mono">NOTIF CLEAR</span>;
       default:
         return <span className="text-[10px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200 font-mono">{type}</span>;
     }
@@ -578,6 +587,13 @@ export const AuditLogsManager: React.FC<{ isActive?: boolean }> = ({ isActive = 
                 <option value="bookmark_add">🔖 Saved Bookmarks</option>
                 <option value="mistake_collected">Mistake Notebook Syncs</option>
                 <option value="mistake_retest_completed">Mistake Re-Tests</option>
+                <option value="ai_topic_quiz">Custom Topic Practice</option>
+                <option value="ai_tutor">AI Question Tutor</option>
+                <option value="ai_study_plan">AI Study Plans</option>
+                <option value="ai_flashcards">AI Flashcards</option>
+                <option value="ai_job_eligibility">AI Job Eligibility</option>
+                <option value="ai_doubt_assist">AI Doubt Assist</option>
+                <option value="notifications_cleared">Notification Clears</option>
                 <option value="proctoring_alert">🚨 Proctor Alerts</option>
                 <option value="page_visit">👁️ Page Visits</option>
                 <option value="user_logout">🚪 User Sign Outs</option>
@@ -609,6 +625,10 @@ export const AuditLogsManager: React.FC<{ isActive?: boolean }> = ({ isActive = 
                 { id: 'bookmark_add', label: '🔖 Saved Bookmarks' },
                 { id: 'mistake_retest_completed', label: 'Mistake Re-Tests' },
                 { id: 'mistake_collected', label: 'Mistake Syncs' },
+                { id: 'ai_topic_quiz', label: 'Topic Practice' },
+                { id: 'ai_tutor', label: 'AI Tutor' },
+                { id: 'ai_study_plan', label: 'AI Study Plans' },
+                { id: 'ai_job_eligibility', label: 'AI Job Advisor' },
                 { id: 'proctoring_alert', label: '🚨 Proctor Alerts' },
                 { id: 'page_visit', label: '👁️ Page Visits' },
                 { id: 'user_logout', label: '🚪 Sign Outs' },

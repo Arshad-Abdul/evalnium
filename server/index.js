@@ -7923,6 +7923,16 @@ app.post('/api/ai/explain-question', aiStudentLimiter, async (req, res) => {
 
     await setAiCache(cacheKey, 'question_tutor', settings.model, result);
     await logAiUsage({ feature: 'question_tutor', actorEmail: normEmail, actorRole: 'student', model: settings.model, cached: false, promptSummary: questionText.slice(0, 120) });
+    recordAuditLog({
+      eventType: 'ai_tutor',
+      severity: 'info',
+      actorName: candidate.name || 'Student',
+      actorEmail: normEmail,
+      actorRole: 'student',
+      actionTitle: `AI Question Tutor (${language.toUpperCase()}): ${candidate.name || normEmail}`,
+      detailsText: `Question: ${questionText.slice(0, 140)} | Selected: ${selectedOptionId || 'None'} | Correct: ${correctOptionId} | Model: ${settings.model}`,
+      ipAddress: req.ip || '127.0.0.1',
+    });
 
     return res.json({ ...result, cached: false });
   } catch (err) {
@@ -8015,6 +8025,16 @@ app.post('/api/ai/study-plan', aiStudentLimiter, async (req, res) => {
 
     await setAiCache(cacheKey, 'study_plan', settings.model, result);
     await logAiUsage({ feature: 'study_plan', actorEmail: normEmail, actorRole: 'student', model: settings.model, cached: false, promptSummary: `Study Plan (${recentResults.length} exams, ${topMistakes.length} mistakes)` });
+    recordAuditLog({
+      eventType: 'ai_study_plan',
+      severity: 'info',
+      actorName: candidate.name || 'Student',
+      actorEmail: normEmail,
+      actorRole: 'student',
+      actionTitle: `AI 7-Day Study Plan Generated: ${candidate.name || normEmail}`,
+      detailsText: `Analyzed ${recentResults.length} exams & ${topMistakes.length} active mistakes. Weak topics: ${result.weakTopics.join(', ') || 'None'}.`,
+      ipAddress: req.ip || '127.0.0.1',
+    });
 
     return res.json({ ...result, cached: false });
   } catch (err) {
@@ -8085,6 +8105,16 @@ app.post('/api/ai/mistake-flashcards', aiStudentLimiter, async (req, res) => {
 
     await setAiCache(cacheKey, 'mistake_flashcards', settings.model, result);
     await logAiUsage({ feature: 'mistake_flashcards', actorEmail: normEmail, actorRole: 'student', model: settings.model, cached: false, promptSummary: `${result.cards.length} flashcards from ${mistakes.length} mistakes` });
+    recordAuditLog({
+      eventType: 'ai_flashcards',
+      severity: 'info',
+      actorName: candidate.name || 'Student',
+      actorEmail: normEmail,
+      actorRole: 'student',
+      actionTitle: `AI Revision Flashcards (${result.cards.length} cards): ${candidate.name || normEmail}`,
+      detailsText: `Generated ${result.cards.length} exam-night flashcards from ${mistakes.length} active mistakes using ${settings.model}.`,
+      ipAddress: req.ip || '127.0.0.1',
+    });
 
     return res.json({ ...result, cached: false });
   } catch (err) {
@@ -8137,6 +8167,16 @@ app.post('/api/ai/doubt-assist', aiStudentLimiter, async (req, res) => {
 
     await setAiCache(cacheKey, 'doubt_assist', settings.model, result);
     await logAiUsage({ feature: 'doubt_assist', actorEmail: normEmail, actorRole: 'student', model: settings.model, cached: false, promptSummary: doubtText.slice(0, 100) });
+    recordAuditLog({
+      eventType: 'ai_doubt_assist',
+      severity: 'info',
+      actorName: candidate.name || 'Student',
+      actorEmail: normEmail,
+      actorRole: 'student',
+      actionTitle: `AI Doubt Assistant Used: ${candidate.name || normEmail}`,
+      detailsText: `Doubt #${doubtId || 'inline'}: ${doubtText.slice(0, 160)}`,
+      ipAddress: req.ip || '127.0.0.1',
+    });
 
     return res.json({ ...result, cached: false });
   } catch (err) {
@@ -8209,6 +8249,16 @@ app.post('/api/ai/job-eligibility', aiStudentLimiter, async (req, res) => {
 
     await setAiCache(cacheKey, 'job_eligibility', settings.model, result);
     await logAiUsage({ feature: 'job_eligibility', actorEmail: normEmail, actorRole: 'student', model: settings.model, cached: false, promptSummary: `${job.title} (${degree})` });
+    recordAuditLog({
+      eventType: 'ai_job_eligibility',
+      severity: 'info',
+      actorName: candidate.name || 'Student',
+      actorEmail: normEmail,
+      actorRole: 'student',
+      actionTitle: `AI Job Eligibility (${result.verdict}): ${job.title}`,
+      detailsText: `Candidate: ${candidate.name || normEmail} | Degree: ${degree} | NET: ${hasNet ? 'Yes' : 'No'} | Exp: ${experienceYears}y | Interview Qs: ${result.interviewQuestions.length}`,
+      ipAddress: req.ip || '127.0.0.1',
+    });
 
     return res.json({ ...result, cached: false });
   } catch (err) {
@@ -8282,6 +8332,15 @@ app.post('/api/admin/ai/generate-explanation', authenticateAdmin, async (req, re
     });
 
     await logAiUsage({ feature: 'admin_explanation_gen', actorEmail: 'admin', actorRole: 'admin', model: settings.model, cached: false, promptSummary: questionText.slice(0, 100) });
+    recordAuditLog({
+      eventType: 'admin_action',
+      severity: 'info',
+      actorName: 'Admin',
+      actorRole: 'admin',
+      actionTitle: `AI Generated MCQ Explanation & Hindi`,
+      detailsText: `Question: ${questionText.slice(0, 140)} | Model: ${settings.model}`,
+      ipAddress: req.ip || '127.0.0.1',
+    });
 
     return res.json({
       success: true,
@@ -8573,7 +8632,18 @@ app.post('/api/notifications/clear', async (req, res) => {
        ON DUPLICATE KEY UPDATE cleared_before = VALUES(cleared_before), read_ids_json = '[]', updated_at = VALUES(updated_at)`,
       [normEmail, nowIso, nowIso]
     );
+    recordAuditLog({
+      eventType: 'notifications_cleared',
+      severity: 'info',
+      actorName: candidate.name || 'Student',
+      actorEmail: normEmail,
+      actorRole: 'student',
+      actionTitle: `Cleared In-App Notifications: ${candidate.name || normEmail}`,
+      detailsText: `Cleared all notifications prior to ${nowIso}.`,
+      ipAddress: req.ip || '127.0.0.1',
+    });
     return res.json({ success: true, clearedBefore: nowIso });
+
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
@@ -8714,6 +8784,17 @@ app.post('/api/ai/topic-quiz', aiStudentLimiter, async (req, res) => {
           : `Could not find or generate questions for "${rawTopic}". Please try another topic.`,
       });
     }
+
+    recordAuditLog({
+      eventType: 'ai_topic_quiz',
+      severity: 'info',
+      actorName: candidate.name || 'Student',
+      actorEmail: normEmail,
+      actorRole: 'student',
+      actionTitle: `Custom Topic Practice ("${rawTopic}"): ${combined.length} Qs`,
+      detailsText: `Candidate: ${candidate.name || normEmail} | Bank Qs: ${bankQuestions.length} | AI Qs: ${aiQuestions.length} | BankOnly: ${bankOnly}`,
+      ipAddress: req.ip || '127.0.0.1',
+    });
 
     return res.json({
       topic: rawTopic,
