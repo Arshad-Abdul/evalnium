@@ -19,9 +19,6 @@ import {
   Pin,
   Bookmark,
   SlidersHorizontal,
-  GraduationCap,
-  Banknote,
-  Users,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import type { Quiz } from '../../types/quiz';
@@ -1265,12 +1262,29 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
                       <article
                         key={job.id}
                         onClick={() => handleOpenJob(job)}
-                        className="px-5 py-5 sm:px-6 sm:py-5 hover:bg-slate-50/80 transition-colors cursor-pointer group space-y-2.5"
+                        className="px-5 py-4 sm:px-6 sm:py-5 hover:bg-slate-50/80 transition-colors cursor-pointer group flex items-start justify-between gap-4"
                       >
-                        {/* Row 1: Organization · Location · Category  |  Deadline */}
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-slate-500 min-w-0">
-                            <span className="font-semibold text-slate-700">{job.organization}</span>
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                          {/* Line 1: Prominent Job Title + Optional New/Featured tag */}
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <h2 className="text-[15px] sm:text-base font-bold text-slate-900 group-hover:text-indigo-700 transition-colors leading-snug">
+                              {job.title}
+                            </h2>
+                            {job.isFeatured && (
+                              <span className="text-[10.5px] font-bold uppercase tracking-wider text-indigo-700">
+                                Featured
+                              </span>
+                            )}
+                            {showNew && !job.isFeatured && (
+                              <span className="text-[10.5px] font-bold uppercase tracking-wider text-emerald-700">
+                                New
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Line 2: Clean Minimal Metadata (Org · Location · Category · Pay · Posts) */}
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-slate-500">
+                            <span className="font-medium text-slate-700">{job.organization}</span>
                             {locLabel && (
                               <>
                                 <span className="text-slate-300">·</span>
@@ -1283,90 +1297,47 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
                                 <span>{cleanCatLabel}</span>
                               </>
                             )}
-                            {job.isFeatured && (
-                              <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">
-                                · Featured
-                              </span>
-                            )}
-                            {showNew && !job.isFeatured && (
-                              <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
-                                · New
-                              </span>
-                            )}
-                          </div>
-                          <div className="shrink-0">{renderDeadlineBadge(job)}</div>
-                        </div>
-
-                        {/* Row 2: Prominent Job Title */}
-                        <h2 className="text-base sm:text-[17px] font-bold text-slate-900 group-hover:text-indigo-700 transition-colors leading-snug">
-                          {job.title}
-                        </h2>
-
-                        {/* Row 3: Clean Specs + Subtle Actions */}
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-0.5">
-                          <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[13px] text-slate-600 min-w-0">
                             {job.payScale && (
-                              <span className="inline-flex items-center gap-1.5 font-semibold text-slate-800">
-                                <Banknote className="w-4 h-4 text-slate-400 shrink-0" />
-                                {job.payScale}
-                              </span>
+                              <>
+                                <span className="text-slate-300">·</span>
+                                <span className="font-medium text-slate-700">{job.payScale}</span>
+                              </>
                             )}
                             {job.vacanciesCount && (
-                              <span className="inline-flex items-center gap-1.5 text-slate-600">
-                                <Users className="w-4 h-4 text-slate-400 shrink-0" />
-                                {/^\d+$/.test(job.vacanciesCount.trim())
-                                  ? `${job.vacanciesCount.trim()} Post${Number(job.vacanciesCount.trim()) > 1 ? 's' : ''}`
-                                  : job.vacanciesCount}
-                              </span>
-                            )}
-                            {job.qualification && (
-                              <span className="inline-flex items-center gap-1.5 text-slate-500 max-w-md truncate">
-                                <GraduationCap className="w-4 h-4 text-slate-400 shrink-0" />
-                                <span className="truncate">{job.qualification}</span>
-                              </span>
+                              <>
+                                <span className="text-slate-300">·</span>
+                                <span>
+                                  {/^\d+$/.test(job.vacanciesCount.trim())
+                                    ? `${job.vacanciesCount.trim()} Post${Number(job.vacanciesCount.trim()) > 1 ? 's' : ''}`
+                                    : job.vacanciesCount}
+                                </span>
+                              </>
                             )}
                             {job.eventDate && (
-                              <span className="inline-flex items-center gap-1.5 text-slate-600">
-                                <Calendar className="w-4 h-4 text-slate-400 shrink-0" />
-                                {formatJobDateLabel(job.eventDate)}
-                              </span>
+                              <>
+                                <span className="text-slate-300">·</span>
+                                <span>{formatJobDateLabel(job.eventDate)}</span>
+                              </>
                             )}
                           </div>
+                        </div>
 
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <button
-                              type="button"
-                              onClick={(e) => toggleSaveJob(e, job.id)}
-                              title={isSaved ? 'Remove from Saved Jobs' : 'Save Job'}
-                              className={`p-1.5 rounded-md transition-colors cursor-pointer ${
-                                isSaved
-                                  ? 'text-amber-600 bg-amber-50'
-                                  : 'text-slate-400 hover:text-slate-700 hover:bg-slate-100'
-                              }`}
-                              aria-label="Save job"
-                            >
-                              <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-amber-500 text-amber-600' : ''}`} />
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={(e) => handleShareJob(e, job)}
-                              title="Copy WhatsApp/Telegram job alert"
-                              className={`p-1.5 rounded-md transition-colors cursor-pointer ${
-                                copiedId === job.id
-                                  ? 'text-emerald-700 bg-emerald-50'
-                                  : 'text-slate-400 hover:text-slate-700 hover:bg-slate-100'
-                              }`}
-                              aria-label="Share job"
-                            >
-                              {copiedId === job.id ? <Check className="w-4 h-4" /> : <Share2 className="w-4 h-4" />}
-                            </button>
-
-                            <span className="ml-1 text-[13px] font-semibold text-slate-600 group-hover:text-indigo-700 inline-flex items-center gap-0.5 transition-colors">
-                              <span>View</span>
-                              <ChevronRight className="w-4 h-4" />
-                            </span>
-                          </div>
+                        {/* Right: Clean Deadline + Single Save Toggle */}
+                        <div className="flex items-center gap-2 shrink-0 pt-0.5">
+                          {renderDeadlineBadge(job)}
+                          <button
+                            type="button"
+                            onClick={(e) => toggleSaveJob(e, job.id)}
+                            title={isSaved ? 'Remove from Saved Jobs' : 'Save Job'}
+                            className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                              isSaved
+                                ? 'text-amber-600 bg-amber-50'
+                                : 'text-slate-300 hover:text-slate-600 hover:bg-slate-100'
+                            }`}
+                            aria-label="Save job"
+                          >
+                            <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-amber-500 text-amber-600' : ''}`} />
+                          </button>
                         </div>
                       </article>
                     );
