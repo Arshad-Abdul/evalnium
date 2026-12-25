@@ -323,6 +323,7 @@ export const AiJobEligibilityCard: React.FC<AiJobEligibilityCardProps> = ({
   const [hasPhd, setHasPhd] = useState(false);
   const [experienceYears, setExperienceYears] = useState('0');
   const [skills, setSkills] = useState<string[]>(['Koha', 'MARC 21']);
+  const [customNote, setCustomNote] = useState('');
   const [quotaInfo, setQuotaInfo] = useState<{ remaining: number; limit: number; isAdminBypass?: boolean } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -349,6 +350,7 @@ export const AiJobEligibilityCard: React.FC<AiJobEligibilityCardProps> = ({
           setHasPhd(Boolean(d.profile.hasPhd));
           if (d.profile.experienceYears !== undefined) setExperienceYears(String(d.profile.experienceYears));
           if (Array.isArray(d.profile.skills)) setSkills(d.profile.skills);
+          if (typeof d.profile.customNote === 'string') setCustomNote(d.profile.customNote);
         }
         if (d.quota) setQuotaInfo(d.quota);
       })
@@ -382,6 +384,7 @@ export const AiJobEligibilityCard: React.FC<AiJobEligibilityCardProps> = ({
           hasPhd,
           experienceYears,
           skills,
+          customNote,
         }),
       });
       const json = await res.json();
@@ -565,6 +568,20 @@ export const AiJobEligibilityCard: React.FC<AiJobEligibilityCardProps> = ({
                 );
               })}
             </div>
+          </div>
+
+          <div className="space-y-1">
+            <label className="block text-[11px] font-semibold text-slate-600">
+              Extra Skills / Special Situation (Optional)
+            </label>
+            <input
+              type="text"
+              value={customNote}
+              onChange={(e) => setCustomNote(e.target.value)}
+              maxLength={300}
+              placeholder="e.g. MLIS final sem, 2y contractual NIT exp, EPrints, Ex-Serviceman..."
+              className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-blue-600"
+            />
           </div>
 
           <button

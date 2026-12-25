@@ -8301,6 +8301,7 @@ app.put("/api/ai/career-profile", async (req, res) => {
       hasPhd: Boolean(req.body?.hasPhd),
       experienceYears: String(req.body?.experienceYears || "0").trim().slice(0, 40),
       skills: Array.isArray(req.body?.skills) ? req.body.skills.map((s) => String(s).trim()).filter(Boolean).slice(0, 12) : [],
+      customNote: String(req.body?.customNote || "").trim().slice(0, 300),
     };
     await pool.query(
       "INSERT INTO user_career_profiles (user_email, profile_json, updated_at) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE profile_json = VALUES(profile_json), updated_at = VALUES(updated_at)",
@@ -8336,13 +8337,14 @@ app.post('/api/ai/job-eligibility', aiStudentLimiter, async (req, res) => {
     const skills = Array.isArray(req.body?.skills)
       ? req.body.skills.map((s) => String(s).trim()).filter(Boolean).slice(0, 12)
       : [];
+    const customNote = String(req.body?.customNote || "").trim().slice(0, 300);
 
     if (!jobId || !degree) {
       return res.status(400).json({ error: 'Job ID and your highest LIS degree are required.' });
     }
 
     // Auto-save candidate career profile for future 1-click pre-fill
-    const savedProfileObj = { degree, marksDivision, age, category, hasNet, hasPhd, experienceYears, skills };
+    const savedProfileObj = { degree, marksDivision, age, category, hasNet, hasPhd, experienceYears, skills, customNote };
     pool.query(
       "INSERT INTO user_career_profiles (user_email, profile_json, updated_at) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE profile_json = VALUES(profile_json), updated_at = VALUES(updated_at)",
       [normEmail, JSON.stringify(savedProfileObj), new Date().toISOString()]
@@ -8354,7 +8356,7 @@ app.post('/api/ai/job-eligibility', aiStudentLimiter, async (req, res) => {
     }
     const job = jobRows[0];
 
-    const skillsKey = [...skills].map((s) => s.toLowerCase()).sort().join(",");
+    const skillsKey = [...skills].map((s) => s.toLowerCase()).sort().join(",") + "|" + customNote.toLowerCase();
     const cacheKey = `job_elig_v2:${jobId}:${degree.toLowerCase()}:${marksDivision.toLowerCase()}:${age}:${category.toLowerCase()}:${hasNet ? 1 : 0}:${hasPhd ? 1 : 0}:${experienceYears}:${crypto.createHash("md5").update(skillsKey).digest("hex").slice(0, 8)}`;
     const cached = await getAiCache(cacheKey);
     if (cached) {
@@ -8407,7 +8409,8 @@ Candidate Profile:
 - UGC NET / State SET Qualified: ${hasNet ? 'Yes' : 'No'}
 - PhD in LIS: ${hasPhd ? 'Yes' : 'No'}
 - Relevant Library Experience: ${experienceYears} years
-- Technical / Automation Skills: ${skills.length > 0 ? skills.join(", ") : "None listed"}`,
+- Technical / Automation Skills: ${skills.length > 0 ? skills.join(", ") : "None listed"}
+- Candidate Special Note / Extra Certifications: ${customNote || "None"}`,
     });
 
     const validVerdict = ['Eligible', 'Partially Eligible', 'Not Eligible'].includes(parsed.verdict)

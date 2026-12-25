@@ -66,6 +66,8 @@ const INTERVIEW_MODES = [
 export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }> = ({ initialTargetPost }) => {
   const { currentUser } = useAuth();
   const [targetPost, setTargetPost] = useState(initialTargetPost || TARGET_POSTS[0]);
+  const [isCustomPost, setIsCustomPost] = useState(false);
+  const [customPostInput, setCustomPostInput] = useState('');
   const [interviewMode, setInterviewMode] = useState(INTERVIEW_MODES[0]);
   const [qualification, setQualification] = useState('MLIS + UGC NET');
   const [experience, setExperience] = useState('Fresher / 0-1 yr');
@@ -74,6 +76,7 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
   useEffect(() => {
     if (initialTargetPost && initialTargetPost.trim()) {
       setTargetPost(initialTargetPost.trim());
+      setIsCustomPost(false);
       setActiveSession(null);
     }
   }, [initialTargetPost]);
@@ -107,6 +110,11 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
   }, [currentUser?.email]);
 
   const handleStartInterview = async () => {
+    const resolvedPost = isCustomPost ? customPostInput.trim() : targetPost;
+    if (!resolvedPost || resolvedPost.length < 3) {
+      setError('Please enter your target post name (e.g. ISRO Library Assistant).');
+      return;
+    }
     setStarting(true);
     setError(null);
     try {
@@ -114,7 +122,7 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ targetPost, interviewMode, qualification, experience, language }),
+        body: JSON.stringify({ targetPost: resolvedPost, interviewMode, qualification, experience, language }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Could not start mock interview.');
@@ -217,8 +225,15 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Target Post / Board</label>
                 <select
-                  value={targetPost}
-                  onChange={(e) => setTargetPost(e.target.value)}
+                  value={isCustomPost ? '__custom__' : targetPost}
+                  onChange={(e) => {
+                    if (e.target.value === '__custom__') {
+                      setIsCustomPost(true);
+                    } else {
+                      setIsCustomPost(false);
+                      setTargetPost(e.target.value);
+                    }
+                  }}
                   className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-900"
                 >
                   {initialTargetPost && !TARGET_POSTS.includes(initialTargetPost) && (
@@ -227,7 +242,17 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
                   {TARGET_POSTS.map((p) => (
                     <option key={p} value={p}>{p}</option>
                   ))}
+                  <option value="__custom__">Other / Custom Post...</option>
                 </select>
+                {isCustomPost && (
+                  <input
+                    type="text"
+                    value={customPostInput}
+                    onChange={(e) => setCustomPostInput(e.target.value)}
+                    placeholder="e.g. ISRO Library Assistant, DRDO STA-B LIS..."
+                    className="mt-1.5 w-full px-3 py-2 rounded-lg bg-white border border-blue-300 text-base sm:text-xs text-slate-900 focus:outline-none focus:border-blue-600"
+                  />
+                )}
               </div>
 
               <div>
