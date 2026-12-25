@@ -136,8 +136,19 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
   const chartStartNumber = chronologicalAttempts.length - visibleChartAttempts.length;
 
   const totalAttemptsCount = myAttempts.length;
-  const passedAttempts = myAttempts.filter(a => a.passed);
-  const totalPassedCount = passedAttempts.length;
+  const resolveAttemptPassMeta = (attempt: QuizAttemptResult) => {
+    const matchedQuiz = quizzes.find((q) => q.id === attempt.quizId);
+    const isNoCutoff = Boolean(matchedQuiz && (!matchedQuiz.passingPercentage || Number(matchedQuiz.passingPercentage) <= 0));
+    const isPassed = isNoCutoff
+      ? false
+      : matchedQuiz
+      ? attempt.percentage >= Number(matchedQuiz.passingPercentage)
+      : Boolean(attempt.passed);
+    return { isNoCutoff, isPassed };
+  };
+  const cutoffAttemptsCount = myAttempts.filter((a) => !resolveAttemptPassMeta(a).isNoCutoff).length;
+  const practiceAttemptsCount = totalAttemptsCount - cutoffAttemptsCount;
+  const totalPassedCount = myAttempts.filter((a) => resolveAttemptPassMeta(a).isPassed).length;
 
   const totalScorePercentageSum = myAttempts.reduce((acc, curr) => acc + curr.percentage, 0);
   const averagePercentage = totalAttemptsCount > 0 ? Math.round((totalScorePercentageSum / totalAttemptsCount) * 10) / 10 : 0;
@@ -432,7 +443,13 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
           <span className="text-xs font-medium text-slate-500 block">Exams Passed</span>
           <div className="flex items-baseline gap-2">
             <span className="text-2xl sm:text-3xl font-bold text-blue-700 tabular-nums">{totalPassedCount}</span>
-            <span className="text-xs text-slate-400">qualified</span>
+            <span className="text-xs text-slate-400">
+              {cutoffAttemptsCount > 0
+                ? `of ${cutoffAttemptsCount} cutoff${practiceAttemptsCount > 0 ? ` · ${practiceAttemptsCount} practice` : ''}`
+                : practiceAttemptsCount > 0
+                ? `${practiceAttemptsCount} practice (no cutoff)`
+                : 'qualified'}
+            </span>
           </div>
         </div>
       </div>
@@ -588,11 +605,12 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
                         month: 'short',
                         day: 'numeric',
                       });
+                      const { isNoCutoff, isPassed } = resolveAttemptPassMeta(attempt);
 
                       return (
                         <div key={attempt.id || idx} className="h-full flex-1 min-w-[44px] flex flex-col items-center justify-end group relative z-10">
                           <div className="absolute top-0 bg-slate-900 text-white text-[10px] font-mono px-2 py-0.5 rounded opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap z-30 shadow">
-                            <span>{attempt.quizTitle} ({shortDate}): <strong>{pct}%</strong></span>
+                            <span>{attempt.quizTitle} ({shortDate}): <strong>{pct}%</strong>{isNoCutoff ? ' · Practice' : ''}</span>
                           </div>
 
                           <span className="text-[10px] font-mono font-semibold mb-1 text-slate-700 tabular-nums">
@@ -602,7 +620,7 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
                           <div className="w-full max-w-[30px] h-32 bg-slate-200/80 rounded-sm relative flex items-end overflow-hidden">
                             <div
                               className={`w-full rounded-sm transition-all duration-500 ${
-                                attempt.passed ? 'bg-emerald-600' : 'bg-rose-500'
+                                isNoCutoff ? 'bg-blue-500' : isPassed ? 'bg-emerald-600' : 'bg-rose-500'
                               }`}
                               style={{ height: `${barHeight}%` }}
                             />
@@ -618,16 +636,20 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center justify-between text-[11px] font-mono text-slate-500">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-500">
                 <span>Recent Attempts</span>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3">
                   <span className="flex items-center gap-1.5">
                     <span className="w-2 h-2 rounded-xs bg-emerald-600" />
-                    <span>Passed (≥60%)</span>
+                    <span>Passed</span>
                   </span>
                   <span className="flex items-center gap-1.5">
                     <span className="w-2 h-2 rounded-xs bg-rose-500" />
                     <span>Needs Work</span>
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-xs bg-blue-500" />
+                    <span>Practice (No Cutoff)</span>
                   </span>
                 </div>
               </div>
