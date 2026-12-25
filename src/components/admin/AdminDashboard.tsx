@@ -855,6 +855,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           explanation: q.explanation,
           explanationEnglish: q.explanationEnglish,
           explanationHindi: q.explanationHindi,
+          subtopicTags: q.subtopicTags,
           marks: q.marks,
           isValid: true,
         })),

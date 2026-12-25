@@ -112,6 +112,7 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
   const [activeEditorTab, setActiveEditorTab] = useState<'settings' | 'questions'>('settings');
   const [previewQuiz, setPreviewQuiz] = useState<Quiz | null>(null);
   const [showBulkAuditor, setShowBulkAuditor] = useState<boolean>(false);
+  const [bulkTagInput, setBulkTagInput] = useState<string>('');
   const [isPublished, setIsPublished] = useState<boolean>(parseResult.isPublished ?? true);
 
   // --- Smart Badges & Card Presentation (Items 12 & 13) ---
@@ -486,6 +487,10 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
       reader.readAsDataURL(file);
     };
 
+    const handleUpdateSubtopicTags = (qId: string, tagsStr: string) => {
+      setQuestions(prev => prev.map(q => q.tempId === qId ? { ...q, subtopicTags: tagsStr } : q));
+    };
+
     const handleDeleteQuestion = (id: string) => {
       setQuestions(prev => prev.filter(q => q.tempId !== id));
     };
@@ -504,6 +509,7 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
       handleSetCorrectOption,
       handleToggleCorrectOptionMultiple,
       handleUpdateExplanation,
+      handleUpdateSubtopicTags,
       handleAiGenerateExplanation,
       handleImageFileUpload,
       handleDeleteQuestion,
@@ -2565,11 +2571,53 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
                 type="button"
                 onClick={() => setShowBulkAuditor(true)}
                 className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                title="AI Bulk Audit: Fill missing explanations, Hindi translations & check answer keys"
+                title="AI Bulk Audit: Fill missing explanations, Hindi translations, subtopic tags & check answer keys"
               >
                 <Sparkles className="w-3.5 h-3.5 text-amber-300" />
                 <span>AI Bulk Audit &amp; Hindi Fill</span>
               </button>
+              <div className="flex items-center space-x-1.5 bg-emerald-50/70 border border-emerald-200 px-2.5 py-1 rounded-xl">
+                <Tag className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                <input
+                  type="text"
+                  value={bulkTagInput}
+                  onChange={(e) => setBulkTagInput(e.target.value)}
+                  placeholder="Tag all Qs (e.g. DDC, Five Laws)"
+                  className="w-44 p-1 rounded-lg border border-emerald-200 text-xs font-medium focus:outline-none focus:border-emerald-500 bg-white text-slate-800"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && bulkTagInput.trim()) {
+                      e.preventDefault();
+                      const incoming = bulkTagInput.split(',').map(t => t.trim()).filter(Boolean);
+                      if (incoming.length > 0) {
+                        setQuestions(prev => prev.map(q => {
+                          const existing = String(q.subtopicTags || '').split(',').map(t => t.trim()).filter(Boolean);
+                          const merged = Array.from(new Set([...existing, ...incoming])).join(', ').slice(0, 500);
+                          return { ...q, subtopicTags: merged };
+                        }));
+                        setBulkTagInput('');
+                      }
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  disabled={!bulkTagInput.trim()}
+                  onClick={() => {
+                    const incoming = bulkTagInput.split(',').map(t => t.trim()).filter(Boolean);
+                    if (incoming.length > 0) {
+                      setQuestions(prev => prev.map(q => {
+                        const existing = String(q.subtopicTags || '').split(',').map(t => t.trim()).filter(Boolean);
+                        const merged = Array.from(new Set([...existing, ...incoming])).join(', ').slice(0, 500);
+                        return { ...q, subtopicTags: merged };
+                      }));
+                      setBulkTagInput('');
+                    }
+                  }}
+                  className="px-2 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold disabled:opacity-40 cursor-pointer"
+                >
+                  Apply All
+                </button>
+              </div>
               <div className="flex items-center space-x-2 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl">
               <span className="text-[10px] font-bold text-slate-600 uppercase">Set Marks for All:</span>
               <input
@@ -2651,6 +2699,7 @@ interface QuestionEditorActions {
   handleSetCorrectOption: (qId: string, correctOptionId: string) => void;
   handleToggleCorrectOptionMultiple: (qId: string, optId: string) => void;
   handleUpdateExplanation: (qId: string, exp: string) => void;
+  handleUpdateSubtopicTags: (qId: string, tagsStr: string) => void;
   handleAiGenerateExplanation: (q: ParsedQuestion) => Promise<void>;
   handleImageFileUpload: (qId: string, file: File) => void;
   handleDeleteQuestion: (id: string) => void;
@@ -3162,7 +3211,121 @@ const QuestionEditorCard = React.memo<QuestionEditorCardProps>(({ q, qIndex, act
           className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900 placeholder-slate-400 font-medium focus:border-indigo-500 focus:bg-white focus:outline-none"
         />
       </div>
+
+      {/* Subtopic Tags Field (Visible & Editable per question for 0ms Topic Practice) */}
+      <QuestionSubtopicTagsBar
+        tagsString={q.subtopicTags || ''}
+        onChange={(next) => actions.handleUpdateSubtopicTags(q.tempId || '', next)}
+      />
     </div>
   );
 });
 QuestionEditorCard.displayName = 'QuestionEditorCard';
+
+const QUICK_LIS_TAGS = [
+  'DDC',
+  'Colon Classification',
+  'UDC',
+  'MARC 21',
+  'Five Laws',
+  'Koha',
+  'DSpace',
+  'Bibliometrics',
+  'Library Legislation',
+  'Reference Service',
+  'UGC NET Paper 1',
+];
+
+const QuestionSubtopicTagsBar: React.FC<{
+  tagsString: string;
+  onChange: (next: string) => void;
+}> = React.memo(({ tagsString, onChange }) => {
+  const [draft, setDraft] = useState('');
+  const tags = useMemo(
+    () => tagsString.split(',').map((t) => t.trim()).filter(Boolean),
+    [tagsString]
+  );
+
+  const addTags = (raw: string) => {
+    const incoming = raw.split(',').map((t) => t.trim()).filter(Boolean);
+    if (incoming.length === 0) return;
+    const seen = new Set(tags.map((t) => t.toLowerCase()));
+    const next = [...tags];
+    for (const item of incoming) {
+      if (!seen.has(item.toLowerCase())) {
+        seen.add(item.toLowerCase());
+        next.push(item);
+      }
+    }
+    onChange(next.join(', ').slice(0, 500));
+  };
+
+  const removeTag = (target: string) => {
+    onChange(tags.filter((t) => t.toLowerCase() !== target.toLowerCase()).join(', '));
+  };
+
+  return (
+    <div className="pt-2 space-y-1.5 border-t border-slate-100">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <label className="text-[11px] font-bold text-slate-600 flex items-center gap-1">
+          <Tag className="w-3.5 h-3.5 text-emerald-600" />
+          <span>Subtopic Tags (Used by Custom Topic Practice — {tags.length} tag{tags.length === 1 ? '' : 's'})</span>
+        </label>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5 p-2 rounded-xl bg-slate-50 border border-slate-200">
+        {tags.map((t) => (
+          <span
+            key={t}
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-semibold"
+          >
+            <span>{t}</span>
+            <button
+              type="button"
+              onClick={() => removeTag(t)}
+              className="hover:text-rose-600 cursor-pointer"
+              title={`Remove "${t}"`}
+            >
+              <X className="w-3 h-3" />
+            </button>
+          </span>
+        ))}
+        <input
+          type="text"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if ((e.key === 'Enter' || e.key === ',') && draft.trim()) {
+              e.preventDefault();
+              addTags(draft);
+              setDraft('');
+            }
+          }}
+          onBlur={() => {
+            if (draft.trim()) {
+              addTags(draft);
+              setDraft('');
+            }
+          }}
+          placeholder="Type tag & press Enter (e.g. DDC, Melvil Dewey)..."
+          className="flex-1 min-w-[160px] bg-transparent text-xs text-slate-800 placeholder-slate-400 focus:outline-none px-1 py-0.5"
+        />
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1">
+        <span className="text-[10px] font-semibold text-slate-400 mr-1">Quick add:</span>
+        {QUICK_LIS_TAGS.filter((qt) => !tags.some((t) => t.toLowerCase() === qt.toLowerCase())).slice(0, 7).map((qt) => (
+          <button
+            key={qt}
+            type="button"
+            onClick={() => addTags(qt)}
+            className="px-2 py-0.5 rounded-md bg-white hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 text-[10.5px] font-medium text-slate-600 hover:text-emerald-800 transition-colors cursor-pointer"
+          >
+            + {qt}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+});
+QuestionSubtopicTagsBar.displayName = 'QuestionSubtopicTagsBar';

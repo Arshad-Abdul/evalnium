@@ -11,6 +11,8 @@ import {
   Activity,
   Tag,
   Square,
+  Search,
+  Check,
 } from 'lucide-react';
 import {
   DEFAULT_AI_SETTINGS,
@@ -32,11 +34,66 @@ export const AiStudioManager: React.FC = () => {
   const [testing, setTesting] = useState<boolean>(false);
   const [testMsg, setTestMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
-  // Layer A: Bank Subtopic Auto-Tagger state
-  const [tagStats, setTagStats] = useState<{ totalQuestions: number; taggedQuestions: number; untaggedQuestions: number } | null>(null);
+  // Layer A: Bank Subtopic Auto-Tagger & Tag Explorer state
+  const [tagStats, setTagStats] = useState<{
+    totalQuestions: number;
+    taggedQuestions: number;
+    untaggedQuestions: number;
+    topTags?: Array<{ tag: string; count: number }>;
+  } | null>(null);
   const [tagging, setTagging] = useState<boolean>(false);
   const [tagMsg, setTagMsg] = useState<string | null>(null);
   const stopTagRef = useRef<boolean>(false);
+
+  const [selectedInspectTag, setSelectedInspectTag] = useState<string>('');
+  const [inspectQuery, setInspectQuery] = useState<string>('');
+  const [inspectRows, setInspectRows] = useState<Array<{ id: string; quizTitle: string; questionText: string; subtopicTags: string }>>([]);
+  const [inspectLoading, setInspectLoading] = useState<boolean>(false);
+  const [editingTagsMap, setEditingTagsMap] = useState<Record<string, string>>({});
+  const [savingTagId, setSavingTagId] = useState<string | null>(null);
+  const [savedTagId, setSavedTagId] = useState<string | null>(null);
+
+  const loadInspectQuestions = async (tagVal: string, qVal: string) => {
+    setInspectLoading(true);
+    try {
+      const params = new URLSearchParams();
+      if (tagVal) params.set('tag', tagVal);
+      if (qVal) params.set('q', qVal);
+      const res = await fetch(`${getApiBase()}/admin/ai-subtopic-questions?${params.toString()}`, { credentials: 'include' });
+      if (res.ok) {
+        const d = await res.json();
+        const list = Array.isArray(d.questions) ? d.questions : [];
+        setInspectRows(list);
+        const map: Record<string, string> = {};
+        for (const item of list) map[item.id] = item.subtopicTags || '';
+        setEditingTagsMap(map);
+      }
+    } catch { /* ignore */ } finally {
+      setInspectLoading(false);
+    }
+  };
+
+  const handleSaveInlineTag = async (qId: string) => {
+    setSavingTagId(qId);
+    try {
+      const res = await fetch(`${getApiBase()}/admin/ai-subtopic-questions/${encodeURIComponent(qId)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ subtopicTags: editingTagsMap[qId] || '' }),
+      });
+      if (res.ok) {
+        const d = await res.json();
+        setInspectRows((prev) => prev.map((r) => (r.id === qId ? { ...r, subtopicTags: d.subtopicTags } : r)));
+        setEditingTagsMap((prev) => ({ ...prev, [qId]: d.subtopicTags }));
+        setSavedTagId(qId);
+        setTimeout(() => setSavedTagId((curr) => (curr === qId ? null : curr)), 1800);
+        fetchTagStats();
+      }
+    } catch { /* ignore */ } finally {
+      setSavingTagId(null);
+    }
+  };
 
   const fetchTagStats = async () => {
     try {
@@ -429,6 +486,124 @@ export const AiStudioManager: React.FC = () => {
 
         {tagMsg && (
           <p className="text-xs font-semibold text-slate-700">{tagMsg}</p>
+        )}
+
+        {/* Tag Explorer: Top Tags Distribution + Inline Question Tag Inspector */}
+        {tagStats && (tagStats.topTags?.length || 0) > 0 && (
+          <div className="pt-3 border-t border-slate-100 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                Top Subtopic Tags (Click any tag to inspect or edit questions)
+              </span>
+              <div className="flex items-center gap-1.5">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={inspectQuery}
+                    onChange={(e) => setInspectQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') loadInspectQuestions(selectedInspectTag, inspectQuery.trim());
+                    }}
+                    placeholder="Search questions or tags..."
+                    className="pl-7 pr-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800 w-52 focus:outline-none focus:border-blue-600"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => loadInspectQuestions(selectedInspectTag, inspectQuery.trim())}
+                  className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
+                >
+                  Inspect
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {(tagStats.topTags || []).map((item) => {
+                const isActive = selectedInspectTag.toLowerCase() === item.tag.toLowerCase();
+                return (
+                  <button
+                    key={item.tag}
+                    type="button"
+                    onClick={() => {
+                      const nextTag = isActive ? '' : item.tag;
+                      setSelectedInspectTag(nextTag);
+                      if (nextTag) {
+                        loadInspectQuestions(nextTag, inspectQuery.trim());
+                      } else {
+                        setInspectRows([]);
+                      }
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer ${
+                      isActive
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                    }`}
+                  >
+                    <span>{item.tag}</span>
+                    <span className={`font-mono text-[10px] px-1 rounded ${isActive ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'}`}>
+                      {item.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {inspectLoading && (
+              <p className="text-xs text-slate-500 py-2">Loading tagged questions...</p>
+            )}
+
+            {!inspectLoading && inspectRows.length > 0 && (
+              <div className="border border-slate-200 rounded-xl overflow-hidden">
+                <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-[11px] font-semibold text-slate-600">
+                  <span>
+                    Showing {inspectRows.length} questions {selectedInspectTag ? `for "${selectedInspectTag}"` : ''}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => { setSelectedInspectTag(''); setInspectRows([]); }}
+                    className="text-slate-500 hover:text-slate-900 cursor-pointer"
+                  >
+                    Close Preview
+                  </button>
+                </div>
+                <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto">
+                  {inspectRows.map((row) => (
+                    <div key={row.id} className="p-3 space-y-1.5 bg-white text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="font-semibold text-slate-900 leading-snug">{row.questionText}</p>
+                        <span className="text-[10px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded shrink-0 max-w-[180px] truncate">
+                          {row.quizTitle}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={editingTagsMap[row.id] ?? row.subtopicTags}
+                          onChange={(e) => setEditingTagsMap((prev) => ({ ...prev, [row.id]: e.target.value }))}
+                          placeholder="Comma-separated tags (e.g. DDC, Dewey Decimal)"
+                          className="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-blue-600"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleSaveInlineTag(row.id)}
+                          disabled={savingTagId === row.id}
+                          className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold inline-flex items-center gap-1 disabled:opacity-50 cursor-pointer shrink-0"
+                        >
+                          {savedTagId === row.id ? (
+                            <><Check className="w-3 h-3 text-emerald-400" /> Saved</>
+                          ) : (
+                            <span>{savingTagId === row.id ? 'Saving...' : 'Save'}</span>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
         )}
       </div>
 

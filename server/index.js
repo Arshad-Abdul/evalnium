@@ -9526,13 +9526,91 @@ app.get("/api/admin/ai-subtopic-stats", authenticateAdmin, async (req, res) => {
        INNER JOIN quizzes qz ON qz.id = q.quiz_id
        WHERE qz.is_published = 1`
     );
+    const [tagRows] = await pool.query(
+      `SELECT q.subtopic_tags
+       FROM questions q
+       INNER JOIN quizzes qz ON qz.id = q.quiz_id
+       WHERE qz.is_published = 1 AND q.subtopic_tags IS NOT NULL AND TRIM(q.subtopic_tags) != ""`
+    );
+    const freqMap = new Map();
+    const displayMap = new Map();
+    for (const r of tagRows) {
+      const parts = String(r.subtopic_tags || "").split(",").map((t) => t.trim()).filter(Boolean);
+      const seenInQ = new Set();
+      for (const rawTag of parts) {
+        const key = rawTag.toLowerCase();
+        if (seenInQ.has(key)) continue;
+        seenInQ.add(key);
+        freqMap.set(key, (freqMap.get(key) || 0) + 1);
+        if (!displayMap.has(key)) displayMap.set(key, rawTag);
+      }
+    }
+    const topTags = Array.from(freqMap.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 30)
+      .map(([k, count]) => ({ tag: displayMap.get(k) || k, count }));
+
     const totalQuestions = Number(rows[0]?.totalQuestions || 0);
     const taggedQuestions = Number(rows[0]?.taggedQuestions || 0);
     return res.json({
       totalQuestions,
       taggedQuestions,
       untaggedQuestions: Math.max(0, totalQuestions - taggedQuestions),
+      topTags,
     });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.get("/api/admin/ai-subtopic-questions", authenticateAdmin, async (req, res) => {
+  try {
+    const tag = String(req.query?.tag || "").trim().slice(0, 120);
+    const qText = String(req.query?.q || "").trim().slice(0, 120);
+    const where = ["qz.is_published = 1"];
+    const params = [];
+    if (tag) {
+      where.push("LOWER(COALESCE(q.subtopic_tags, \x27\x27)) LIKE ?");
+      params.push(`%${tag.toLowerCase()}%`);
+    }
+    if (qText) {
+      where.push("(LOWER(COALESCE(q.question_english, q.question_text, \x27\x27)) LIKE ? OR LOWER(COALESCE(q.subtopic_tags, \x27\x27)) LIKE ? OR LOWER(COALESCE(qz.title, \x27\x27)) LIKE ?)");
+      const lk = `%${qText.toLowerCase()}%`;
+      params.push(lk, lk, lk);
+    }
+    const [rows] = await pool.query(
+      `SELECT q.id, q.quiz_id, q.question_english, q.question_text, q.subtopic_tags, qz.title AS quiz_title
+       FROM questions q
+       INNER JOIN quizzes qz ON qz.id = q.quiz_id
+       WHERE ${where.join(" AND ")}
+       ORDER BY q.id DESC
+       LIMIT 50`,
+      params
+    );
+    return res.json({
+      questions: rows.map((r) => ({
+        id: r.id,
+        quizId: r.quiz_id,
+        quizTitle: r.quiz_title || "Quiz",
+        questionText: String(r.question_english || r.question_text || "").replace(/\s+/g, " ").slice(0, 220),
+        subtopicTags: String(r.subtopic_tags || ""),
+      })),
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.put("/api/admin/ai-subtopic-questions/:questionId", authenticateAdmin, async (req, res) => {
+  try {
+    const qId = String(req.params.questionId || "").trim();
+    const rawTags = String(req.body?.subtopicTags || "");
+    const cleanTags = Array.from(
+      new Set(rawTags.split(",").map((t) => t.trim()).filter(Boolean))
+    ).join(", ").slice(0, 500);
+    await pool.query("UPDATE questions SET subtopic_tags = ? WHERE id = ?", [cleanTags || null, qId]);
+    invalidateQuestionBankCache();
+    return res.json({ success: true, id: qId, subtopicTags: cleanTags });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
