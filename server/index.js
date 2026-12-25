@@ -1123,6 +1123,9 @@ async function initDatabase(retryCount = 0) {
         INDEX idx_ai_usage_created (created_at)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
     `);
+    try { await pool.query("ALTER TABLE ai_usage_logs ADD COLUMN request_payload_json MEDIUMTEXT DEFAULT NULL"); } catch { }
+    try { await pool.query("ALTER TABLE ai_usage_logs ADD COLUMN response_payload_json MEDIUMTEXT DEFAULT NULL"); } catch { }
+    try { await pool.query("ALTER TABLE ai_usage_logs ADD COLUMN quota_exempt TINYINT(1) DEFAULT 0"); } catch { }
 
     await pool.query(`
       CREATE TABLE IF NOT EXISTS user_notifications_state (
@@ -7752,6 +7755,9 @@ const DEFAULT_AI_SETTINGS = {
   dailyMockInterviewLimit: 2,
   mockInterviewQuestionCount: 5,
   enableMockInterviewWebSearch: false,
+  enableCareerCounselor: true,
+  dailyCareerCounselorLimit: 3,
+  enableCareerWebSearch: false,
   enableQuestionTutor: true,
   enableWeaknessPlan: true,
   enableJobEligibility: true,
@@ -7769,6 +7775,7 @@ function sanitizeAiSettings(raw) {
   const maxQNum = Number(src.maxTopicPracticeQuestions);
   const mockLimitNum = Number(src.dailyMockInterviewLimit);
   const mockQCountNum = Number(src.mockInterviewQuestionCount);
+  const careerLimitNum = Number(src.dailyCareerCounselorLimit);
   return {
     enabled: src.enabled !== false,
     model: ['gemini-3-flash-preview', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'].includes(src.model) ? src.model : 'gemini-3-flash-preview',
@@ -7781,6 +7788,9 @@ function sanitizeAiSettings(raw) {
     dailyMockInterviewLimit: Number.isFinite(mockLimitNum) ? Math.min(50, Math.max(1, Math.round(mockLimitNum))) : 2,
     mockInterviewQuestionCount: Number.isFinite(mockQCountNum) ? Math.min(15, Math.max(1, Math.round(mockQCountNum))) : 5,
     enableMockInterviewWebSearch: src.enableMockInterviewWebSearch === true,
+    enableCareerCounselor: src.enableCareerCounselor !== false,
+    dailyCareerCounselorLimit: Number.isFinite(careerLimitNum) ? Math.min(50, Math.max(1, Math.round(careerLimitNum))) : 3,
+    enableCareerWebSearch: src.enableCareerWebSearch === true,
     enableQuestionTutor: src.enableQuestionTutor !== false,
     enableWeaknessPlan: src.enableWeaknessPlan !== false,
     enableJobEligibility: src.enableJobEligibility !== false,
@@ -7826,7 +7836,7 @@ function maskApiKey(k) {
 async function checkStudentAiQuota(email, limit, isAdmin = false) {
   const todayPrefix = new Date().toISOString().slice(0, 10);
   const [rows] = await pool.query(
-    "SELECT COUNT(*) AS cnt FROM ai_usage_logs WHERE actor_email = ? AND cached = 0 AND created_at LIKE ?",
+    "SELECT COUNT(*) AS cnt FROM ai_usage_logs WHERE actor_email = ? AND cached = 0 AND COALESCE(quota_exempt, 0) = 0 AND created_at LIKE ?",
     [email, `${todayPrefix}%`]
   );
   const used = Number(rows[0]?.cnt || 0);
@@ -7836,11 +7846,30 @@ async function checkStudentAiQuota(email, limit, isAdmin = false) {
   return { used, allowed: used < limit, remaining: Math.max(0, limit - used), isAdminBypass: false };
 }
 
-async function logAiUsage({ feature, actorEmail, actorRole, model, cached, promptSummary }) {
+let lastAiExchangeCapture = { at: 0, req: null, res: null };
+
+async function logAiUsage({ feature, actorEmail, actorRole, model, cached, promptSummary, requestPayload, responsePayload }) {
   try {
+    const recent = Date.now() - lastAiExchangeCapture.at < 8000 ? lastAiExchangeCapture : null;
+    const reqJson = requestPayload !== undefined
+      ? JSON.stringify(requestPayload)
+      : (recent?.req ? JSON.stringify(recent.req) : null);
+    const resJson = responsePayload !== undefined
+      ? JSON.stringify(responsePayload)
+      : (recent?.res ? JSON.stringify(recent.res) : null);
     await pool.query(
-      'INSERT INTO ai_usage_logs (feature, actor_email, actor_role, model, cached, prompt_summary, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [feature, actorEmail || 'admin', actorRole || 'student', model || 'gemini-2.5-flash', cached ? 1 : 0, String(promptSummary || '').slice(0, 240), new Date().toISOString()]
+      'INSERT INTO ai_usage_logs (feature, actor_email, actor_role, model, cached, prompt_summary, request_payload_json, response_payload_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [
+        feature,
+        actorEmail || 'admin',
+        actorRole || 'student',
+        model || 'gemini-3-flash-preview',
+        cached ? 1 : 0,
+        String(promptSummary || '').slice(0, 240),
+        reqJson ? reqJson.slice(0, 120000) : null,
+        resJson ? resJson.slice(0, 120000) : null,
+        new Date().toISOString(),
+      ]
     );
   } catch { /* non-blocking */ }
 }
@@ -7854,7 +7883,9 @@ async function getAiCache(cacheKey, maxAgeMs = null) {
       if (Number.isFinite(age) && age > maxAgeMs) return null;
     }
     pool.query('UPDATE ai_cache SET hit_count = hit_count + 1 WHERE cache_key = ?', [cacheKey]).catch(() => {});
-    return JSON.parse(rows[0].response_json);
+    const parsedCached = JSON.parse(rows[0].response_json);
+    lastAiExchangeCapture = { at: Date.now(), req: { cacheKey, source: 'ai_cache' }, res: parsedCached };
+    return parsedCached;
   } catch {
     return null;
   }
@@ -7934,16 +7965,20 @@ async function callGeminiJson({ systemInstruction, userPrompt, model, useWebSear
     throw new Error("Gemini returned an empty response.");
   }
   const cleaned = rawText.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
+  let finalParsed;
   try {
-    return JSON.parse(cleaned);
+    finalParsed = JSON.parse(cleaned);
   } catch {
     const firstBrace = cleaned.indexOf("{");
     const lastBrace = cleaned.lastIndexOf("}");
     if (firstBrace !== -1 && lastBrace > firstBrace) {
-      return JSON.parse(cleaned.slice(firstBrace, lastBrace + 1));
+      finalParsed = JSON.parse(cleaned.slice(firstBrace, lastBrace + 1));
+    } else {
+      throw new Error("Gemini returned non-JSON response.");
     }
-    throw new Error("Gemini returned non-JSON response.");
   }
+  lastAiExchangeCapture = { at: Date.now(), req: { model: activeModel, useWebSearch: Boolean(useWebSearch), userPrompt: String(userPrompt || '').slice(0, 8000) }, res: finalParsed };
+  return finalParsed;
 }
 
 const aiStudentLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 20, message: 'Too many AI requests. Please wait a moment.' });
@@ -8411,6 +8446,7 @@ app.post('/api/ai/job-eligibility', aiStudentLimiter, async (req, res) => {
 
     const parsed = await callGeminiJson({
       model: settings.model,
+      useWebSearch: Boolean(settings.enableCareerWebSearch),
       systemInstruction: `You are a strict, accurate Indian Government Library & Information Science (LIS) recruitment eligibility auditor (IIT/NIT/AIIMS/KVS/NVS/DSSSB/Central Univ).
 CRITICAL GROUNDING RULE: Evaluate strictly based on the provided official job fields below. Apply standard Central Govt age relaxation rules (OBC-NCL +3 yrs, SC/ST +5 yrs, PwBD +10 yrs) ONLY when age_limit is mentioned. Never invent requirements not in the notification — if a detail (like exact minimum percentage or experience pay level) is not explicitly stated, mark its clause status as "verify" and tell the candidate to confirm in the official PDF.
 Return STRICT JSON:
@@ -9564,11 +9600,19 @@ app.post('/api/ai/career-counselor', aiStudentLimiter, async (req, res) => {
   }
   try {
     const settings = await getAiSettings();
-    if (!settings.enabled || !settings.enableJobEligibility) {
-      return res.status(403).json({ error: 'AI Career Advisor is currently paused by the administrator.' });
+    if (!settings.enabled || !settings.enableCareerCounselor) {
+      return res.status(403).json({ error: 'AI Career Counselor is currently paused by the administrator.' });
     }
     const normEmail = String(candidate.email).toLowerCase().trim();
     const isAdmin = isAdminAuthenticatedRequest(req) || candidate.role === "admin";
+    const todayPrefix = new Date().toISOString().slice(0, 10);
+    const [ccUsedRows] = await pool.query(
+      "SELECT COUNT(*) AS cnt FROM ai_career_sessions WHERE user_email = ? AND created_at LIKE ?",
+      [normEmail, `${todayPrefix}%`]
+    );
+    if (!isAdmin && Number(ccUsedRows[0]?.cnt || 0) >= settings.dailyCareerCounselorLimit) {
+      return res.status(429).json({ error: `Daily Career Counselor limit reached (${settings.dailyCareerCounselorLimit}/day). Review your saved reports or ask a follow-up below.` });
+    }
     const quota = await checkStudentAiQuota(normEmail, settings.dailyLimitPerStudent, isAdmin);
     if (!quota.allowed) {
       return res.status(429).json({ error: `Daily AI limit reached (${settings.dailyLimitPerStudent}/day). Your past counseling reports remain saved below.` });
@@ -9630,8 +9674,11 @@ app.post('/api/ai/career-counselor', aiStudentLimiter, async (req, res) => {
       ? 'Write all text in clear, practical Hindi (Devanagari) with standard LIS/exam terms in English brackets.'
       : 'Write in clear, encouraging, practical Indian academic career-counselor English.';
 
-    const parsed = await callGeminiJson({
+    const ccSharedKey = `career_adv:${profile.degree.toLowerCase()}:${profile.hasNet ? 1 : 0}:${profile.hasPhd ? 1 : 0}:${profile.experienceYears.toLowerCase()}:${profile.preferredSector.toLowerCase()}:${profile.targetLocation.toLowerCase()}:${profile.language}:${attemptsCount > 0 ? normEmail : 'shared'}:${crypto.createHash('md5').update(question.toLowerCase()).digest('hex').slice(0, 12)}`;
+    const cachedCareer = await getAiCache(ccSharedKey, 7 * 24 * 60 * 60 * 1000);
+    const parsed = cachedCareer || await callGeminiJson({
       model: settings.model,
+      useWebSearch: Boolean(settings.enableCareerWebSearch),
       systemInstruction: `You are a senior Indian Library & Information Science (LIS) Career Counselor (UGC NET/JRF, KVS/NVS/DSSSB/EMRS Librarian, IIT/NIT/AIIMS/Central University Assistant/Deputy Librarian, Library Trainee, Koha/DSpace/AI skills). ${langRule} Return STRICT JSON with keys:
 "headline" (short 1-line summary),
 "detailedAdvice" (well-structured 3-5 sentence direct answer to their question),
@@ -9681,7 +9728,10 @@ ${jobsContext || 'None currently listed'}`,
       [normEmail, candidate.name || 'Student', JSON.stringify(profile), question, JSON.stringify(responseObj), settings.model, nowIso]
     );
 
-    await logAiUsage({ feature: 'career_counselor', actorEmail: normEmail, actorRole: 'student', model: settings.model, cached: false, promptSummary: question.slice(0, 120) });
+    if (!cachedCareer) {
+      await setAiCache(ccSharedKey, 'career_counselor', settings.model, parsed);
+    }
+    await logAiUsage({ feature: 'career_counselor', actorEmail: normEmail, actorRole: isAdmin ? 'admin' : 'student', model: settings.model, cached: Boolean(cachedCareer), promptSummary: question.slice(0, 120), requestPayload: { profile, question }, responsePayload: responseObj });
 
     recordAuditLog({
       eventType: 'ai_career_counselor',
@@ -9719,8 +9769,8 @@ app.post("/api/ai/career-counselor/followup", aiStudentLimiter, async (req, res)
   }
   try {
     const settings = await getAiSettings();
-    if (!settings.enabled || !settings.enableJobEligibility) {
-      return res.status(403).json({ error: "AI Career Advisor is currently paused by the administrator." });
+    if (!settings.enabled || !settings.enableCareerCounselor) {
+      return res.status(403).json({ error: "AI Career Counselor is currently paused by the administrator." });
     }
     const normEmail = String(candidate.email).toLowerCase().trim();
     const isAdmin = isAdminAuthenticatedRequest(req) || candidate.role === "admin";
@@ -9758,6 +9808,7 @@ app.post("/api/ai/career-counselor/followup", aiStudentLimiter, async (req, res)
     const prevThread = followups.slice(-4).map((f, i) => `Follow-up ${i + 1} Q: ${f.question}\nA: ${f.answer}`).join("\n\n");
     const parsed = await callGeminiJson({
       model: settings.model,
+      useWebSearch: Boolean(settings.enableCareerWebSearch),
       systemInstruction: `You are continuing an Indian LIS Career Counseling session. ${langRule}
 Answer the candidate follow-up directly in 3-5 clear, actionable sentences. Never fabricate official rules — if something depends on a specific university/govt notification, explicitly say so.
 Return STRICT JSON: { "answer": "..." }`,
@@ -9915,7 +9966,10 @@ app.post("/api/ai/mock-interview/start", aiStudentLimiter, async (req, res) => {
       ? "Write all interview questions in clear Hindi (Devanagari) keeping standard LIS terms like Koha, MARC21, DDC, UDC, DSpace, RFID, OPAC in English."
       : "Write all interview questions in crisp, formal Indian academic interview-panel English.";
 
-    const parsed = await callGeminiJson({
+    const skillsSig = [...skills].map((s) => s.toLowerCase()).sort().join(',') + '|' + extraSkills.toLowerCase();
+    const miQsetCacheKey = `mock_qset:${(jobId || targetPost).toLowerCase()}:${interviewMode.toLowerCase()}:${qualification.toLowerCase()}:${language}:${qCount}:${crypto.createHash('md5').update(skillsSig).digest('hex').slice(0, 8)}`;
+    const cachedQset = await getAiCache(miQsetCacheKey, 7 * 24 * 60 * 60 * 1000);
+    const parsed = cachedQset || await callGeminiJson({
       model: settings.model,
       useWebSearch: Boolean(settings.enableMockInterviewWebSearch),
       systemInstruction: `You are the Chairperson of an Indian Library & Information Science (LIS) selection interview board (IIT/NIT/AIIMS/KVS/Central University/Research Institutes). ${langRule}
@@ -9953,7 +10007,10 @@ Candidate Extra Skills / Resume Highlights: ${extraSkills || "None"}${officialJo
       [normEmail, candidate.name || "Student", targetPost, interviewMode, language, JSON.stringify(profileObj), JSON.stringify(questions), questions.length * 10, "in_progress", settings.model, nowIso, nowIso]
     );
 
-    await logAiUsage({ feature: "mock_interview_start", actorEmail: normEmail, actorRole: "student", model: settings.model, cached: false, promptSummary: `${targetPost} (${interviewMode})`.slice(0, 120) });
+    if (!cachedQset && rawQs.length > 0) {
+      await setAiCache(miQsetCacheKey, 'mock_interview_start', settings.model, { questions: rawQs });
+    }
+    await logAiUsage({ feature: "mock_interview_start", actorEmail: normEmail, actorRole: isAdmin ? "admin" : "student", model: settings.model, cached: Boolean(cachedQset), promptSummary: `${targetPost} (${interviewMode})`.slice(0, 120), requestPayload: { jobId, targetPost, interviewMode, qualification, experience, skills, extraSkills, language }, responsePayload: { questions } });
 
     recordAuditLog({
       eventType: "ai_mock_interview",
@@ -10374,27 +10431,55 @@ app.post("/api/admin/ai-subtopic-merge", authenticateAdmin, async (req, res) => 
   }
 });
 
-// Admin Paginated AI Usage & Cache Logs
+// Admin Paginated AI Usage & Cache Logs + Full I/O Inspector + Per-User Analytics + Cache Quality Manager
 app.get("/api/admin/ai/logs", authenticateAdmin, async (req, res) => {
   try {
     const page = Math.max(1, Math.round(Number(req.query?.page) || 1));
     const limit = Math.min(50, Math.max(5, Math.round(Number(req.query?.limit) || 20)));
     const offset = (page - 1) * limit;
     const feature = String(req.query?.feature || "all").trim();
+    const email = String(req.query?.email || "").trim().toLowerCase();
+    const sourceFilter = String(req.query?.source || "all").trim();
 
-    const where = feature && feature !== "all" ? "WHERE feature = ?" : "";
-    const params = feature && feature !== "all" ? [feature] : [];
+    const conds = [];
+    const params = [];
+    if (feature && feature !== "all") {
+      conds.push("feature = ?");
+      params.push(feature);
+    }
+    if (email) {
+      conds.push("LOWER(actor_email) LIKE ?");
+      params.push(`%${email}%`);
+    }
+    if (sourceFilter === "cached") {
+      conds.push("cached = 1");
+    } else if (sourceFilter === "live") {
+      conds.push("cached = 0");
+    }
+    const whereSql = conds.length > 0 ? `WHERE ${conds.join(" AND ")}` : "";
 
-    const [[cntRows], [rows], [featRows]] = await Promise.all([
-      pool.query(`SELECT COUNT(*) AS cnt FROM ai_usage_logs ${where}`, params),
+    const [[cntRows], [rows], [featRows], [userRows]] = await Promise.all([
+      pool.query(`SELECT COUNT(*) AS cnt FROM ai_usage_logs ${whereSql}`, params),
       pool.query(
-        `SELECT id, feature, actor_email, actor_role, model, cached, prompt_summary, created_at
-         FROM ai_usage_logs ${where}
+        `SELECT id, feature, actor_email, actor_role, model, cached, quota_exempt, prompt_summary,
+                (request_payload_json IS NOT NULL OR response_payload_json IS NOT NULL) AS has_io,
+                created_at
+         FROM ai_usage_logs ${whereSql}
          ORDER BY id DESC
          LIMIT ? OFFSET ?`,
         [...params, limit, offset]
       ),
       pool.query("SELECT DISTINCT feature FROM ai_usage_logs ORDER BY feature ASC"),
+      pool.query(
+        `SELECT actor_email,
+                COUNT(*) AS totalCalls,
+                SUM(CASE WHEN cached = 1 THEN 1 ELSE 0 END) AS cachedCalls,
+                SUM(CASE WHEN cached = 0 THEN 1 ELSE 0 END) AS liveCalls
+         FROM ai_usage_logs
+         GROUP BY actor_email
+         ORDER BY totalCalls DESC
+         LIMIT 15`
+      ),
     ]);
 
     const total = Number(cntRows[0]?.cnt || 0);
@@ -10406,6 +10491,8 @@ app.get("/api/admin/ai/logs", authenticateAdmin, async (req, res) => {
         actorRole: r.actor_role,
         model: r.model,
         cached: Boolean(r.cached),
+        quotaExempt: Boolean(r.quota_exempt),
+        hasIo: Boolean(r.has_io),
         promptSummary: r.prompt_summary,
         createdAt: r.created_at,
       })),
@@ -10414,7 +10501,129 @@ app.get("/api/admin/ai/logs", authenticateAdmin, async (req, res) => {
       limit,
       totalPages: Math.max(1, Math.ceil(total / limit)),
       features: featRows.map((f) => f.feature).filter(Boolean),
+      topUsers: userRows.map((u) => ({
+        email: u.actor_email,
+        totalCalls: Number(u.totalCalls || 0),
+        cachedCalls: Number(u.cachedCalls || 0),
+        liveCalls: Number(u.liveCalls || 0),
+      })),
     });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.get("/api/admin/ai/logs/:id", authenticateAdmin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const [rows] = await pool.query("SELECT * FROM ai_usage_logs WHERE id = ? LIMIT 1", [id]);
+    if (rows.length === 0) return res.status(404).json({ error: "Log record not found." });
+    const r = rows[0];
+    let requestPayload = null;
+    let responsePayload = null;
+    try { requestPayload = r.request_payload_json ? JSON.parse(r.request_payload_json) : null; } catch { requestPayload = r.request_payload_json; }
+    try { responsePayload = r.response_payload_json ? JSON.parse(r.response_payload_json) : null; } catch { responsePayload = r.response_payload_json; }
+    return res.json({
+      id: r.id,
+      feature: r.feature,
+      actorEmail: r.actor_email,
+      actorRole: r.actor_role,
+      model: r.model,
+      cached: Boolean(r.cached),
+      promptSummary: r.prompt_summary,
+      requestPayload,
+      responsePayload,
+      createdAt: r.created_at,
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.post("/api/admin/ai/reset-user-quota", authenticateAdmin, async (req, res) => {
+  try {
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    if (!email) return res.status(400).json({ error: "User email is required." });
+    const todayPrefix = new Date().toISOString().slice(0, 10);
+    const [upd] = await pool.query(
+      "UPDATE ai_usage_logs SET quota_exempt = 1 WHERE LOWER(actor_email) = ? AND created_at LIKE ?",
+      [email, `${todayPrefix}%`]
+    );
+    recordAuditLog({
+      eventType: "ai_quota_reset",
+      severity: "info",
+      actorName: "Admin",
+      actorEmail: "admin",
+      actorRole: "admin",
+      actionTitle: `Reset Today AI Quota for ${email}`,
+      detailsText: `Exempted ${upd.affectedRows || 0} log entries from today quota (permanent logs preserved).`,
+      ipAddress: req.ip || "127.0.0.1",
+    });
+    return res.json({ success: true, email, exemptedRows: upd.affectedRows || 0 });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.get("/api/admin/ai/cache", authenticateAdmin, async (req, res) => {
+  try {
+    const page = Math.max(1, Math.round(Number(req.query?.page) || 1));
+    const limit = Math.min(50, Math.max(5, Math.round(Number(req.query?.limit) || 15)));
+    const offset = (page - 1) * limit;
+    const feature = String(req.query?.feature || "all").trim();
+    const q = String(req.query?.q || "").trim().toLowerCase();
+
+    const conds = [];
+    const params = [];
+    if (feature && feature !== "all") {
+      conds.push("feature = ?");
+      params.push(feature);
+    }
+    if (q) {
+      conds.push("(LOWER(cache_key) LIKE ? OR LOWER(response_json) LIKE ?)");
+      params.push(`%${q}%`, `%${q}%`);
+    }
+    const whereSql = conds.length > 0 ? `WHERE ${conds.join(" AND ")}` : "";
+
+    const [[cntRows], [rows]] = await Promise.all([
+      pool.query(`SELECT COUNT(*) AS cnt, COALESCE(SUM(hit_count), 0) AS totalHits FROM ai_cache ${whereSql}`, params),
+      pool.query(
+        `SELECT cache_key, feature, model, hit_count, response_json, created_at
+         FROM ai_cache ${whereSql}
+         ORDER BY hit_count DESC, created_at DESC
+         LIMIT ? OFFSET ?`,
+        [...params, limit, offset]
+      ),
+    ]);
+
+    const total = Number(cntRows[0]?.cnt || 0);
+    return res.json({
+      items: rows.map((r) => ({
+        cacheKey: r.cache_key,
+        feature: r.feature,
+        model: r.model,
+        hitCount: Number(r.hit_count || 0),
+        responsePreview: String(r.response_json || "").slice(0, 600),
+        responseFull: r.response_json,
+        createdAt: r.created_at,
+      })),
+      total,
+      totalHitsSaved: Number(cntRows[0]?.totalHits || 0),
+      page,
+      limit,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete("/api/admin/ai/cache", authenticateAdmin, async (req, res) => {
+  try {
+    const cacheKey = String(req.query?.key || req.body?.cacheKey || "").trim();
+    if (!cacheKey) return res.status(400).json({ error: "cacheKey is required." });
+    await pool.query("DELETE FROM ai_cache WHERE cache_key = ?", [cacheKey]);
+    return res.json({ success: true, deletedKey: cacheKey });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }

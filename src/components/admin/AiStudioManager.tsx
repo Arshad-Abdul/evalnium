@@ -16,6 +16,11 @@ import {
   ChevronLeft,
   ChevronRight,
   GitMerge,
+  Eye,
+  Trash2,
+  Database,
+  X,
+  RotateCcw,
 } from 'lucide-react';
 import {
   DEFAULT_AI_SETTINGS,
@@ -67,19 +72,55 @@ export const AiStudioManager: React.FC = () => {
   const [merging, setMerging] = useState<boolean>(false);
   const [mergeMsg, setMergeMsg] = useState<string | null>(null);
 
-  // Paginated AI Activity Logs state
+  // Paginated AI Activity Logs + Full I/O Inspector + Per-User Analytics + Cache Quality Manager
   const [logsPage, setLogsPage] = useState<number>(1);
   const [logsFeature, setLogsFeature] = useState<string>('all');
-  const [logsRows, setLogsRows] = useState<AdminAiOverview['recentLogs']>([]);
+  const [logsEmail, setLogsEmail] = useState<string>('');
+  const [logsSource, setLogsSource] = useState<string>('all');
+  const [logsRows, setLogsRows] = useState<Array<AdminAiOverview['recentLogs'][number] & { hasIo?: boolean; quotaExempt?: boolean }>>([]);
   const [logsTotal, setLogsTotal] = useState<number>(0);
   const [logsTotalPages, setLogsTotalPages] = useState<number>(1);
   const [logsFeaturesList, setLogsFeaturesList] = useState<string[]>([]);
+  const [topUsers, setTopUsers] = useState<Array<{ email: string; totalCalls: number; cachedCalls: number; liveCalls: number }>>([]);
   const [logsLoading, setLogsLoading] = useState<boolean>(false);
+  const [quotaResetMsg, setQuotaResetMsg] = useState<string | null>(null);
 
-  const fetchPaginatedLogs = async (pageNum = 1, feat = 'all') => {
+  // Full I/O Log Detail Modal
+  const [ioDetail, setIoDetail] = useState<{
+    id: number;
+    feature: string;
+    actorEmail: string;
+    model: string;
+    cached: boolean;
+    promptSummary: string;
+    requestPayload: unknown;
+    responsePayload: unknown;
+    createdAt: string;
+  } | null>(null);
+  const [ioLoading, setIoLoading] = useState<boolean>(false);
+
+  // Cached AI Knowledge Quality Explorer (ai_cache)
+  const [cacheItems, setCacheItems] = useState<Array<{
+    cacheKey: string;
+    feature: string;
+    model: string;
+    hitCount: number;
+    responsePreview: string;
+    responseFull: string;
+    createdAt: string;
+  }>>([]);
+  const [cachePage, setCachePage] = useState<number>(1);
+  const [cacheTotal, setCacheTotal] = useState<number>(0);
+  const [cacheHitsSaved, setCacheHitsSaved] = useState<number>(0);
+  const [cacheTotalPages, setCacheTotalPages] = useState<number>(1);
+  const [cacheSearch, setCacheSearch] = useState<string>('');
+  const [cacheLoading, setCacheLoading] = useState<boolean>(false);
+
+  const fetchPaginatedLogs = async (pageNum = 1, feat = logsFeature, emailVal = logsEmail, srcVal = logsSource) => {
     setLogsLoading(true);
     try {
-      const params = new URLSearchParams({ page: String(pageNum), limit: '20', feature: feat });
+      const params = new URLSearchParams({ page: String(pageNum), limit: '20', feature: feat, source: srcVal });
+      if (emailVal.trim()) params.set('email', emailVal.trim());
       const res = await fetch(`${getApiBase()}/admin/ai/logs?${params.toString()}`, { credentials: 'include' });
       if (res.ok) {
         const d = await res.json();
@@ -88,10 +129,73 @@ export const AiStudioManager: React.FC = () => {
         setLogsPage(Number(d.page || pageNum));
         setLogsTotalPages(Number(d.totalPages || 1));
         if (Array.isArray(d.features)) setLogsFeaturesList(d.features);
+        if (Array.isArray(d.topUsers)) setTopUsers(d.topUsers);
       }
     } catch { /* ignore */ } finally {
       setLogsLoading(false);
     }
+  };
+
+  const handleInspectLogIo = async (logId: number) => {
+    setIoLoading(true);
+    try {
+      const res = await fetch(`${getApiBase()}/admin/ai/logs/${logId}`, { credentials: 'include' });
+      if (res.ok) {
+        const d = await res.json();
+        setIoDetail(d);
+      }
+    } catch { /* ignore */ } finally {
+      setIoLoading(false);
+    }
+  };
+
+  const handleResetUserQuota = async (email: string) => {
+    if (!email.trim()) return;
+    setQuotaResetMsg(null);
+    try {
+      const res = await fetch(`${getApiBase()}/admin/ai/reset-user-quota`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ email: email.trim() }),
+      });
+      const d = await res.json();
+      if (res.ok) {
+        setQuotaResetMsg(`Today's AI quota reset for ${d.email} (${d.exemptedRows} entries exempted; permanent logs preserved).`);
+        fetchPaginatedLogs(logsPage, logsFeature, logsEmail, logsSource);
+      }
+    } catch { /* ignore */ }
+  };
+
+  const fetchCacheExplorer = async (pageNum = 1, qVal = cacheSearch) => {
+    setCacheLoading(true);
+    try {
+      const params = new URLSearchParams({ page: String(pageNum), limit: '12' });
+      if (qVal.trim()) params.set('q', qVal.trim());
+      const res = await fetch(`${getApiBase()}/admin/ai/cache?${params.toString()}`, { credentials: 'include' });
+      if (res.ok) {
+        const d = await res.json();
+        setCacheItems(Array.isArray(d.items) ? d.items : []);
+        setCacheTotal(Number(d.total || 0));
+        setCacheHitsSaved(Number(d.totalHitsSaved || 0));
+        setCachePage(Number(d.page || pageNum));
+        setCacheTotalPages(Number(d.totalPages || 1));
+      }
+    } catch { /* ignore */ } finally {
+      setCacheLoading(false);
+    }
+  };
+
+  const handleDeleteCacheItem = async (cacheKey: string) => {
+    try {
+      const res = await fetch(`${getApiBase()}/admin/ai/cache?key=${encodeURIComponent(cacheKey)}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      if (res.ok) {
+        fetchCacheExplorer(cachePage, cacheSearch);
+      }
+    } catch { /* ignore */ }
   };
 
   const loadInspectQuestions = async (tagVal: string, qVal: string, pageNum = 1) => {
@@ -186,7 +290,8 @@ export const AiStudioManager: React.FC = () => {
       setOverview(data);
       setForm(data.settings || DEFAULT_AI_SETTINGS);
       fetchTagStats();
-      fetchPaginatedLogs(1, logsFeature);
+      fetchPaginatedLogs(1, logsFeature, logsEmail, logsSource);
+      fetchCacheExplorer(1, cacheSearch);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to fetch AI Studio overview.');
     } finally {
@@ -488,6 +593,17 @@ export const AiStudioManager: React.FC = () => {
                 className="w-full px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
               />
             </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Daily Career Counselor Sessions / Student (1–50)</label>
+              <input
+                type="number"
+                min={1}
+                max={50}
+                value={form.dailyCareerCounselorLimit ?? 3}
+                onChange={(e) => setForm((p) => ({ ...p, dailyCareerCounselorLimit: Math.max(1, Math.min(50, Number(e.target.value) || 3)) }))}
+                className="w-full px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
+              />
+            </div>
           </div>
 
           <div className="space-y-2.5 pt-1">
@@ -496,6 +612,8 @@ export const AiStudioManager: React.FC = () => {
               { key: 'topicPracticeBankOnlyDefault', label: 'Topic Practice: Default to "Uploaded Bank Only" (₹0 Cost)' },
               { key: 'enableMockInterview', label: 'Student: AI Mock Interview Simulator' },
               { key: 'enableMockInterviewWebSearch', label: 'Mock Interview: Live Google Search Grounding (Authentic Institute Info)' },
+              { key: 'enableCareerCounselor', label: 'Student: AI Career Counselor (Dashboard)' },
+              { key: 'enableCareerWebSearch', label: 'Career Advisor & Eligibility: Live Google Search Grounding' },
               { key: 'enableQuestionTutor', label: 'Student: AI "Explain My Mistake" Question Tutor' },
               { key: 'enableWeaknessPlan', label: 'Student: AI Weakness Diagnosis & 7-Day Study Plan' },
               { key: 'enableJobEligibility', label: 'Student: AI Job Eligibility & Interview Prep Helper' },
@@ -847,53 +965,127 @@ export const AiStudioManager: React.FC = () => {
         })()}
       </div>
 
-      {/* Paginated AI Usage & Cache Logs */}
+      {/* Deep AI Activity & Full I/O Permanent Logs + Per-User Quota Controls */}
       <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-        <div className="px-4 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Activity className="w-4 h-4 text-slate-500" />
-            <h3 className="text-sm font-bold text-slate-900">AI Activity &amp; Cache Log ({logsTotal})</h3>
-          </div>
-          <div className="flex items-center gap-2 text-xs">
-            <select
-              value={logsFeature}
-              onChange={(e) => {
-                const nextFeat = e.target.value;
-                setLogsFeature(nextFeat);
-                fetchPaginatedLogs(1, nextFeat);
-              }}
-              className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 cursor-pointer"
-            >
-              <option value="all">All Features</option>
-              {logsFeaturesList.map((f) => (
-                <option key={f} value={f}>{f}</option>
-              ))}
-            </select>
-            {logsTotalPages > 1 && (
-              <div className="flex items-center gap-1">
+        <div className="px-4 py-3.5 border-b border-slate-100 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Activity className="w-4 h-4 text-slate-500" />
+              <h3 className="text-sm font-bold text-slate-900">Permanent AI Deep Logs &amp; User Inspector ({logsTotal})</h3>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <input
+                type="text"
+                value={logsEmail}
+                onChange={(e) => setLogsEmail(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') fetchPaginatedLogs(1, logsFeature, logsEmail, logsSource);
+                }}
+                placeholder="Filter by user email..."
+                className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800 w-44 focus:outline-none focus:border-blue-600"
+              />
+              <button
+                type="button"
+                onClick={() => fetchPaginatedLogs(1, logsFeature, logsEmail, logsSource)}
+                className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer"
+              >
+                Filter
+              </button>
+              {logsEmail.trim() && (
                 <button
                   type="button"
-                  disabled={logsPage <= 1 || logsLoading}
-                  onClick={() => fetchPaginatedLogs(logsPage - 1, logsFeature)}
-                  className="px-2 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                  onClick={() => handleResetUserQuota(logsEmail.trim())}
+                  className="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 font-bold inline-flex items-center gap-1 cursor-pointer"
+                  title="Reset today's daily quota for this email without deleting permanent logs"
                 >
-                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Reset Today&apos;s Quota</span>
                 </button>
-                <span className="font-mono text-[11px] text-slate-600 px-1">
-                  {logsPage}/{logsTotalPages}
-                </span>
-                <button
-                  type="button"
-                  disabled={logsPage >= logsTotalPages || logsLoading}
-                  onClick={() => fetchPaginatedLogs(logsPage + 1, logsFeature)}
-                  className="px-2 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
-                >
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            )}
+              )}
+              <select
+                value={logsSource}
+                onChange={(e) => {
+                  const nextSrc = e.target.value;
+                  setLogsSource(nextSrc);
+                  fetchPaginatedLogs(1, logsFeature, logsEmail, nextSrc);
+                }}
+                className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 cursor-pointer"
+              >
+                <option value="all">All Sources</option>
+                <option value="live">Live Gemini API</option>
+                <option value="cached">MySQL Cache (₹0)</option>
+              </select>
+              <select
+                value={logsFeature}
+                onChange={(e) => {
+                  const nextFeat = e.target.value;
+                  setLogsFeature(nextFeat);
+                  fetchPaginatedLogs(1, nextFeat, logsEmail, logsSource);
+                }}
+                className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 cursor-pointer"
+              >
+                <option value="all">All Features</option>
+                {logsFeaturesList.map((f) => (
+                  <option key={f} value={f}>{f}</option>
+                ))}
+              </select>
+              {logsTotalPages > 1 && (
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={logsPage <= 1 || logsLoading}
+                    onClick={() => fetchPaginatedLogs(logsPage - 1, logsFeature, logsEmail, logsSource)}
+                    className="px-2 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                  </button>
+                  <span className="font-mono text-[11px] text-slate-600 px-1">
+                    {logsPage}/{logsTotalPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={logsPage >= logsTotalPages || logsLoading}
+                    onClick={() => fetchPaginatedLogs(logsPage + 1, logsFeature, logsEmail, logsSource)}
+                    className="px-2 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
+
+          {topUsers.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+              <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400 mr-1">Top AI Users:</span>
+              {topUsers.slice(0, 8).map((u) => {
+                const active = logsEmail.trim().toLowerCase() === u.email.toLowerCase();
+                return (
+                  <button
+                    key={u.email}
+                    type="button"
+                    onClick={() => {
+                      const nextEmail = active ? '' : u.email;
+                      setLogsEmail(nextEmail);
+                      fetchPaginatedLogs(1, logsFeature, nextEmail, logsSource);
+                    }}
+                    className={`px-2 py-0.5 rounded-md border text-[11px] font-medium cursor-pointer transition-colors ${
+                      active
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                    }`}
+                  >
+                    <span>{u.email}</span>{' '}
+                    <span className="font-mono text-[10px] opacity-80">({u.totalCalls} · {u.cachedCalls} cached)</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {quotaResetMsg && <p className="text-xs font-semibold text-emerald-700">{quotaResetMsg}</p>}
         </div>
+
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 text-slate-500 border-b border-slate-100">
@@ -903,24 +1095,36 @@ export const AiStudioManager: React.FC = () => {
                 <th className="px-4 py-2.5 font-semibold">Summary</th>
                 <th className="px-4 py-2.5 font-semibold text-center">Source</th>
                 <th className="px-4 py-2.5 font-semibold">Time</th>
+                <th className="px-4 py-2.5 font-semibold text-right">Full I/O</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {logsLoading ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center text-slate-400">Loading AI logs...</td>
+                  <td colSpan={6} className="px-4 py-8 text-center text-slate-400">Loading AI logs...</td>
                 </tr>
               ) : logsRows.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
-                    No AI calls recorded yet.
+                  <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
+                    No AI calls match your current filter.
                   </td>
                 </tr>
               ) : (
                 logsRows.map((log) => (
                   <tr key={log.id} className="hover:bg-slate-50/70">
                     <td className="px-4 py-2.5 font-mono text-[11px] font-semibold text-slate-800">{log.feature}</td>
-                    <td className="px-4 py-2.5 text-slate-700">{log.actorEmail}</td>
+                    <td className="px-4 py-2.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLogsEmail(log.actorEmail);
+                          fetchPaginatedLogs(1, logsFeature, log.actorEmail, logsSource);
+                        }}
+                        className="text-slate-700 hover:text-blue-700 hover:underline cursor-pointer"
+                      >
+                        {log.actorEmail}
+                      </button>
+                    </td>
                     <td className="px-4 py-2.5 text-slate-600 max-w-xs truncate">{log.promptSummary}</td>
                     <td className="px-4 py-2.5 text-center">
                       <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold ${
@@ -932,6 +1136,16 @@ export const AiStudioManager: React.FC = () => {
                     <td className="px-4 py-2.5 text-slate-500 whitespace-nowrap">
                       {log.createdAt ? new Date(log.createdAt).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' }) : '—'}
                     </td>
+                    <td className="px-4 py-2.5 text-right">
+                      <button
+                        type="button"
+                        onClick={() => handleInspectLogIo(log.id)}
+                        className="px-2 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Eye className="w-3 h-3" />
+                        <span>Inspect</span>
+                      </button>
+                    </td>
                   </tr>
                 ))
               )}
@@ -939,6 +1153,173 @@ export const AiStudioManager: React.FC = () => {
           </table>
         </div>
       </div>
+
+      {/* Cached AI Knowledge Quality Manager (ai_cache Explorer — 100% Authenticity Control) */}
+      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+        <div className="px-4 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="flex items-center gap-2">
+              <Database className="w-4 h-4 text-emerald-600" />
+              <h3 className="text-sm font-bold text-slate-900">
+                Shared Cached AI Knowledge ({cacheTotal} stored · {cacheHitsSaved} repeat API calls saved)
+              </h3>
+            </div>
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              Reusable AI responses stored permanently in MySQL. Delete any entry below to force a fresh regeneration on the next request.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 text-xs">
+            <input
+              type="text"
+              value={cacheSearch}
+              onChange={(e) => setCacheSearch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') fetchCacheExplorer(1, cacheSearch);
+              }}
+              placeholder="Search cached answers..."
+              className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800 w-44 focus:outline-none focus:border-blue-600"
+            />
+            <button
+              type="button"
+              onClick={() => fetchCacheExplorer(1, cacheSearch)}
+              className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer"
+            >
+              Search
+            </button>
+            {cacheTotalPages > 1 && (
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  disabled={cachePage <= 1 || cacheLoading}
+                  onClick={() => fetchCacheExplorer(cachePage - 1, cacheSearch)}
+                  className="px-2 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+                <span className="font-mono text-[11px] text-slate-600 px-1">{cachePage}/{cacheTotalPages}</span>
+                <button
+                  type="button"
+                  disabled={cachePage >= cacheTotalPages || cacheLoading}
+                  onClick={() => fetchCacheExplorer(cachePage + 1, cacheSearch)}
+                  className="px-2 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+        <div className="divide-y divide-slate-100">
+          {cacheLoading ? (
+            <div className="px-4 py-6 text-center text-xs text-slate-400">Loading cached AI entries...</div>
+          ) : cacheItems.length === 0 ? (
+            <div className="px-4 py-6 text-center text-xs text-slate-400">No cached AI responses found.</div>
+          ) : (
+            cacheItems.map((item) => (
+              <div key={item.cacheKey} className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs hover:bg-slate-50/70">
+                <div className="min-w-0 space-y-1 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="px-2 py-0.5 rounded bg-slate-100 font-mono text-[11px] font-bold text-slate-800">{item.feature}</span>
+                    <span className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 font-mono text-[10.5px] font-bold text-emerald-700">
+                      {item.hitCount} hits saved
+                    </span>
+                    <span className="font-mono text-[11px] text-slate-400 truncate max-w-xs">{item.cacheKey}</span>
+                  </div>
+                  <p className="text-slate-600 font-mono text-[11px] line-clamp-2 break-all">{item.responsePreview}</p>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      let parsed: unknown = item.responseFull;
+                      try { parsed = JSON.parse(item.responseFull); } catch {}
+                      setIoDetail({
+                        id: 0,
+                        feature: item.feature,
+                        actorEmail: 'Shared Cache',
+                        model: item.model,
+                        cached: true,
+                        promptSummary: item.cacheKey,
+                        requestPayload: { cacheKey: item.cacheKey, hitCount: item.hitCount },
+                        responsePayload: parsed,
+                        createdAt: item.createdAt,
+                      });
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 cursor-pointer"
+                  >
+                    View Full
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteCacheItem(item.cacheKey)}
+                    className="p-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 cursor-pointer"
+                    title="Invalidate & delete cached response"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+
+      {/* Full Request & Response I/O Inspector Modal */}
+      {(ioDetail || ioLoading) && (
+        <div className="fixed inset-0 z-50 bg-slate-900/55 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-3xl w-full max-h-[88vh] flex flex-col overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h4 className="text-sm font-bold text-slate-900 truncate">
+                  {ioLoading ? 'Loading AI Record...' : `AI I/O Record · ${ioDetail?.feature} · ${ioDetail?.actorEmail}`}
+                </h4>
+                {ioDetail && (
+                  <p className="text-[11px] text-slate-500 font-mono truncate">
+                    Model: {ioDetail.model} · {ioDetail.cached ? 'Served from MySQL Cache (₹0)' : 'Live Gemini Call'} · {ioDetail.createdAt}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setIoDetail(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-200/70 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 overflow-y-auto space-y-4 text-xs">
+              {ioLoading ? (
+                <p className="text-slate-500">Fetching full payload from MySQL...</p>
+              ) : ioDetail ? (
+                <>
+                  <div className="space-y-1.5">
+                    <div className="font-bold uppercase tracking-wider text-[11px] text-slate-500">Summary / Key</div>
+                    <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 font-medium text-slate-800 break-words">
+                      {ioDetail.promptSummary || '—'}
+                    </div>
+                  </div>
+                  <div className="space-y-1.5">
+                    <div className="font-bold uppercase tracking-wider text-[11px] text-blue-700">Input / Prompt Payload</div>
+                    <pre className="p-3 rounded-xl bg-slate-900 text-slate-100 font-mono text-[11px] overflow-x-auto whitespace-pre-wrap max-h-60">
+                      {ioDetail.requestPayload
+                        ? JSON.stringify(ioDetail.requestPayload, null, 2)
+                        : 'Recorded prior to Full I/O logging upgrade (only summary available above).'}
+                    </pre>
+                  </div>
+                  <div className="space-y-1.5">
+                    <div className="font-bold uppercase tracking-wider text-[11px] text-emerald-700">Full AI Response Payload</div>
+                    <pre className="p-3 rounded-xl bg-slate-900 text-emerald-200 font-mono text-[11px] overflow-x-auto whitespace-pre-wrap max-h-80">
+                      {ioDetail.responsePayload
+                        ? JSON.stringify(ioDetail.responsePayload, null, 2)
+                        : 'No stored response payload for this older entry.'}
+                    </pre>
+                  </div>
+                </>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
