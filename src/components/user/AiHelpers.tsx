@@ -17,6 +17,9 @@ import {
   Layers,
   LayoutGrid,
   Lock,
+  Mic,
+  FileCheck2,
+  HelpCircle,
 } from 'lucide-react';
 import type {
   AiDoubtAssistResult,
@@ -292,24 +295,70 @@ export const AiStudyPlanCard: React.FC = () => {
 /* =========================================================================
    3. AI Job Eligibility & Interview Prep — Used in LisJobsPage Detail View
    ========================================================================= */
+const LIS_AUTOMATION_SKILLS = ['Koha', 'DSpace', 'MARC 21', 'RFID', 'PGDLAN', 'SOUL'];
+
 interface AiJobEligibilityCardProps {
   jobId: string;
+  jobTitle?: string;
+  jobOrganization?: string;
   onRequireAuth?: () => void;
+  onPracticeMockInterview?: (postLabel: string) => void;
   isAuthenticated: boolean;
 }
 
 export const AiJobEligibilityCard: React.FC<AiJobEligibilityCardProps> = ({
   jobId,
+  jobTitle,
+  jobOrganization,
   onRequireAuth,
+  onPracticeMockInterview,
   isAuthenticated,
 }) => {
   const [open, setOpen] = useState(false);
   const [degree, setDegree] = useState('MLIS');
+  const [marksDivision, setMarksDivision] = useState('60%+ (First Class)');
+  const [age, setAge] = useState('26');
+  const [category, setCategory] = useState('UR');
   const [hasNet, setHasNet] = useState(false);
+  const [hasPhd, setHasPhd] = useState(false);
   const [experienceYears, setExperienceYears] = useState('0');
+  const [skills, setSkills] = useState<string[]>(['Koha', 'MARC 21']);
+  const [quotaInfo, setQuotaInfo] = useState<{ remaining: number; limit: number; isAdminBypass?: boolean } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<AiJobEligibilityResult | null>(null);
+
+  useEffect(() => {
+    setResult(null);
+    setError(null);
+  }, [jobId]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    let active = true;
+    fetch(`${getApiBase()}/ai/career-profile`, { credentials: 'include' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!active || !d) return;
+        if (d.profile) {
+          if (d.profile.degree) setDegree(d.profile.degree);
+          if (d.profile.marksDivision) setMarksDivision(d.profile.marksDivision);
+          if (d.profile.age) setAge(String(d.profile.age));
+          if (d.profile.category) setCategory(d.profile.category);
+          setHasNet(Boolean(d.profile.hasNet));
+          setHasPhd(Boolean(d.profile.hasPhd));
+          if (d.profile.experienceYears !== undefined) setExperienceYears(String(d.profile.experienceYears));
+          if (Array.isArray(d.profile.skills)) setSkills(d.profile.skills);
+        }
+        if (d.quota) setQuotaInfo(d.quota);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [isAuthenticated]);
+
+  const toggleSkill = (sk: string) => {
+    setSkills((prev) => (prev.includes(sk) ? prev.filter((x) => x !== sk) : [...prev, sk]));
+  };
 
   const handleCheck = async () => {
     if (!isAuthenticated) {
@@ -323,11 +372,24 @@ export const AiJobEligibilityCard: React.FC<AiJobEligibilityCardProps> = ({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ jobId, degree, hasNet, experienceYears }),
+        body: JSON.stringify({
+          jobId,
+          degree,
+          marksDivision,
+          age,
+          category,
+          hasNet,
+          hasPhd,
+          experienceYears,
+          skills,
+        }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Could not evaluate eligibility.');
       setResult(json);
+      if (typeof json.remainingQuota === 'number') {
+        setQuotaInfo((prev) => prev ? { ...prev, remaining: json.remainingQuota } : prev);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to check eligibility.');
     } finally {
@@ -345,13 +407,20 @@ export const AiJobEligibilityCard: React.FC<AiJobEligibilityCardProps> = ({
           <h3 className="text-sm font-bold text-slate-900">Eligibility &amp; Interview Prep</h3>
         </div>
         {isAuthenticated ? (
-          <button
-            type="button"
-            onClick={() => setOpen((v) => !v)}
-            className="text-xs font-semibold text-indigo-600 hover:underline cursor-pointer shrink-0"
-          >
-            {open ? 'Hide' : 'Check Now'}
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {quotaInfo && (
+              <span className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[10px] font-mono font-semibold text-slate-600">
+                {quotaInfo.isAdminBypass ? 'Admin ∞' : `${quotaInfo.remaining}/${quotaInfo.limit} left`}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => setOpen((v) => !v)}
+              className="text-xs font-semibold text-indigo-600 hover:underline cursor-pointer"
+            >
+              {open ? 'Hide' : 'Check Now'}
+            </button>
+          </div>
         ) : (
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[10px] font-semibold text-slate-600 shrink-0">
             <Lock className="w-2.5 h-2.5" />
@@ -363,7 +432,7 @@ export const AiJobEligibilityCard: React.FC<AiJobEligibilityCardProps> = ({
       {!isAuthenticated ? (
         <div className="space-y-2.5">
           <p className="text-[11px] text-slate-500 leading-relaxed">
-            Match your DLIS / BLIS / MLIS / UGC NET profile against this vacancy and get likely interview &amp; skill-test questions.
+            Match your DLIS / BLIS / MLIS / UGC NET, Age, Category &amp; Automation Skills against this vacancy and get a clause-by-clause checklist + interview prep.
           </p>
           <button
             type="button"
@@ -378,7 +447,7 @@ export const AiJobEligibilityCard: React.FC<AiJobEligibilityCardProps> = ({
         <>
           {!open && (
             <p className="text-[11px] text-slate-500 leading-relaxed">
-              Verify your LIS degree eligibility against this post and get tailored interview questions.
+              Your career profile auto-saves. Get a clause-by-clause eligibility matrix (Age, Category, Marks, Experience) &amp; likely interview questions.
             </p>
           )}
 
@@ -400,29 +469,103 @@ export const AiJobEligibilityCard: React.FC<AiJobEligibilityCardProps> = ({
               </select>
             </div>
             <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Experience (Yrs)</label>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Marks / Division</label>
               <select
-                value={experienceYears}
-                onChange={(e) => setExperienceYears(e.target.value)}
+                value={marksDivision}
+                onChange={(e) => setMarksDivision(e.target.value)}
                 className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
               >
-                <option value="0">Fresher (0 yr)</option>
-                <option value="1">1–2 Years</option>
-                <option value="3">3–5 Years</option>
-                <option value="6">6+ Years</option>
+                <option value="60%+ (First Class)">60%+ (First Class)</option>
+                <option value="55%–59% (High Second)">55%–59%</option>
+                <option value="50%–54%">50%–54%</option>
+                <option value="Below 50%">Below 50%</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Age (Yrs)</label>
+              <input
+                type="number"
+                min={18}
+                max={65}
+                value={age}
+                onChange={(e) => setAge(e.target.value)}
+                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Category</label>
+              <select
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
+              >
+                <option value="UR">UR (General)</option>
+                <option value="OBC-NCL">OBC-NCL (+3y)</option>
+                <option value="EWS">EWS</option>
+                <option value="SC">SC (+5y)</option>
+                <option value="ST">ST (+5y)</option>
+                <option value="PwBD">PwBD (+10y)</option>
               </select>
             </div>
           </div>
 
-          <label className="flex items-center gap-2 cursor-pointer text-slate-700 font-medium">
-            <input
-              type="checkbox"
-              checked={hasNet}
-              onChange={(e) => setHasNet(e.target.checked)}
-              className="rounded border-slate-300 text-indigo-600"
-            />
-            <span>UGC NET / State SET Qualified</span>
-          </label>
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1">Relevant Library Experience</label>
+            <select
+              value={experienceYears}
+              onChange={(e) => setExperienceYears(e.target.value)}
+              className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
+            >
+              <option value="0">Fresher (0 yr)</option>
+              <option value="1">1–2 Years</option>
+              <option value="3">3–5 Years</option>
+              <option value="6">6+ Years</option>
+            </select>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex items-center gap-1.5 cursor-pointer text-slate-700 font-medium">
+              <input
+                type="checkbox"
+                checked={hasNet}
+                onChange={(e) => setHasNet(e.target.checked)}
+                className="rounded border-slate-300 text-indigo-600"
+              />
+              <span>UGC NET / SET</span>
+            </label>
+            <label className="flex items-center gap-1.5 cursor-pointer text-slate-700 font-medium">
+              <input
+                type="checkbox"
+                checked={hasPhd}
+                onChange={(e) => setHasPhd(e.target.checked)}
+                className="rounded border-slate-300 text-indigo-600"
+              />
+              <span>PhD in LIS</span>
+            </label>
+          </div>
+
+          <div className="space-y-1">
+            <span className="block text-[11px] font-semibold text-slate-600">LIS Automation Skills</span>
+            <div className="flex flex-wrap gap-1.5">
+              {LIS_AUTOMATION_SKILLS.map((sk) => {
+                const active = skills.includes(sk);
+                return (
+                  <button
+                    key={sk}
+                    type="button"
+                    onClick={() => toggleSkill(sk)}
+                    className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-blue-50 border-blue-300 text-blue-800'
+                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    {active ? '✓ ' : '+ '}{sk}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
           <button
             type="button"
@@ -431,37 +574,72 @@ export const AiJobEligibilityCard: React.FC<AiJobEligibilityCardProps> = ({
             className="w-full px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
           >
             <Briefcase className="w-3.5 h-3.5" />
-            <span>{loading ? 'Evaluating...' : 'Check Eligibility & Interview Qs'}</span>
+            <span>{loading ? 'Auditing Notification...' : 'Check Eligibility & Interview Qs'}</span>
           </button>
 
           {error && <p className="text-rose-700 font-medium">{error}</p>}
 
           {result && (
             <div className="space-y-3 pt-2 border-t border-slate-100">
-              <div className={`px-3 py-2 rounded-lg border font-bold flex items-center gap-2 ${
+              <div className={`px-3 py-2 rounded-lg border font-bold flex items-center justify-between gap-2 ${
                 result.verdict === 'Eligible'
                   ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                   : result.verdict === 'Partially Eligible'
                   ? 'bg-amber-50 border-amber-200 text-amber-800'
                   : 'bg-rose-50 border-rose-200 text-rose-800'
               }`}>
-                {result.verdict === 'Eligible' ? (
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
-                ) : result.verdict === 'Partially Eligible' ? (
-                  <AlertTriangle className="w-4 h-4 shrink-0" />
-                ) : (
-                  <XCircle className="w-4 h-4 shrink-0" />
+                <div className="flex items-center gap-2">
+                  {result.verdict === 'Eligible' ? (
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  ) : result.verdict === 'Partially Eligible' ? (
+                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                  ) : (
+                    <XCircle className="w-4 h-4 shrink-0" />
+                  )}
+                  <span>{result.verdict}</span>
+                </div>
+                {typeof result.matchScore === 'number' && (
+                  <span className="font-mono text-xs px-2 py-0.5 rounded bg-white/70 border border-current/20">
+                    {result.matchScore}% Match
+                  </span>
                 )}
-                <span>{result.verdict}</span>
               </div>
 
               <p className="text-slate-700 leading-relaxed">{result.summary}</p>
 
-              {result.missingRequirements.length > 0 && (
+              {/* Clause-by-Clause Eligibility Matrix */}
+              {result.clauseChecklist && result.clauseChecklist.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="font-bold text-slate-900">Clause-by-Clause Matrix:</div>
+                  <div className="space-y-1.5">
+                    {result.clauseChecklist.map((c, i) => (
+                      <div key={i} className="p-2 rounded-lg bg-slate-50 border border-slate-200/80 flex items-start gap-2">
+                        {c.status === 'met' ? (
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                        ) : c.status === 'gap' ? (
+                          <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
+                        ) : (
+                          <HelpCircle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                        )}
+                        <div className="min-w-0">
+                          <span className="font-bold text-slate-900">{c.criterion}: </span>
+                          <span className="text-slate-600">{c.detail}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Documents Checklist */}
+              {result.documentsChecklist && result.documentsChecklist.length > 0 && (
                 <div className="space-y-1">
-                  <div className="font-bold text-rose-700">Check Carefully:</div>
+                  <div className="font-bold text-slate-900 inline-flex items-center gap-1">
+                    <FileCheck2 className="w-3.5 h-3.5 text-blue-600" />
+                    <span>Documents to Keep Ready:</span>
+                  </div>
                   <ul className="list-disc list-inside text-slate-600 space-y-0.5">
-                    {result.missingRequirements.map((m, i) => <li key={i}>{m}</li>)}
+                    {result.documentsChecklist.map((doc, i) => <li key={i}>{doc}</li>)}
                   </ul>
                 </div>
               )}
@@ -478,6 +656,24 @@ export const AiJobEligibilityCard: React.FC<AiJobEligibilityCardProps> = ({
                     ))}
                   </div>
                 </div>
+              )}
+
+              {/* Direct Bridge to 5-Question AI Mock Interview for THIS Exact Post */}
+              {onPracticeMockInterview && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onPracticeMockInterview(
+                      jobTitle && jobOrganization
+                        ? `${jobTitle} at ${jobOrganization}`
+                        : jobTitle || 'IIT / NIT Assistant Librarian'
+                    )
+                  }
+                  className="w-full px-3 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Mic className="w-3.5 h-3.5" />
+                  <span>Practice Mock Interview for THIS Post →</span>
+                </button>
               )}
             </div>
           )}

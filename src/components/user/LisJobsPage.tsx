@@ -42,6 +42,7 @@ interface LisJobsPageProps {
   onSelectQuiz: (quiz: Quiz) => void;
   onSyncJobUrl: (slug: string | null) => void;
   onRequireAuth?: () => void;
+  onPracticeMockInterview?: (postLabel: string) => void;
 }
 
 const ITEMS_PER_PAGE = 10;
@@ -61,6 +62,7 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
   onSelectQuiz,
   onSyncJobUrl,
   onRequireAuth,
+  onPracticeMockInterview,
 }) => {
   const { currentUser } = useAuth();
   const initialQuery = useMemo(() => readInitialQueryParams(), []);
@@ -769,8 +771,11 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
             {/* AI Job Eligibility & Interview Prep Advisor (Preview for guests, full access for logged-in users) */}
             <AiJobEligibilityCard
               jobId={selectedJob.id}
+              jobTitle={selectedJob.title}
+              jobOrganization={selectedJob.organization}
               isAuthenticated={Boolean(currentUser?.email)}
               onRequireAuth={onRequireAuth}
+              onPracticeMockInterview={onPracticeMockInterview}
             />
 
             {linkedQuiz ? (

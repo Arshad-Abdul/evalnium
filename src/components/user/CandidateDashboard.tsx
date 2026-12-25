@@ -33,7 +33,9 @@ interface CandidateDashboardProps {
   onNavigateToCatalog: () => void;
   onRequireAuth?: () => void;
   onNavigateToDoubts?: () => void;
+  onOpenJob?: (slug: string) => void;
   initialHubTab?: 'overview' | 'mistakes' | 'saved' | 'career' | 'interview';
+  initialInterviewPost?: string | null;
 }
 
 export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
@@ -43,7 +45,9 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
   onNavigateToCatalog,
   onRequireAuth,
   onNavigateToDoubts,
+  onOpenJob,
   initialHubTab = 'overview',
+  initialInterviewPost = null,
 }) => {
   const { currentUser } = useAuth();
   const [hubTab, setHubTab] = useState<'overview' | 'mistakes' | 'saved' | 'career' | 'interview'>(initialHubTab);
@@ -366,13 +370,13 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
 
       {visitedHubTabs.has('career') && (
         <div className={hubTab === 'career' ? '' : 'hidden'}>
-          <AiCareerCounselorView />
+          <AiCareerCounselorView onOpenJob={onOpenJob} />
         </div>
       )}
 
       {visitedHubTabs.has('interview') && (
         <div className={hubTab === 'interview' ? '' : 'hidden'}>
-          <AiMockInterviewView />
+          <AiMockInterviewView initialTargetPost={initialInterviewPost} />
         </div>
       )}
 

@@ -63,13 +63,20 @@ const INTERVIEW_MODES = [
   'User Services, E-Resources & NEP 2020',
 ];
 
-export const AiMockInterviewView: React.FC = () => {
+export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }> = ({ initialTargetPost }) => {
   const { currentUser } = useAuth();
-  const [targetPost, setTargetPost] = useState(TARGET_POSTS[0]);
+  const [targetPost, setTargetPost] = useState(initialTargetPost || TARGET_POSTS[0]);
   const [interviewMode, setInterviewMode] = useState(INTERVIEW_MODES[0]);
   const [qualification, setQualification] = useState('MLIS + UGC NET');
   const [experience, setExperience] = useState('Fresher / 0-1 yr');
   const [language, setLanguage] = useState<'en' | 'hi'>('en');
+
+  useEffect(() => {
+    if (initialTargetPost && initialTargetPost.trim()) {
+      setTargetPost(initialTargetPost.trim());
+      setActiveSession(null);
+    }
+  }, [initialTargetPost]);
 
   const [sessions, setSessions] = useState<MockInterviewSession[]>([]);
   const [activeSession, setActiveSession] = useState<MockInterviewSession | null>(null);
@@ -214,6 +221,9 @@ export const AiMockInterviewView: React.FC = () => {
                   onChange={(e) => setTargetPost(e.target.value)}
                   className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-900"
                 >
+                  {initialTargetPost && !TARGET_POSTS.includes(initialTargetPost) && (
+                    <option value={initialTargetPost}>{initialTargetPost}</option>
+                  )}
                   {TARGET_POSTS.map((p) => (
                     <option key={p} value={p}>{p}</option>
                   ))}

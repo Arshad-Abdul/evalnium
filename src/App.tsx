@@ -59,7 +59,8 @@ const LegalPolicyPage = lazyWithRetry(() => import('./components/common/LegalPol
 function MainAppContent() {
   const { isAdminAuthenticated, logoutAdmin, currentUser } = useAuth();
   const [activeTab, setActiveTab] = useState<'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'jobs' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin'>('user');
-  const [dashboardInitialTab, setDashboardInitialTab] = useState<'overview' | 'mistakes' | 'saved' | 'career'>('overview');
+  const [dashboardInitialTab, setDashboardInitialTab] = useState<'overview' | 'mistakes' | 'saved' | 'career' | 'interview'>('overview');
+  const [dashboardInterviewPost, setDashboardInterviewPost] = useState<string | null>(null);
   const [visitedTabs, setVisitedTabs] = useState<Set<string>>(() => new Set(['user']));
 
   useEffect(() => {
@@ -1260,7 +1261,13 @@ function MainAppContent() {
                 onNavigateToCatalog={() => handleTabChange('user')}
                 onRequireAuth={() => setShowAuthModal(true)}
                 onNavigateToDoubts={() => handleTabChange('doubts')}
+                onOpenJob={(slug) => {
+                  setActiveJobSlug(slug);
+                  setActiveTab('jobs');
+                  syncUrl(`/jobs/${encodeURIComponent(slug)}`);
+                }}
                 initialHubTab={dashboardInitialTab}
+                initialInterviewPost={dashboardInterviewPost}
               />
             </div>
           )}
@@ -1316,6 +1323,12 @@ function MainAppContent() {
                   syncUrl(slug ? `/jobs/${encodeURIComponent(slug)}` : '/jobs');
                 }}
                 onRequireAuth={() => setShowAuthModal(true)}
+                onPracticeMockInterview={(postLabel) => {
+                  setDashboardInterviewPost(postLabel);
+                  setDashboardInitialTab('interview');
+                  setActiveTab('dashboard');
+                  syncUrl('/dashboard');
+                }}
               />
             </div>
           )}

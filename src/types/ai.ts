@@ -50,13 +50,22 @@ export interface AiStudyPlan {
 
 export interface AiJobEligibilityResult {
   verdict: 'Eligible' | 'Partially Eligible' | 'Not Eligible';
+  matchScore?: number;
   summary: string;
+  clauseChecklist?: Array<{
+    criterion: string;
+    status: 'met' | 'gap' | 'verify';
+    detail: string;
+  }>;
+  documentsChecklist?: string[];
   reasons: string[];
   missingRequirements: string[];
   interviewQuestions: Array<{
     question: string;
     tip: string;
   }>;
+  cached?: boolean;
+  remainingQuota?: number;
 }
 
 export interface AiFlashcardsResult {

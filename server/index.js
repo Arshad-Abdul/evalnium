@@ -1146,6 +1146,14 @@ async function initDatabase(retryCount = 0) {
         INDEX idx_career_email_created (user_email, created_at)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
     `);
+    try { await pool.query("ALTER TABLE ai_career_sessions ADD COLUMN followups_json LONGTEXT DEFAULT NULL"); } catch { }
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS user_career_profiles (
+        user_email VARCHAR(255) PRIMARY KEY,
+        profile_json TEXT NOT NULL,
+        updated_at VARCHAR(50)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `);
 
     await pool.query(`
       CREATE TABLE IF NOT EXISTS ai_mock_interviews (
@@ -7801,14 +7809,17 @@ function maskApiKey(k) {
   return `${k.slice(0, 6)}••••••${k.slice(-4)}`;
 }
 
-async function checkStudentAiQuota(email, limit) {
+async function checkStudentAiQuota(email, limit, isAdmin = false) {
   const todayPrefix = new Date().toISOString().slice(0, 10);
   const [rows] = await pool.query(
     "SELECT COUNT(*) AS cnt FROM ai_usage_logs WHERE actor_email = ? AND cached = 0 AND created_at LIKE ?",
     [email, `${todayPrefix}%`]
   );
   const used = Number(rows[0]?.cnt || 0);
-  return { used, allowed: used < limit, remaining: Math.max(0, limit - used) };
+  if (isAdmin) {
+    return { used, allowed: true, remaining: 999, isAdminBypass: true };
+  }
+  return { used, allowed: used < limit, remaining: Math.max(0, limit - used), isAdminBypass: false };
 }
 
 async function logAiUsage({ feature, actorEmail, actorRole, model, cached, promptSummary }) {
@@ -8233,6 +8244,74 @@ app.post('/api/ai/doubt-assist', aiStudentLimiter, async (req, res) => {
 });
 
 // 3. STUDENT AI: Job Eligibility Checker & Interview Prep Helper
+// One-Time Saved Career Profile + Remaining AI Quota Status
+app.get("/api/ai/career-profile", async (req, res) => {
+  const candidate = getAuthenticatedCandidate(req);
+  if (!candidate || !candidate.email) {
+    return res.status(401).json({ error: "Authentication required." });
+  }
+  try {
+    const normEmail = String(candidate.email).toLowerCase().trim();
+    const isAdmin = isAdminAuthenticatedRequest(req) || candidate.role === "admin";
+    const [settings, [rows]] = await Promise.all([
+      getAiSettings(),
+      pool.query("SELECT profile_json FROM user_career_profiles WHERE user_email = ? LIMIT 1", [normEmail]),
+    ]);
+    const quota = await checkStudentAiQuota(normEmail, settings.dailyLimitPerStudent, isAdmin);
+    let profile = null;
+    if (rows.length > 0 && rows[0].profile_json) {
+      try { profile = JSON.parse(rows[0].profile_json); } catch {}
+    }
+    return res.json({
+      profile: profile || {
+        degree: "MLIS",
+        marksDivision: "60%+ (First Class)",
+        age: "26",
+        category: "UR",
+        hasNet: false,
+        hasPhd: false,
+        experienceYears: "0",
+        skills: ["Koha", "MARC 21"],
+      },
+      quota: {
+        used: quota.used,
+        limit: settings.dailyLimitPerStudent,
+        remaining: quota.remaining,
+        isAdminBypass: Boolean(quota.isAdminBypass),
+      },
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.put("/api/ai/career-profile", async (req, res) => {
+  const candidate = getAuthenticatedCandidate(req);
+  if (!candidate || !candidate.email) {
+    return res.status(401).json({ error: "Authentication required." });
+  }
+  try {
+    const normEmail = String(candidate.email).toLowerCase().trim();
+    const profile = {
+      degree: String(req.body?.degree || "MLIS").trim().slice(0, 80),
+      marksDivision: String(req.body?.marksDivision || "60%+ (First Class)").trim().slice(0, 60),
+      age: String(req.body?.age || "26").trim().slice(0, 10),
+      category: String(req.body?.category || "UR").trim().slice(0, 24),
+      hasNet: Boolean(req.body?.hasNet),
+      hasPhd: Boolean(req.body?.hasPhd),
+      experienceYears: String(req.body?.experienceYears || "0").trim().slice(0, 40),
+      skills: Array.isArray(req.body?.skills) ? req.body.skills.map((s) => String(s).trim()).filter(Boolean).slice(0, 12) : [],
+    };
+    await pool.query(
+      "INSERT INTO user_career_profiles (user_email, profile_json, updated_at) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE profile_json = VALUES(profile_json), updated_at = VALUES(updated_at)",
+      [normEmail, JSON.stringify(profile), new Date().toISOString()]
+    );
+    return res.json({ success: true, profile });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 app.post('/api/ai/job-eligibility', aiStudentLimiter, async (req, res) => {
   const candidate = getAuthenticatedCandidate(req);
   if (!candidate || !candidate.email) {
@@ -8245,14 +8324,29 @@ app.post('/api/ai/job-eligibility', aiStudentLimiter, async (req, res) => {
     }
 
     const normEmail = String(candidate.email).toLowerCase().trim();
+    const isAdmin = isAdminAuthenticatedRequest(req) || candidate.role === "admin";
     const jobId = String(req.body?.jobId || '').trim();
     const degree = String(req.body?.degree || '').trim().slice(0, 120);
+    const marksDivision = String(req.body?.marksDivision || '60%+ (First Class)').trim().slice(0, 60);
+    const age = String(req.body?.age || '26').trim().slice(0, 10);
+    const category = String(req.body?.category || 'UR').trim().slice(0, 24);
     const hasNet = Boolean(req.body?.hasNet);
+    const hasPhd = Boolean(req.body?.hasPhd);
     const experienceYears = String(req.body?.experienceYears || '0').trim().slice(0, 40);
+    const skills = Array.isArray(req.body?.skills)
+      ? req.body.skills.map((s) => String(s).trim()).filter(Boolean).slice(0, 12)
+      : [];
 
     if (!jobId || !degree) {
       return res.status(400).json({ error: 'Job ID and your highest LIS degree are required.' });
     }
+
+    // Auto-save candidate career profile for future 1-click pre-fill
+    const savedProfileObj = { degree, marksDivision, age, category, hasNet, hasPhd, experienceYears, skills };
+    pool.query(
+      "INSERT INTO user_career_profiles (user_email, profile_json, updated_at) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE profile_json = VALUES(profile_json), updated_at = VALUES(updated_at)",
+      [normEmail, JSON.stringify(savedProfileObj), new Date().toISOString()]
+    ).catch(() => {});
 
     const [jobRows] = await pool.query('SELECT * FROM lis_jobs WHERE id = ? LIMIT 1', [jobId]);
     if (jobRows.length === 0) {
@@ -8260,35 +8354,85 @@ app.post('/api/ai/job-eligibility', aiStudentLimiter, async (req, res) => {
     }
     const job = jobRows[0];
 
-    const cacheKey = `job_elig:${jobId}:${degree.toLowerCase()}:${hasNet ? 'net' : 'nonet'}:${experienceYears}`;
+    const skillsKey = [...skills].map((s) => s.toLowerCase()).sort().join(",");
+    const cacheKey = `job_elig_v2:${jobId}:${degree.toLowerCase()}:${marksDivision.toLowerCase()}:${age}:${category.toLowerCase()}:${hasNet ? 1 : 0}:${hasPhd ? 1 : 0}:${experienceYears}:${crypto.createHash("md5").update(skillsKey).digest("hex").slice(0, 8)}`;
     const cached = await getAiCache(cacheKey);
     if (cached) {
-      await logAiUsage({ feature: 'job_eligibility', actorEmail: normEmail, actorRole: 'student', model: settings.model, cached: true, promptSummary: `${job.title} (${degree})` });
+      await logAiUsage({ feature: 'job_eligibility', actorEmail: normEmail, actorRole: isAdmin ? 'admin' : 'student', model: settings.model, cached: true, promptSummary: `${job.title} (${degree}, ${category})` });
       return res.json({ ...cached, cached: true });
     }
 
-    const quota = await checkStudentAiQuota(normEmail, settings.dailyLimitPerStudent);
+    const quota = await checkStudentAiQuota(normEmail, settings.dailyLimitPerStudent, isAdmin);
     if (!quota.allowed) {
-      return res.status(429).json({ error: `Daily AI limit reached (${settings.dailyLimitPerStudent}/day).` });
+      return res.status(429).json({ error: `Daily AI limit reached (${settings.dailyLimitPerStudent}/day). Cached job reports remain free & instant!` });
     }
 
     const parsed = await callGeminiJson({
       model: settings.model,
-      systemInstruction: `You are an Indian Library & Information Science (LIS) recruitment advisor. Compare the candidate profile with the job notification and generate tailored interview/skill-test prep questions. Always remind them to verify with the official PDF. Return STRICT JSON with keys: "verdict" ("Eligible" | "Partially Eligible" | "Not Eligible"), "summary" (1-2 clear sentences), "reasons" (array of 2-3 concise bullet strings), "missingRequirements" (array of 0-3 strings), "interviewQuestions" (array of 6 objects with "question" and "tip" 1-sentence answer hint specific to this exact post).`,
-      userPrompt: `Job Title: ${job.title}\nOrganization: ${job.organization}\nCategory: ${job.category}\nQualification Required: ${job.qualification || 'Not specified'}\nAge Limit: ${job.age_limit || 'Not specified'}\nSelection Process: ${job.selection_process || 'Not specified'}\nSummary: ${job.summary || ''}\n\nCandidate Profile:\n- Degree: ${degree}\n- UGC NET / SET Qualified: ${hasNet ? 'Yes' : 'No'}\n- Relevant Library Experience: ${experienceYears} years`,
+      systemInstruction: `You are a strict, accurate Indian Government Library & Information Science (LIS) recruitment eligibility auditor (IIT/NIT/AIIMS/KVS/NVS/DSSSB/Central Univ).
+CRITICAL GROUNDING RULE: Evaluate strictly based on the provided official job fields below. Apply standard Central Govt age relaxation rules (OBC-NCL +3 yrs, SC/ST +5 yrs, PwBD +10 yrs) ONLY when age_limit is mentioned. Never invent requirements not in the notification — if a detail (like exact minimum percentage or experience pay level) is not explicitly stated, mark its clause status as "verify" and tell the candidate to confirm in the official PDF.
+Return STRICT JSON:
+{
+  "verdict": "Eligible" | "Partially Eligible" | "Not Eligible",
+  "matchScore": 85,
+  "summary": "1-2 crisp sentences",
+  "clauseChecklist": [
+    { "criterion": "Qualification", "status": "met" | "gap" | "verify", "detail": "Short exact comparison" },
+    { "criterion": "Age & Relaxation", "status": "met" | "gap" | "verify", "detail": "..." },
+    { "criterion": "Marks / Division", "status": "met" | "gap" | "verify", "detail": "..." },
+    { "criterion": "Experience", "status": "met" | "gap" | "verify", "detail": "..." },
+    { "criterion": "LIS Automation Skills", "status": "met" | "gap" | "verify", "detail": "..." }
+  ],
+  "documentsChecklist": ["4-6 exact documents to keep ready before applying"],
+  "reasons": ["2-3 concise bullet points"],
+  "missingRequirements": ["0-3 clear gaps or items to verify"],
+  "interviewQuestions": [{ "question": "...", "tip": "1-sentence practical answer hint" }]
+}`,
+      userPrompt: `Official Job Notification Fields:
+- Job Title: ${job.title}
+- Organization: ${job.organization}
+- Category: ${job.category}
+- Qualification Required: ${job.qualification || 'Not specified'}
+- Age Limit: ${job.age_limit || 'Not specified'}
+- Pay Scale: ${job.pay_scale || 'Not specified'}
+- Selection Process: ${job.selection_process || 'Not specified'}
+- Application Mode: ${job.application_mode || 'Not specified'}
+- Summary / Details: ${String(job.summary || job.description || '').slice(0, 1400)}
+
+Candidate Profile:
+- Highest LIS Degree: ${degree}
+- Marks / Division: ${marksDivision}
+- Age: ${age} years
+- Reservation Category: ${category}
+- UGC NET / State SET Qualified: ${hasNet ? 'Yes' : 'No'}
+- PhD in LIS: ${hasPhd ? 'Yes' : 'No'}
+- Relevant Library Experience: ${experienceYears} years
+- Technical / Automation Skills: ${skills.length > 0 ? skills.join(", ") : "None listed"}`,
     });
 
     const validVerdict = ['Eligible', 'Partially Eligible', 'Not Eligible'].includes(parsed.verdict)
       ? parsed.verdict
       : 'Partially Eligible';
 
+    const validStatus = (s) => (['met', 'gap', 'verify'].includes(s) ? s : 'verify');
     const result = {
       verdict: validVerdict,
+      matchScore: Math.max(0, Math.min(100, Math.round(Number(parsed.matchScore ?? (validVerdict === 'Eligible' ? 88 : validVerdict === 'Partially Eligible' ? 62 : 28))))),
       summary: String(parsed.summary || '').trim(),
+      clauseChecklist: Array.isArray(parsed.clauseChecklist)
+        ? parsed.clauseChecklist.slice(0, 6).map((c) => ({
+            criterion: String(c?.criterion || 'Requirement').slice(0, 60),
+            status: validStatus(c?.status),
+            detail: String(c?.detail || '').slice(0, 240),
+          }))
+        : [],
+      documentsChecklist: Array.isArray(parsed.documentsChecklist)
+        ? parsed.documentsChecklist.map(String).slice(0, 7)
+        : [],
       reasons: Array.isArray(parsed.reasons) ? parsed.reasons.map(String).slice(0, 5) : [],
       missingRequirements: Array.isArray(parsed.missingRequirements) ? parsed.missingRequirements.map(String).slice(0, 5) : [],
       interviewQuestions: Array.isArray(parsed.interviewQuestions)
-        ? parsed.interviewQuestions.slice(0, 8).map((iq) => ({
+        ? parsed.interviewQuestions.slice(0, 6).map((iq) => ({
             question: String(iq?.question || ''),
             tip: String(iq?.tip || ''),
           }))
@@ -8296,19 +8440,23 @@ app.post('/api/ai/job-eligibility', aiStudentLimiter, async (req, res) => {
     };
 
     await setAiCache(cacheKey, 'job_eligibility', settings.model, result);
-    await logAiUsage({ feature: 'job_eligibility', actorEmail: normEmail, actorRole: 'student', model: settings.model, cached: false, promptSummary: `${job.title} (${degree})` });
+    await logAiUsage({ feature: 'job_eligibility', actorEmail: normEmail, actorRole: isAdmin ? 'admin' : 'student', model: settings.model, cached: false, promptSummary: `${job.title} (${degree}, ${category})` });
     recordAuditLog({
       eventType: 'ai_job_eligibility',
       severity: 'info',
       actorName: candidate.name || 'Student',
       actorEmail: normEmail,
-      actorRole: 'student',
-      actionTitle: `AI Job Eligibility (${result.verdict}): ${job.title}`,
-      detailsText: `Candidate: ${candidate.name || normEmail} | Degree: ${degree} | NET: ${hasNet ? 'Yes' : 'No'} | Exp: ${experienceYears}y | Interview Qs: ${result.interviewQuestions.length}`,
+      actorRole: isAdmin ? 'admin' : 'student',
+      actionTitle: `AI Job Eligibility (${result.verdict} · ${result.matchScore}%): ${job.title}`,
+      detailsText: `Candidate: ${candidate.name || normEmail} | Degree: ${degree} (${marksDivision}) | Age: ${age} (${category}) | NET: ${hasNet ? 'Yes' : 'No'} | Exp: ${experienceYears}y`,
       ipAddress: req.ip || '127.0.0.1',
     });
 
-    return res.json({ ...result, cached: false });
+    return res.json({
+      ...result,
+      cached: false,
+      remainingQuota: isAdmin ? 999 : Math.max(0, quota.remaining - 1),
+    });
   } catch (err) {
     return res.status(err.statusCode || 500).json({ error: err.message });
   }
@@ -9339,7 +9487,7 @@ app.get('/api/ai/career-counselor', async (req, res) => {
   try {
     const normEmail = String(candidate.email).toLowerCase().trim();
     const [rows] = await pool.query(
-      'SELECT id, profile_json, question_text, response_json, model, created_at FROM ai_career_sessions WHERE user_email = ? ORDER BY id DESC LIMIT 15',
+      'SELECT id, profile_json, question_text, response_json, followups_json, model, created_at FROM ai_career_sessions WHERE user_email = ? ORDER BY id DESC LIMIT 15',
       [normEmail]
     );
     const sessions = rows.map((r) => {
@@ -9347,11 +9495,14 @@ app.get('/api/ai/career-counselor', async (req, res) => {
       let response = {};
       try { profile = JSON.parse(r.profile_json || '{}'); } catch { /* ignore */ }
       try { response = JSON.parse(r.response_json || '{}'); } catch { /* ignore */ }
+      let followups = [];
+      try { followups = JSON.parse(r.followups_json || "[]"); } catch { followups = []; }
       return {
         id: r.id,
         profile,
         question: r.question_text,
         response,
+        followups: Array.isArray(followups) ? followups : [],
         model: r.model,
         createdAt: r.created_at,
       };
@@ -9374,7 +9525,8 @@ app.post('/api/ai/career-counselor', aiStudentLimiter, async (req, res) => {
       return res.status(403).json({ error: 'AI Career Advisor is currently paused by the administrator.' });
     }
     const normEmail = String(candidate.email).toLowerCase().trim();
-    const quota = await checkStudentAiQuota(normEmail, settings.dailyLimitPerStudent);
+    const isAdmin = isAdminAuthenticatedRequest(req) || candidate.role === "admin";
+    const quota = await checkStudentAiQuota(normEmail, settings.dailyLimitPerStudent, isAdmin);
     if (!quota.allowed) {
       return res.status(429).json({ error: `Daily AI limit reached (${settings.dailyLimitPerStudent}/day). Your past counseling reports remain saved below.` });
     }
@@ -9393,10 +9545,42 @@ app.post('/api/ai/career-counselor', aiStudentLimiter, async (req, res) => {
       return res.status(400).json({ error: 'Please describe your career question or goal (at least 5 characters).' });
     }
 
-    // Fetch live open LIS jobs so AI can recommend real currently active vacancies!
-    const [openJobs] = await pool.query(
-      "SELECT id, slug, title, organization, category, pay_scale, qualification, last_date FROM lis_jobs WHERE is_published = 1 ORDER BY created_at DESC LIMIT 12"
-    );
+    // Fetch live open LIS jobs + student real Evalnium exam average + Top 10 weak LIS subtopics!
+    const [[openJobs], [examStatRows], [mistakeSubRows]] = await Promise.all([
+      pool.query("SELECT id, slug, title, organization, category, pay_scale, qualification, last_date FROM lis_jobs WHERE is_published = 1 ORDER BY created_at DESC LIMIT 15"),
+      pool.query("SELECT COUNT(*) AS cnt, ROUND(AVG(percentage), 1) AS avgPct FROM results WHERE LOWER(TRIM(COALESCE(candidate_email, ''))) = ?", [normEmail]),
+      pool.query(
+        `SELECT m.wrong_count, q.subtopic_tags
+         FROM user_mistakes m
+         LEFT JOIN questions q ON q.id = m.question_id
+         WHERE LOWER(TRIM(m.candidate_email)) = ? AND m.status = 'active'`,
+        [normEmail]
+      ),
+    ]);
+    const attemptsCount = Number(examStatRows[0]?.cnt || 0);
+    const avgScorePct = Number(examStatRows[0]?.avgPct || 0);
+    const genericSkip = new Set(["general", "library and information science", "library science", "lis", "ugc net", "ugc net lis", "general knowledge"]);
+    const subFreq = new Map();
+    const subDisp = new Map();
+    for (const mr of mistakeSubRows) {
+      const w = Math.max(1, Number(mr.wrong_count || 1));
+      const parts = String(mr.subtopic_tags || "").split(",").map((t) => t.trim()).filter((t) => t.length >= 2 && !genericSkip.has(t.toLowerCase()));
+      for (const t of parts.slice(0, 2)) {
+        const k = t.toLowerCase();
+        subFreq.set(k, (subFreq.get(k) || 0) + w);
+        if (!subDisp.has(k)) subDisp.set(k, t);
+      }
+    }
+    const top10WeakSubtopics = Array.from(subFreq.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 10)
+      .map(([k, wrongCount]) => ({ subtopic: subDisp.get(k) || k, wrongCount }));
+
+    const examPerfContext = attemptsCount > 0
+      ? `- Evalnium CBT Performance: ${attemptsCount} mock tests completed, Average Score: ${avgScorePct}%
+- Top 10 Weak LIS Subtopics (from Mistake Notebook): ${top10WeakSubtopics.length > 0 ? top10WeakSubtopics.map((x) => `${x.subtopic} (${x.wrongCount} misses)`).join(", ") : "No weak subtopics recorded yet"}`
+      : "- Evalnium CBT Performance: No mock tests completed yet";
+
     const jobsContext = openJobs.map((j) => `- [${j.title}] at ${j.organization} | Cat: ${j.category} | Pay: ${j.pay_scale || 'N/A'} | Qual: ${(j.qualification || '').slice(0, 120)} | Last Date: ${j.last_date || 'Open'}`).join('\n');
 
     const langRule = profile.language === 'hi'
@@ -9420,6 +9604,7 @@ app.post('/api/ai/career-counselor', aiStudentLimiter, async (req, res) => {
 - Library Experience: ${profile.experienceYears}
 - Preferred Sector: ${profile.preferredSector}
 - Target Location: ${profile.targetLocation}
+${examPerfContext}
 
 Candidate Career Question:
 ${question}
@@ -9434,7 +9619,17 @@ ${jobsContext || 'None currently listed'}`,
       recommendedExams: Array.isArray(parsed.recommendedExams) ? parsed.recommendedExams.map(String).slice(0, 6) : [],
       skillRoadmap: Array.isArray(parsed.skillRoadmap) ? parsed.skillRoadmap.map(String).slice(0, 6) : [],
       actionSteps: Array.isArray(parsed.actionSteps) ? parsed.actionSteps.map(String).slice(0, 6) : [],
-      matchingLiveJobs: Array.isArray(parsed.matchingLiveJobs) ? parsed.matchingLiveJobs.map(String).slice(0, 4) : [],
+      matchingLiveJobs: Array.isArray(parsed.matchingLiveJobs)
+        ? parsed.matchingLiveJobs.map((rawTitle) => {
+            const titleStr = String(rawTitle || "").trim();
+            const lower = titleStr.toLowerCase();
+            const found = openJobs.find((j) => lower.includes(String(j.title || "").toLowerCase()) || String(j.title || "").toLowerCase().includes(lower));
+            return found
+              ? { title: found.title, slug: found.slug || found.id, organization: found.organization || "" }
+              : { title: titleStr, slug: "", organization: "" };
+          }).slice(0, 4)
+        : [],
+      examContext: { attemptsCount, avgScorePct, topWeakSubtopics: top10WeakSubtopics.slice(0, 10) },
     };
 
     const nowIso = new Date().toISOString();
@@ -9463,10 +9658,89 @@ ${jobsContext || 'None currently listed'}`,
         profile,
         question,
         response: responseObj,
+        followups: [],
         model: settings.model,
         createdAt: nowIso,
       },
     });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ error: err.message });
+  }
+});
+
+// Follow-Up Chat Thread on an existing AI Career Counseling Report
+app.post("/api/ai/career-counselor/followup", aiStudentLimiter, async (req, res) => {
+  const candidate = getAuthenticatedCandidate(req);
+  if (!candidate || !candidate.email) {
+    return res.status(401).json({ error: "Authentication required." });
+  }
+  try {
+    const settings = await getAiSettings();
+    if (!settings.enabled || !settings.enableJobEligibility) {
+      return res.status(403).json({ error: "AI Career Advisor is currently paused by the administrator." });
+    }
+    const normEmail = String(candidate.email).toLowerCase().trim();
+    const isAdmin = isAdminAuthenticatedRequest(req) || candidate.role === "admin";
+    const quota = await checkStudentAiQuota(normEmail, settings.dailyLimitPerStudent, isAdmin);
+    if (!quota.allowed) {
+      return res.status(429).json({ error: `Daily AI limit reached (${settings.dailyLimitPerStudent}/day).` });
+    }
+
+    const sessionId = Number(req.body?.sessionId);
+    const followupQuestion = String(req.body?.question || "").trim().slice(0, 600);
+    if (!sessionId || followupQuestion.length < 3) {
+      return res.status(400).json({ error: "Please enter a follow-up question." });
+    }
+
+    const [rows] = await pool.query(
+      "SELECT * FROM ai_career_sessions WHERE id = ? AND user_email = ? LIMIT 1",
+      [sessionId, normEmail]
+    );
+    if (rows.length === 0) {
+      return res.status(404).json({ error: "Counseling session not found." });
+    }
+    const row = rows[0];
+    let profile = {};
+    let origResp = {};
+    let followups = [];
+    try { profile = JSON.parse(row.profile_json || "{}"); } catch {}
+    try { origResp = JSON.parse(row.response_json || "{}"); } catch {}
+    try { followups = JSON.parse(row.followups_json || "[]"); } catch {}
+    if (!Array.isArray(followups)) followups = [];
+
+    const langRule = profile.language === "hi"
+      ? "Reply in clear, practical Hindi (Devanagari) with standard LIS/govt terms in English."
+      : "Reply in crisp, accurate Indian academic/govt recruitment counselor English.";
+
+    const prevThread = followups.slice(-4).map((f, i) => `Follow-up ${i + 1} Q: ${f.question}\nA: ${f.answer}`).join("\n\n");
+    const parsed = await callGeminiJson({
+      model: settings.model,
+      systemInstruction: `You are continuing an Indian LIS Career Counseling session. ${langRule}
+Answer the candidate follow-up directly in 3-5 clear, actionable sentences. Never fabricate official rules — if something depends on a specific university/govt notification, explicitly say so.
+Return STRICT JSON: { "answer": "..." }`,
+      userPrompt: `Candidate Profile: ${JSON.stringify(profile)}
+Original Question: ${row.question_text}
+Original Advice Summary: ${origResp.detailedAdvice || origResp.headline || ""}
+${prevThread ? "\nPrevious Follow-Ups:\n" + prevThread : ""}
+
+New Follow-Up Question:
+${followupQuestion}`,
+    });
+
+    const newItem = {
+      question: followupQuestion,
+      answer: String(parsed.answer || "").trim(),
+      createdAt: new Date().toISOString(),
+    };
+    const nextFollowups = [...followups, newItem].slice(-10);
+
+    await pool.query(
+      "UPDATE ai_career_sessions SET followups_json = ? WHERE id = ?",
+      [JSON.stringify(nextFollowups), sessionId]
+    );
+    await logAiUsage({ feature: "career_followup", actorEmail: normEmail, actorRole: isAdmin ? "admin" : "student", model: settings.model, cached: false, promptSummary: followupQuestion.slice(0, 120) });
+
+    return res.json({ success: true, followups: nextFollowups });
   } catch (err) {
     return res.status(err.statusCode || 500).json({ error: err.message });
   }
