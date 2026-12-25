@@ -56,10 +56,16 @@ const SAMPLE_PROMPTS = [
 export const AiCareerCounselorView: React.FC<{ onOpenJob?: (slug: string) => void }> = ({ onOpenJob }) => {
   const { currentUser } = useAuth();
   const [degree, setDegree] = useState('MLIS');
+  const [isCustomDegree, setIsCustomDegree] = useState(false);
+  const [customDegreeInput, setCustomDegreeInput] = useState('');
   const [hasNet, setHasNet] = useState(false);
   const [hasPhd, setHasPhd] = useState(false);
   const [experienceYears, setExperienceYears] = useState('Fresher (0 yr)');
+  const [isCustomExp, setIsCustomExp] = useState(false);
+  const [customExpInput, setCustomExpInput] = useState('');
   const [preferredSector, setPreferredSector] = useState('IIT / NIT / Central University');
+  const [isCustomSector, setIsCustomSector] = useState(false);
+  const [customSectorInput, setCustomSectorInput] = useState('');
   const [targetLocation, setTargetLocation] = useState('All India');
   const [language, setLanguage] = useState<'en' | 'hi'>('en');
   const [question, setQuestion] = useState('');
@@ -152,11 +158,11 @@ export const AiCareerCounselorView: React.FC<{ onOpenJob?: (slug: string) => voi
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify({
-          degree,
+          degree: isCustomDegree ? (customDegreeInput.trim() || degree) : degree,
           hasNet,
           hasPhd,
-          experienceYears,
-          preferredSector,
+          experienceYears: isCustomExp ? (customExpInput.trim() || experienceYears) : experienceYears,
+          preferredSector: isCustomSector ? (customSectorInput.trim() || preferredSector) : preferredSector,
           targetLocation,
           language,
           question: qText,
@@ -215,8 +221,11 @@ export const AiCareerCounselorView: React.FC<{ onOpenJob?: (slug: string) => voi
           <div>
             <label className="block font-semibold text-slate-700 mb-1">Highest LIS Degree</label>
             <select
-              value={degree}
-              onChange={(e) => setDegree(e.target.value)}
+              value={isCustomDegree ? '__custom__' : degree}
+              onChange={(e) => {
+                if (e.target.value === '__custom__') setIsCustomDegree(true);
+                else { setIsCustomDegree(false); setDegree(e.target.value); }
+              }}
               className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
             >
               <option value="CLIS / DLIS">CLIS / DLIS</option>
@@ -224,26 +233,52 @@ export const AiCareerCounselorView: React.FC<{ onOpenJob?: (slug: string) => voi
               <option value="MLIS">MLIS</option>
               <option value="PhD in LIS">PhD in LIS</option>
               <option value="Graduate (Planning BLIS/MLIS)">Graduate (Planning LIS)</option>
+              <option value="__custom__">Other / Custom Degree...</option>
             </select>
+            {isCustomDegree && (
+              <input
+                type="text"
+                value={customDegreeInput}
+                onChange={(e) => setCustomDegreeInput(e.target.value)}
+                placeholder="e.g. BLIS + PGDLAN, M.Phil LIS..."
+                className="mt-1.5 w-full px-3 py-2 rounded-lg bg-white border border-blue-300 text-base sm:text-xs text-slate-800 focus:outline-none focus:border-blue-600"
+              />
+            )}
           </div>
           <div>
             <label className="block font-semibold text-slate-700 mb-1">Library Experience</label>
             <select
-              value={experienceYears}
-              onChange={(e) => setExperienceYears(e.target.value)}
+              value={isCustomExp ? '__custom__' : experienceYears}
+              onChange={(e) => {
+                if (e.target.value === '__custom__') setIsCustomExp(true);
+                else { setIsCustomExp(false); setExperienceYears(e.target.value); }
+              }}
               className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
             >
               <option value="Fresher (0 yr)">Fresher (0 yr)</option>
               <option value="1-2 Years">1–2 Years / Trainee</option>
               <option value="3-5 Years">3–5 Years</option>
               <option value="6+ Years">6+ Years</option>
+              <option value="__custom__">Other / Custom Experience...</option>
             </select>
+            {isCustomExp && (
+              <input
+                type="text"
+                value={customExpInput}
+                onChange={(e) => setCustomExpInput(e.target.value)}
+                placeholder="e.g. 8m IIT Trainee, 2y Contractual..."
+                className="mt-1.5 w-full px-3 py-2 rounded-lg bg-white border border-blue-300 text-base sm:text-xs text-slate-800 focus:outline-none focus:border-blue-600"
+              />
+            )}
           </div>
           <div>
             <label className="block font-semibold text-slate-700 mb-1">Preferred Sector</label>
             <select
-              value={preferredSector}
-              onChange={(e) => setPreferredSector(e.target.value)}
+              value={isCustomSector ? '__custom__' : preferredSector}
+              onChange={(e) => {
+                if (e.target.value === '__custom__') setIsCustomSector(true);
+                else { setIsCustomSector(false); setPreferredSector(e.target.value); }
+              }}
               className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
             >
               <option value="IIT / NIT / Central University">IIT / NIT / Central Univ</option>
@@ -251,7 +286,17 @@ export const AiCareerCounselorView: React.FC<{ onOpenJob?: (slug: string) => voi
               <option value="State / Public Library & Govt Dept">State / Public Library</option>
               <option value="Corporate / Special / Digital Library">Corporate / Digital Library</option>
               <option value="PhD / Teaching / Research">PhD / Teaching</option>
+              <option value="__custom__">Other / Custom Sector...</option>
             </select>
+            {isCustomSector && (
+              <input
+                type="text"
+                value={customSectorInput}
+                onChange={(e) => setCustomSectorInput(e.target.value)}
+                placeholder="e.g. ISRO, DRDO, AIIMS, Supreme Court..."
+                className="mt-1.5 w-full px-3 py-2 rounded-lg bg-white border border-blue-300 text-base sm:text-xs text-slate-800 focus:outline-none focus:border-blue-600"
+              />
+            )}
           </div>
           <div>
             <label className="block font-semibold text-slate-700 mb-1">Target Location</label>

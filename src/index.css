@@ -392,5 +392,24 @@ html[data-theme="dark"] textarea::placeholder {
   transform: rotateY(180deg);
 }
 
+/* =========================================================================
+   Enhanced Text Visibility & Contrast (Light Mode WCAG AA Readability)
+   ========================================================================= */
+html:not([data-theme="dark"]):not([data-theme="sepia"]) .text-slate-400 {
+  color: #64748b !important;
+}
+html:not([data-theme="dark"]):not([data-theme="sepia"]) .text-slate-500 {
+  color: #475569 !important;
+}
+html:not([data-theme="dark"]):not([data-theme="sepia"]) .text-slate-600 {
+  color: #334155 !important;
+}
+html:not([data-theme="dark"]):not([data-theme="sepia"]) .placeholder-slate-400::placeholder,
+html:not([data-theme="dark"]):not([data-theme="sepia"]) input::placeholder,
+html:not([data-theme="dark"]):not([data-theme="sepia"]) textarea::placeholder {
+  color: #64748b !important;
+}
+
+
 
 

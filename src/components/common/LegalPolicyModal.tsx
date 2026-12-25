@@ -51,6 +51,13 @@ const LegalPolicyBody: React.FC<{ isTerms: boolean }> = ({ isTerms }) =>
           Scorecards, leaderboard rankings, and completion certificates generated on Evalnium reflect your practice performance within this portal for self-evaluation and motivation only, and do not confer any academic degree, official qualification, or recruitment eligibility.
         </p>
       </section>
+
+      <section className="space-y-1.5">
+        <h2 className="text-sm font-bold text-slate-900">6. AI-Assisted Features &amp; Accuracy Disclaimer</h2>
+        <p>
+          Evalnium provides optional AI-assisted educational tools — including AI Question Explanations, 7-Day Study Plans, Revision Flashcards, Custom Topic Practice, AI Career Advisor &amp; Eligibility Matrix, and the AI Mock Interview Simulator — powered by Google Gemini / Vertex AI. All AI outputs are clearly labeled as AI-assisted study aids and may occasionally contain omissions or inaccuracies. Candidates must independently verify official recruitment eligibility, age relaxation rules, last dates, pay scales, and answer keys directly from the official recruitment notification PDF or NTA/UGC website. Evalnium is not liable for recruitment application outcomes or decisions made solely on AI-generated guidance.
+        </p>
+      </section>
     </>
   ) : (
     <>
@@ -68,11 +75,35 @@ const LegalPolicyBody: React.FC<{ isTerms: boolean }> = ({ isTerms }) =>
         </p>
       </section>
 
-      <section className="space-y-1.5">
+      <section className="space-y-2">
         <h2 className="text-sm font-bold text-slate-900">3. Cookies &amp; Local Storage</h2>
         <p>
-          Evalnium uses signed, HTTP-only session cookies to keep you safely signed in and browser local storage to preserve active practice progress and bookmarked questions across accidental refreshes or brief network drops.
+          Evalnium uses minimal, strictly necessary cookies and browser storage — we do not use invasive third-party advertising trackers:
         </p>
+        <div className="border border-slate-200 rounded-lg overflow-hidden text-xs">
+          <div className="grid grid-cols-3 bg-slate-50 border-b border-slate-200 font-bold text-slate-800 px-3 py-2">
+            <span>Cookie / Storage</span>
+            <span>Purpose</span>
+            <span>Retention</span>
+          </div>
+          <div className="divide-y divide-slate-100">
+            <div className="grid grid-cols-3 px-3 py-2">
+              <span className="font-mono text-slate-800">evalnium_session</span>
+              <span>Signed HttpOnly authentication cookie</span>
+              <span>Active session</span>
+            </div>
+            <div className="grid grid-cols-3 px-3 py-2">
+              <span className="font-mono text-slate-800">evalnium_theme</span>
+              <span>Light / Sepia / Dark reading preference</span>
+              <span>Persistent (local)</span>
+            </div>
+            <div className="grid grid-cols-3 px-3 py-2">
+              <span className="font-mono text-slate-800">localStorage drafts</span>
+              <span>Auto-saves unfinished exams &amp; topic drills</span>
+              <span>Cleared on submit / 24h</span>
+            </div>
+          </div>
+        </div>
       </section>
 
       <section className="space-y-1.5">
@@ -83,9 +114,16 @@ const LegalPolicyBody: React.FC<{ isTerms: boolean }> = ({ isTerms }) =>
       </section>
 
       <section className="space-y-1.5">
-        <h2 className="text-sm font-bold text-slate-900">5. Data Security &amp; Account Requests</h2>
+        <h2 className="text-sm font-bold text-slate-900">5. AI Processing &amp; Third-Party Processors</h2>
         <p>
-          Passwords are protected using salted cryptographic hashing and are never stored in plain text. Evalnium does not sell learner data to third parties. You may update your profile details anytime from your account settings or contact Evalnium through the portal if you wish to request account deletion.
+          When you explicitly invoke an optional AI feature (such as AI Career Advisor, Job Eligibility Matrix, Mock Interview, or Explain My Mistake), only the necessary prompt context (your selected qualification/profile parameters, question text, or exam performance summary) is transmitted securely to Google Gemini / Vertex AI to generate your response. We never sell learner data to third parties or advertisers.
+        </p>
+      </section>
+
+      <section className="space-y-1.5">
+        <h2 className="text-sm font-bold text-slate-900">6. Data Security, India DPDP Act 2023 &amp; Your Rights</h2>
+        <p>
+          Passwords are protected using salted cryptographic hashing and are never stored in plain text. In alignment with India&apos;s Digital Personal Data Protection (DPDP) Act, 2023, as a Data Principal you have the right to: (a) access and review your stored personal profile and exam history, (b) correct or update inaccurate details anytime from Edit Profile, and (c) request complete deletion of your account and associated personal data by writing to our Grievance &amp; Privacy Contact at <strong>evalniumlis@gmail.com</strong>. Valid deletion requests are processed within 7 working days.
         </p>
       </section>
     </>

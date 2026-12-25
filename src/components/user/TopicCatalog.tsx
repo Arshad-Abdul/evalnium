@@ -267,7 +267,11 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
 
   const categoryFolders = useMemo(() => {
     const folderNewWindowMs = Math.max(1, displaySettings.folderNewHours) * 60 * 60 * 1000;
-    const preferredOrder = ['Live Contest', 'Daily Quiz', 'PYQ Archive', 'Full Mock Test', 'Topic & Practice Tests'];
+    const defaultOrder = ['Live Contest', 'Daily Quiz', 'PYQ Archive', 'Full Mock Test', 'Topic & Practice Tests'];
+    const customOrder = Array.isArray(displaySettings.folderOrder) && displaySettings.folderOrder.length > 0
+      ? displaySettings.folderOrder
+      : defaultOrder;
+    const preferredOrder = Array.from(new Set([...customOrder, ...defaultOrder]));
     const folderNowMs = Date.now();
     return Object.entries(categoryMap)
       .sort(([a], [b]) => {

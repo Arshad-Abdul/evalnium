@@ -6072,6 +6072,7 @@ const DEFAULT_CATALOG_DISPLAY_SETTINGS = {
   showFolderNewBadge: true,
   folderNewHours: 72,
   showFolderLiveBadge: true,
+  folderOrder: ['Live Contest', 'Daily Quiz', 'PYQ Archive', 'Full Mock Test', 'Topic & Practice Tests'],
 };
 
 let catalogDisplaySettingsCache = null; // { at, data }
@@ -6097,6 +6098,9 @@ function normalizeCatalogDisplaySettings(raw) {
     showFolderNewBadge: typeof src.showFolderNewBadge === 'boolean' ? src.showFolderNewBadge : DEFAULT_CATALOG_DISPLAY_SETTINGS.showFolderNewBadge,
     folderNewHours: clamp(src.folderNewHours, DEFAULT_CATALOG_DISPLAY_SETTINGS.folderNewHours, 1, 720),
     showFolderLiveBadge: typeof src.showFolderLiveBadge === 'boolean' ? src.showFolderLiveBadge : DEFAULT_CATALOG_DISPLAY_SETTINGS.showFolderLiveBadge,
+    folderOrder: Array.isArray(src.folderOrder)
+      ? Array.from(new Set(src.folderOrder.map((x) => String(x || "").trim()).filter(Boolean)))
+      : DEFAULT_CATALOG_DISPLAY_SETTINGS.folderOrder,
   };
 }
 

@@ -1271,33 +1271,55 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
                       ? catMeta.shortLabel.charAt(0).toUpperCase() + catMeta.shortLabel.slice(1)
                       : catMeta.shortLabel;
 
+                    const orgWords = String(job.organization || 'LIS')
+                      .replace(/[^A-Za-z0-9\s]/g, ' ')
+                      .split(/\s+/)
+                      .filter((w) => w && !['of', 'and', 'for', 'the', 'in', 'at'].includes(w.toLowerCase()));
+                    const monogram =
+                      orgWords.length >= 2
+                        ? (orgWords[0].length <= 4 && orgWords[0] === orgWords[0].toUpperCase()
+                            ? orgWords[0].slice(0, 4)
+                            : `${orgWords[0][0]}${orgWords[1][0]}${orgWords[2]?.[0] || ''}`.toUpperCase())
+                        : (orgWords[0] || 'LIS').slice(0, 3).toUpperCase();
+
                     return (
                       <article
                         key={job.id}
                         onClick={() => handleOpenJob(job)}
-                        className="px-5 py-4 sm:px-6 sm:py-5 hover:bg-slate-50/80 transition-colors cursor-pointer group flex items-start justify-between gap-4"
+                        className={`px-4 py-4 sm:px-6 sm:py-5 hover:bg-slate-50/90 transition-all cursor-pointer group flex items-start justify-between gap-3.5 ${
+                          job.isFeatured ? 'border-l-[3px] border-l-blue-600 bg-blue-50/15' : ''
+                        }`}
                       >
+                        {/* Left: Institutional Organization Monogram */}
+                        <div className={`hidden sm:flex w-10 h-10 rounded-lg border font-mono font-bold text-[11px] tracking-tight items-center justify-center shrink-0 mt-0.5 transition-colors ${
+                          job.isFeatured
+                            ? 'bg-blue-50 border-blue-200 text-blue-800'
+                            : 'bg-slate-50 border-slate-200 text-slate-700 group-hover:border-blue-300 group-hover:text-blue-700'
+                        }`}>
+                          {monogram}
+                        </div>
+
                         <div className="min-w-0 flex-1 space-y-1.5">
-                          {/* Line 1: Prominent Job Title + Optional New/Featured tag */}
+                          {/* Line 1: Prominent Job Title + Crisp Status Pill */}
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                            <h2 className="text-[15px] sm:text-base font-bold text-slate-900 group-hover:text-indigo-700 transition-colors leading-snug">
+                            <h2 className="text-[15px] sm:text-[16px] font-bold text-slate-900 group-hover:text-blue-700 transition-colors leading-snug">
                               {job.title}
                             </h2>
                             {job.isFeatured && (
-                              <span className="text-[10.5px] font-bold uppercase tracking-wider text-indigo-700">
-                                Featured
+                              <span className="px-1.5 py-0.5 rounded bg-blue-50 border border-blue-200 text-[10px] font-bold uppercase tracking-wider text-blue-700">
+                                Pinned
                               </span>
                             )}
                             {showNew && !job.isFeatured && (
-                              <span className="text-[10.5px] font-bold uppercase tracking-wider text-emerald-700">
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[10px] font-bold uppercase tracking-wider text-emerald-700">
                                 New
                               </span>
                             )}
                           </div>
 
-                          {/* Line 2: Clean Minimal Metadata (Org · Location · Category · Pay · Posts) */}
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-slate-500">
-                            <span className="font-medium text-slate-700">{job.organization}</span>
+                          {/* Line 2: Clean Institutional Metadata (Org · Location · Category · Posts) */}
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-slate-600">
+                            <span className="font-semibold text-slate-800">{job.organization}</span>
                             {locLabel && (
                               <>
                                 <span className="text-slate-300">·</span>
@@ -1307,19 +1329,21 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
                             {cleanCatLabel && (
                               <>
                                 <span className="text-slate-300">·</span>
-                                <span>{cleanCatLabel}</span>
+                                <span className="text-slate-600">{cleanCatLabel}</span>
                               </>
                             )}
                             {job.payScale && (
                               <>
                                 <span className="text-slate-300">·</span>
-                                <span className="font-medium text-slate-700">{job.payScale}</span>
+                                <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-[11.5px] font-semibold text-slate-800">
+                                  {job.payScale}
+                                </span>
                               </>
                             )}
                             {job.vacanciesCount && (
                               <>
                                 <span className="text-slate-300">·</span>
-                                <span>
+                                <span className="font-medium text-slate-700">
                                   {/^\d+$/.test(job.vacanciesCount.trim())
                                     ? `${job.vacanciesCount.trim()} Post${Number(job.vacanciesCount.trim()) > 1 ? 's' : ''}`
                                     : job.vacanciesCount}
@@ -1345,7 +1369,7 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
                             className={`p-1.5 rounded-md transition-colors cursor-pointer ${
                               isSaved
                                 ? 'text-amber-600 bg-amber-50'
-                                : 'text-slate-300 hover:text-slate-600 hover:bg-slate-100'
+                                : 'text-slate-400 hover:text-slate-700 hover:bg-slate-100'
                             }`}
                             aria-label="Save job"
                           >

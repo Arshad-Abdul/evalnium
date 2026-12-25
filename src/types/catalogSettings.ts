@@ -9,6 +9,7 @@ export interface CatalogDisplaySettings {
   showFolderNewBadge: boolean;
   folderNewHours: number;
   showFolderLiveBadge: boolean;
+  folderOrder: string[];
 }
 
 export const DEFAULT_CATALOG_DISPLAY_SETTINGS: CatalogDisplaySettings = {
@@ -22,6 +23,7 @@ export const DEFAULT_CATALOG_DISPLAY_SETTINGS: CatalogDisplaySettings = {
   showFolderNewBadge: true,
   folderNewHours: 72,
   showFolderLiveBadge: true,
+  folderOrder: ['Live Contest', 'Daily Quiz', 'PYQ Archive', 'Full Mock Test', 'Topic & Practice Tests'],
 };
 
 export function normalizeCatalogDisplaySettings(raw: unknown): CatalogDisplaySettings {
@@ -58,5 +60,8 @@ export function normalizeCatalogDisplaySettings(raw: unknown): CatalogDisplaySet
       typeof src.showFolderLiveBadge === 'boolean'
         ? src.showFolderLiveBadge
         : DEFAULT_CATALOG_DISPLAY_SETTINGS.showFolderLiveBadge,
+    folderOrder: Array.isArray(src.folderOrder)
+      ? Array.from(new Set(src.folderOrder.map((x) => String(x || '').trim()).filter(Boolean)))
+      : DEFAULT_CATALOG_DISPLAY_SETTINGS.folderOrder,
   };
 }

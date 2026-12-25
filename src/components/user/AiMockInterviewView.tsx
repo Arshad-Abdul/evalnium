@@ -69,8 +69,14 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
   const [isCustomPost, setIsCustomPost] = useState(false);
   const [customPostInput, setCustomPostInput] = useState('');
   const [interviewMode, setInterviewMode] = useState(INTERVIEW_MODES[0]);
+  const [isCustomMode, setIsCustomMode] = useState(false);
+  const [customModeInput, setCustomModeInput] = useState('');
   const [qualification, setQualification] = useState('MLIS + UGC NET');
+  const [isCustomQual, setIsCustomQual] = useState(false);
+  const [customQualInput, setCustomQualInput] = useState('');
   const [experience, setExperience] = useState('Fresher / 0-1 yr');
+  const [isCustomExp, setIsCustomExp] = useState(false);
+  const [customExpInput, setCustomExpInput] = useState('');
   const [language, setLanguage] = useState<'en' | 'hi'>('en');
 
   useEffect(() => {
@@ -111,6 +117,9 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
 
   const handleStartInterview = async () => {
     const resolvedPost = isCustomPost ? customPostInput.trim() : targetPost;
+    const resolvedMode = isCustomMode ? (customModeInput.trim() || INTERVIEW_MODES[0]) : interviewMode;
+    const resolvedQual = isCustomQual ? (customQualInput.trim() || 'MLIS') : qualification;
+    const resolvedExp = isCustomExp ? (customExpInput.trim() || 'Fresher') : experience;
     if (!resolvedPost || resolvedPost.length < 3) {
       setError('Please enter your target post name (e.g. ISRO Library Assistant).');
       return;
@@ -122,7 +131,13 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ targetPost: resolvedPost, interviewMode, qualification, experience, language }),
+        body: JSON.stringify({
+          targetPost: resolvedPost,
+          interviewMode: resolvedMode,
+          qualification: resolvedQual,
+          experience: resolvedExp,
+          language,
+        }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Could not start mock interview.');
@@ -258,21 +273,37 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Panel Focus</label>
                 <select
-                  value={interviewMode}
-                  onChange={(e) => setInterviewMode(e.target.value)}
+                  value={isCustomMode ? '__custom__' : interviewMode}
+                  onChange={(e) => {
+                    if (e.target.value === '__custom__') setIsCustomMode(true);
+                    else { setIsCustomMode(false); setInterviewMode(e.target.value); }
+                  }}
                   className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-900"
                 >
                   {INTERVIEW_MODES.map((m) => (
                     <option key={m} value={m}>{m}</option>
                   ))}
+                  <option value="__custom__">Other / Custom Focus...</option>
                 </select>
+                {isCustomMode && (
+                  <input
+                    type="text"
+                    value={customModeInput}
+                    onChange={(e) => setCustomModeInput(e.target.value)}
+                    placeholder="e.g. Practical DDC 23rd Ed + MARC21"
+                    className="mt-1.5 w-full px-3 py-2 rounded-lg bg-white border border-blue-300 text-base sm:text-xs text-slate-900 focus:outline-none focus:border-blue-600"
+                  />
+                )}
               </div>
 
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Your Qualification</label>
                 <select
-                  value={qualification}
-                  onChange={(e) => setQualification(e.target.value)}
+                  value={isCustomQual ? '__custom__' : qualification}
+                  onChange={(e) => {
+                    if (e.target.value === '__custom__') setIsCustomQual(true);
+                    else { setIsCustomQual(false); setQualification(e.target.value); }
+                  }}
                   className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-900"
                 >
                   <option value="MLIS + UGC NET">MLIS + UGC NET</option>
@@ -280,21 +311,44 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
                   <option value="BLIS">BLIS</option>
                   <option value="DLIS">DLIS / CLIS</option>
                   <option value="PhD in LIS">PhD in LIS</option>
+                  <option value="__custom__">Other / Custom Qualification...</option>
                 </select>
+                {isCustomQual && (
+                  <input
+                    type="text"
+                    value={customQualInput}
+                    onChange={(e) => setCustomQualInput(e.target.value)}
+                    placeholder="e.g. BLIS + PGDLAN, MLIS Final Sem..."
+                    className="mt-1.5 w-full px-3 py-2 rounded-lg bg-white border border-blue-300 text-base sm:text-xs text-slate-900 focus:outline-none focus:border-blue-600"
+                  />
+                )}
               </div>
 
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Experience Level</label>
                 <select
-                  value={experience}
-                  onChange={(e) => setExperience(e.target.value)}
+                  value={isCustomExp ? '__custom__' : experience}
+                  onChange={(e) => {
+                    if (e.target.value === '__custom__') setIsCustomExp(true);
+                    else { setIsCustomExp(false); setExperience(e.target.value); }
+                  }}
                   className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-900"
                 >
                   <option value="Fresher / 0-1 yr">Fresher / Trainee (0–1 yr)</option>
                   <option value="1-3 years">1–3 Years</option>
                   <option value="3-5 years">3–5 Years</option>
                   <option value="5+ years">5+ Years</option>
+                  <option value="__custom__">Other / Custom Experience...</option>
                 </select>
+                {isCustomExp && (
+                  <input
+                    type="text"
+                    value={customExpInput}
+                    onChange={(e) => setCustomExpInput(e.target.value)}
+                    placeholder="e.g. 6m IIT Trainee, 2y Contractual..."
+                    className="mt-1.5 w-full px-3 py-2 rounded-lg bg-white border border-blue-300 text-base sm:text-xs text-slate-900 focus:outline-none focus:border-blue-600"
+                  />
+                )}
               </div>
 
               <div>
