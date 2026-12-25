@@ -9,6 +9,7 @@ import {
   TrendingUp,
   Clock,
   ArrowRight,
+  ArrowLeft,
   Play,
   Eye,
   X,
@@ -20,12 +21,16 @@ import { EditProfileModal } from '../auth/EditProfileModal';
 
 const PDFCertificateModal = lazy(() => import('./PDFCertificateModal').then(m => ({ default: m.PDFCertificateModal })));
 const ExamResultView = lazy(() => import('./ExamResultView').then(m => ({ default: m.ExamResultView })));
+const MistakeNotebookSection = lazy(() => import('./MistakeNotebookSection').then(m => ({ default: m.MistakeNotebookSection })));
+const RevisionHubView = lazy(() => import('./RevisionHubView').then(m => ({ default: m.RevisionHubView })));
 
 interface CandidateDashboardProps {
   quizzes: Quiz[];
   attemptsHistory: QuizAttemptResult[];
   onSelectQuiz: (quiz: Quiz) => void;
   onNavigateToCatalog: () => void;
+  onRequireAuth?: () => void;
+  onNavigateToDoubts?: () => void;
 }
 
 export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
@@ -33,8 +38,11 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
   attemptsHistory,
   onSelectQuiz,
   onNavigateToCatalog,
+  onRequireAuth,
+  onNavigateToDoubts,
 }) => {
   const { currentUser } = useAuth();
+  const [hubTab, setHubTab] = useState<'overview' | 'mistakes' | 'saved'>('overview');
   const [selectedCertAttempt, setSelectedCertAttempt] = useState<QuizAttemptResult | null>(null);
   const [reviewAttempt, setReviewAttempt] = useState<QuizAttemptResult | null>(null);
   const [reviewQuestions, setReviewQuestions] = useState<Question[] | null>(null);
@@ -146,6 +154,67 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
     };
   }).sort((a, b) => a.avgPercentage - b.avgPercentage);
 
+  // Scroll cleanly to top when opening Full-Page Past Exam Analysis
+  useEffect(() => {
+    if (reviewAttempt) {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+    }
+  }, [reviewAttempt]);
+
+  // Full-Page Past Exam Analysis View (replaces cramped overlay modal)
+  if (reviewAttempt) {
+    const reviewQuiz = quizzes.find((q) => q.id === reviewAttempt.quizId);
+    return (
+      <div className="space-y-4 pb-12">
+        <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setReviewAttempt(null)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-colors cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Back to Dashboard</span>
+            </button>
+            <div className="min-w-0">
+              <h2 className="font-bold text-slate-900 text-sm sm:text-base truncate">{reviewAttempt.quizTitle}</h2>
+              <p className="text-[11px] text-slate-500 font-mono truncate">
+                Attempted on {new Date(reviewAttempt.attemptedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {reviewQuiz ? (
+          <Suspense fallback={
+            <div className="portal-card p-10 text-center text-xs font-mono text-slate-500">
+              Loading full-page scorecard &amp; answer analysis...
+            </div>
+          }>
+            <ExamResultView
+              result={reviewAttempt}
+              quiz={reviewQuestions ? { ...reviewQuiz, questions: reviewQuestions } : reviewQuiz}
+              onRetake={() => { setReviewAttempt(null); onSelectQuiz(reviewQuiz); }}
+              onGoHome={() => setReviewAttempt(null)}
+            />
+          </Suspense>
+        ) : (
+          <div className="portal-card p-12 text-center space-y-2">
+            <p className="font-bold text-slate-800">Exam Paper Not Found</p>
+            <p className="text-xs text-slate-500">The examination paper for this attempt is no longer active.</p>
+            <button
+              type="button"
+              onClick={() => setReviewAttempt(null)}
+              className="mt-3 px-4 py-1.5 rounded-lg bg-slate-900 text-white font-semibold text-xs cursor-pointer"
+            >
+              Back to Dashboard
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5 sm:space-y-6">
       {/* Clean Workspace Greeting */}
@@ -203,6 +272,44 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
         </div>
       </div>
 
+      {/* Unified Study Hub Navigation Tabs (Performance & AI Plan | Mistake Notebook | Saved Questions) */}
+      <nav aria-label="Study Hub sections" className="border-b border-slate-200 flex items-center gap-6 text-[13px] font-semibold overflow-x-auto no-scrollbar">
+        {([
+          { id: 'overview', label: 'Performance & AI Plan' },
+          { id: 'mistakes', label: 'Mistake Notebook' },
+          { id: 'saved', label: 'Saved Questions' },
+        ] as const).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setHubTab(tab.id)}
+            className={`pb-3 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+              hubTab === tab.id
+                ? 'border-slate-900 text-slate-900'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </nav>
+
+      {hubTab === 'mistakes' ? (
+        <Suspense fallback={<div className="portal-card p-10 text-center text-xs text-slate-500">Loading Mistake Notebook...</div>}>
+          <MistakeNotebookSection onNavigateToDoubts={onNavigateToDoubts} />
+        </Suspense>
+      ) : hubTab === 'saved' ? (
+        <Suspense fallback={<div className="portal-card p-10 text-center text-xs text-slate-500">Loading Saved Questions...</div>}>
+          <RevisionHubView
+            quizzes={quizzes}
+            onNavigateToCatalog={onNavigateToCatalog}
+            onSelectQuiz={onSelectQuiz}
+            onRequireAuth={onRequireAuth}
+            onNavigateToDoubts={onNavigateToDoubts}
+          />
+        </Suspense>
+      ) : (
+        <>
       {/* Unified 4-Cell Ledger Metric Strip */}
       <div className="portal-card overflow-hidden grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
         <div className="p-4 sm:p-5 space-y-1">
@@ -652,6 +759,10 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
       </div>
 
       {/* PDF Certificate Download Modal */}
+        </>
+      )}
+
+      {/* Official PDF Certificate Modal */}
       {selectedCertAttempt && (
         <Suspense fallback={null}>
           <PDFCertificateModal
@@ -668,59 +779,6 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
           />
         </Suspense>
       )}
-
-      {/* Full Attempt Review Overlay */}
-      {reviewAttempt && (() => {
-        const reviewQuiz = quizzes.find(q => q.id === reviewAttempt.quizId);
-        return (
-          <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] overflow-y-auto">
-            <div className="max-w-4xl mx-auto px-4 py-6">
-              <div className="flex items-center justify-between gap-2.5 mb-4 bg-white p-3.5 sm:p-4 rounded-xl border border-slate-200 shadow-sm sticky top-4 z-10">
-                <div className="min-w-0 flex-1 pr-1">
-                  <h2 className="font-bold text-slate-900 text-sm sm:text-base truncate">Attempt Review</h2>
-                  <p className="text-xs text-slate-500 font-mono truncate">
-                    {reviewAttempt.quizTitle} · {new Date(reviewAttempt.attemptedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setReviewAttempt(null)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
-                  aria-label="Close review"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-              {reviewQuiz ? (
-                <Suspense fallback={
-                  <div className="portal-card p-10 text-center text-xs font-mono text-slate-500">
-                    Loading detailed answer review...
-                  </div>
-                }>
-                  <ExamResultView
-                    result={reviewAttempt}
-                    quiz={reviewQuestions ? { ...reviewQuiz, questions: reviewQuestions } : reviewQuiz}
-                    onRetake={() => { setReviewAttempt(null); onSelectQuiz(reviewQuiz); }}
-                    onGoHome={() => setReviewAttempt(null)}
-                  />
-                </Suspense>
-              ) : (
-                <div className="portal-card p-12 text-center space-y-2">
-                  <p className="font-bold text-slate-800">Exam Paper Not Found</p>
-                  <p className="text-xs text-slate-500">The examination paper for this attempt is no longer active.</p>
-                  <button
-                    type="button"
-                    onClick={() => setReviewAttempt(null)}
-                    className="mt-3 px-4 py-1.5 rounded-lg bg-slate-900 text-white font-semibold text-xs cursor-pointer"
-                  >
-                    Close
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        );
-      })()}
 
       <EditProfileModal
         isOpen={showEditProfileModal}

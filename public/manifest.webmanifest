@@ -1,0 +1,25 @@
+{
+  "name": "Evalnium — LIS & UGC NET CBT Portal",
+  "short_name": "Evalnium",
+  "description": "Free NTA-Style CBT Mock Tests, Mistake Notebook, AI Study Plan, Syllabus & LIS Jobs Portal.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#0f172a",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/favicon.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/evalnium-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

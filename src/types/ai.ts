@@ -51,6 +51,22 @@ export interface AiJobEligibilityResult {
   }>;
 }
 
+export interface AiFlashcardsResult {
+  title: string;
+  cards: Array<{
+    front: string;
+    back: string;
+    topic: string;
+  }>;
+  cached?: boolean;
+}
+
+export interface AiDoubtAssistResult {
+  answer: string;
+  keyTakeaway: string;
+  cached?: boolean;
+}
+
 export interface AdminAiOverview {
   settings: AiSuiteSettings;
   hasApiKey: boolean;

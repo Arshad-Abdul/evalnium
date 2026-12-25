@@ -7950,13 +7950,21 @@ app.post('/api/ai/study-plan', aiStudentLimiter, async (req, res) => {
       return res.status(429).json({ error: `Daily AI limit reached (${settings.dailyLimitPerStudent}/day). Try again tomorrow.` });
     }
 
-    const [[recentResults], [topMistakes]] = await Promise.all([
+    const [[recentResults], [topMistakes], [mistakeTotals], [streakRows]] = await Promise.all([
       pool.query(
         'SELECT quiz_title, topic, score, max_score, percentage, correct_answers, wrong_answers, skipped_questions, attempted_at FROM results WHERE candidate_email = ? ORDER BY attempted_at DESC LIMIT 10',
         [normEmail]
       ),
       pool.query(
-        "SELECT quiz_title, wrong_count, question_json FROM user_mistakes WHERE candidate_email = ? AND status = 'active' ORDER BY wrong_count DESC, last_missed_at DESC LIMIT 15",
+        "SELECT quiz_title, wrong_count, question_json FROM user_mistakes WHERE candidate_email = ? AND status = 'active' ORDER BY wrong_count DESC, last_missed_at DESC LIMIT 20",
+        [normEmail]
+      ),
+      pool.query(
+        "SELECT SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) AS active_cnt, SUM(CASE WHEN status = 'mastered' THEN 1 ELSE 0 END) AS mastered_cnt FROM user_mistakes WHERE candidate_email = ?",
+        [normEmail]
+      ),
+      pool.query(
+        "SELECT current_streak, total_qotd_solved, total_qotd_correct FROM user_streaks WHERE user_email = ? LIMIT 1",
         [normEmail]
       ),
     ]);
@@ -7980,7 +7988,7 @@ app.post('/api/ai/study-plan', aiStudentLimiter, async (req, res) => {
     const parsed = await callGeminiJson({
       model: settings.model,
       systemInstruction: `You are an expert UGC NET LIS & Librarian Recruitment mentor. Analyze the student's recent exam scores and top missed questions. Return STRICT JSON with keys: "summary" (2-3 encouraging, data-backed sentences), "strengths" (array of 2-3 short strings), "weakTopics" (array of 3-4 specific weak topic names), "sevenDayPlan" (array of 7 objects each with "day" like "Day 1", "focus" short topic title, and "action" crisp 1-sentence study + practice task).`,
-      userPrompt: `Student: ${candidate.name || 'Aspirant'}\n\nRecent Exam Attempts:\n${resultSummary || 'None'}\n\nTop Active Mistakes:\n${mistakeSummary || 'None'}`,
+      userPrompt: `Student: ${candidate.name || 'Aspirant'}\nMistake Notebook Status: ${Number(mistakeTotals[0]?.active_cnt || 0)} active wrong Qs, ${Number(mistakeTotals[0]?.mastered_cnt || 0)} mastered\nDaily Study Streak: ${Number(streakRows[0]?.current_streak || 0)} days (${Number(streakRows[0]?.total_qotd_correct || 0)}/${Number(streakRows[0]?.total_qotd_solved || 0)} QOTD correct)\n\nRecent Exam Attempts:\n${resultSummary || 'None'}\n\nTop Active Mistakes from Mistake Notebook:\n${mistakeSummary || 'None'}`,
     });
 
     const result = {
@@ -7998,6 +8006,128 @@ app.post('/api/ai/study-plan', aiStudentLimiter, async (req, res) => {
 
     await setAiCache(cacheKey, 'study_plan', settings.model, result);
     await logAiUsage({ feature: 'study_plan', actorEmail: normEmail, actorRole: 'student', model: settings.model, cached: false, promptSummary: `Study Plan (${recentResults.length} exams, ${topMistakes.length} mistakes)` });
+
+    return res.json({ ...result, cached: false });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ error: err.message });
+  }
+});
+
+// 2B. STUDENT AI: Mistake-to-Flashcards (Exam-Night Rapid Revision)
+app.post('/api/ai/mistake-flashcards', aiStudentLimiter, async (req, res) => {
+  const candidate = getAuthenticatedCandidate(req);
+  if (!candidate || !candidate.email) {
+    return res.status(401).json({ error: 'Please sign in to generate AI Revision Flashcards.' });
+  }
+  try {
+    const settings = await getAiSettings();
+    if (!settings.enabled || !settings.enableQuestionTutor) {
+      return res.status(403).json({ error: 'AI Flashcards are currently paused by the administrator.' });
+    }
+    const normEmail = String(candidate.email).toLowerCase().trim();
+    const force = req.body?.force === true;
+    const cacheKey = `mistake_flashcards:${normEmail}`;
+
+    if (!force) {
+      const cached = await getAiCache(cacheKey, 12 * 60 * 60 * 1000);
+      if (cached) {
+        await logAiUsage({ feature: 'mistake_flashcards', actorEmail: normEmail, actorRole: 'student', model: settings.model, cached: true, promptSummary: 'Mistake Notebook Flashcards' });
+        return res.json({ ...cached, cached: true });
+      }
+    }
+
+    const quota = await checkStudentAiQuota(normEmail, settings.dailyLimitPerStudent);
+    if (!quota.allowed) {
+      return res.status(429).json({ error: `Daily AI limit reached (${settings.dailyLimitPerStudent}/day).` });
+    }
+
+    const [mistakes] = await pool.query(
+      "SELECT quiz_title, wrong_count, question_json FROM user_mistakes WHERE candidate_email = ? AND status = 'active' ORDER BY wrong_count DESC, last_missed_at DESC LIMIT 15",
+      [normEmail]
+    );
+    if (mistakes.length === 0) {
+      return res.status(400).json({ error: 'No active mistakes in your Mistake Notebook yet.' });
+    }
+
+    const itemsText = mistakes.map((m, idx) => {
+      let q = {};
+      try { q = JSON.parse(m.question_json || '{}'); } catch {}
+      const stem = (q.questionEnglish || q.questionText || '').slice(0, 220);
+      const ansOpt = (q.options || []).find((o) => String(o.id).toUpperCase() === String(q.correctOptionId || '').toUpperCase());
+      return `${idx + 1}. [${q.topic || m.quiz_title}] ${stem} => Correct: ${ansOpt ? ansOpt.text : q.correctOptionId}`;
+    }).join('\n');
+
+    const parsed = await callGeminiJson({
+      model: settings.model,
+      systemInstruction: `You create ultra-crisp, exam-night revision flashcards for UGC NET LIS & Librarian Recruitment students from their missed questions. Return STRICT JSON with keys: "title" (short title), "cards" (array of 8 to 10 objects each with "topic" short 2-3 word tag, "front" concise recall prompt or question, and "back" crisp 1-2 line factual answer + year/author/edition memory hook).`,
+      userPrompt: `Create rapid-revision flashcards from these missed questions:\n\n${itemsText}`,
+    });
+
+    const result = {
+      title: String(parsed.title || 'Rapid Revision Flashcards').trim(),
+      cards: Array.isArray(parsed.cards)
+        ? parsed.cards.slice(0, 12).map((c) => ({
+            topic: String(c?.topic || 'LIS').trim(),
+            front: String(c?.front || '').trim(),
+            back: String(c?.back || '').trim(),
+          })).filter((c) => c.front && c.back)
+        : [],
+    };
+
+    await setAiCache(cacheKey, 'mistake_flashcards', settings.model, result);
+    await logAiUsage({ feature: 'mistake_flashcards', actorEmail: normEmail, actorRole: 'student', model: settings.model, cached: false, promptSummary: `${result.cards.length} flashcards from ${mistakes.length} mistakes` });
+
+    return res.json({ ...result, cached: false });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ error: err.message });
+  }
+});
+
+// 2C. STUDENT AI: Doubts Hub First-Response AI Assistant (Cached per doubt/question)
+app.post('/api/ai/doubt-assist', aiStudentLimiter, async (req, res) => {
+  const candidate = getAuthenticatedCandidate(req);
+  if (!candidate || !candidate.email) {
+    return res.status(401).json({ error: 'Please sign in to use AI Doubt Assistant.' });
+  }
+  try {
+    const settings = await getAiSettings();
+    if (!settings.enabled || !settings.enableQuestionTutor) {
+      return res.status(403).json({ error: 'AI Doubt Assistant is currently paused by the administrator.' });
+    }
+
+    const normEmail = String(candidate.email).toLowerCase().trim();
+    const doubtId = String(req.body?.doubtId || '').trim().slice(0, 80);
+    const doubtText = String(req.body?.doubtText || '').trim().slice(0, 1200);
+    const questionText = String(req.body?.questionText || '').trim().slice(0, 1200);
+    if (!doubtText) {
+      return res.status(400).json({ error: 'Doubt text is required.' });
+    }
+
+    const cacheKey = `doubt_assist:${doubtId || crypto.createHash('md5').update(doubtText).digest('hex')}`;
+    const cached = await getAiCache(cacheKey);
+    if (cached) {
+      await logAiUsage({ feature: 'doubt_assist', actorEmail: normEmail, actorRole: 'student', model: settings.model, cached: true, promptSummary: doubtText.slice(0, 100) });
+      return res.json({ ...cached, cached: true });
+    }
+
+    const quota = await checkStudentAiQuota(normEmail, settings.dailyLimitPerStudent);
+    if (!quota.allowed) {
+      return res.status(429).json({ error: `Daily AI limit reached (${settings.dailyLimitPerStudent}/day).` });
+    }
+
+    const parsed = await callGeminiJson({
+      model: settings.model,
+      systemInstruction: `You are a helpful Library & Information Science (LIS) & UGC NET academic tutor answering a student doubt clearly and accurately. Do NOT reveal the exam option letter if the student is still practicing; instead explain the core concept clearly in 3-4 sentences. Return STRICT JSON with keys: "answer" (clear explanation), "keyTakeaway" (1 short exam-ready sentence).`,
+      userPrompt: `Context Question: ${questionText || 'General LIS Doubt'}\n\nStudent Doubt: ${doubtText}`,
+    });
+
+    const result = {
+      answer: String(parsed.answer || '').trim(),
+      keyTakeaway: String(parsed.keyTakeaway || '').trim(),
+    };
+
+    await setAiCache(cacheKey, 'doubt_assist', settings.model, result);
+    await logAiUsage({ feature: 'doubt_assist', actorEmail: normEmail, actorRole: 'student', model: settings.model, cached: false, promptSummary: doubtText.slice(0, 100) });
 
     return res.json({ ...result, cached: false });
   } catch (err) {

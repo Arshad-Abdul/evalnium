@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import type { Quiz } from '../../types/quiz';
 import { useAuth } from '../../context/AuthContext';
+import { AiDoubtAssistButton } from './AiHelpers';
 import { compressDiscussionImage, renderTextWithLinks } from '../../utils/discussionHelper';
 
 export interface PublicDiscussionItem {
@@ -923,6 +924,15 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
                             <span>❓ Original Doubt / Question</span>
                           </div>
                           {renderItem(originalStudentDoubt, true, false)}
+                          <div className="pt-1">
+                            <AiDoubtAssistButton
+                              doubtId={String(originalStudentDoubt.id)}
+                              doubtText={originalStudentDoubt.comment}
+                              questionText={thread.questionText || ''}
+                              isAuthenticated={Boolean(currentUser?.email)}
+                              onRequireAuth={onRequireAuth}
+                            />
+                          </div>
                         </div>
                       )}
 

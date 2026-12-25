@@ -1252,6 +1252,8 @@ function MainAppContent() {
                 attemptsHistory={attemptsHistory}
                 onSelectQuiz={handleSelectQuiz}
                 onNavigateToCatalog={() => handleTabChange('user')}
+                onRequireAuth={() => setShowAuthModal(true)}
+                onNavigateToDoubts={() => handleTabChange('doubts')}
               />
             </div>
           )}
