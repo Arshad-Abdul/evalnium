@@ -39,6 +39,7 @@ interface RevisionHubViewProps {
   onSelectQuiz: (quiz: Quiz) => void;
   onRequireAuth?: () => void;
   onNavigateToDoubts?: (quizId?: string, questionId?: string) => void;
+  embedded?: boolean;
 }
 
 const BOOKMARKS_KEY = 'evalnium_bookmarked_questions_v2';
@@ -56,6 +57,7 @@ export const RevisionHubView: React.FC<RevisionHubViewProps> = ({
   onSelectQuiz,
   onRequireAuth,
   onNavigateToDoubts,
+  embedded = false,
 }) => {
   const { currentUser } = useAuth();
   const { isWindowBlurred } = useAntiPiracyGuard({ preventCopy: true, preventScreenshot: true });
@@ -188,9 +190,10 @@ export const RevisionHubView: React.FC<RevisionHubViewProps> = ({
   }
 
   return (
-    <div className="w-full space-y-6 pb-16 animate-in fade-in duration-150">
+    <div className="w-full space-y-5 pb-12 animate-in fade-in duration-150">
       
-      {/* Top Banner / Breadcrumb */}
+      {/* Top Banner / Breadcrumb (hidden when embedded inside Dashboard Study Hub) */}
+      {!embedded && (
       <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs">
         <div className="flex items-center gap-3">
           <button
@@ -247,8 +250,10 @@ export const RevisionHubView: React.FC<RevisionHubViewProps> = ({
           )}
         </div>
       </div>
+      )}
 
-      {/* Revision Hub Mode Switcher: Saved Bookmarks vs Auto Mistake Notebook */}
+      {/* Revision Hub Mode Switcher (hidden when embedded inside Dashboard Study Hub, which already has Mistake Notebook tab) */}
+      {!embedded && (
       <div className="bg-white border border-slate-200 rounded-xl p-1.5 grid grid-cols-2 sm:inline-flex w-full sm:w-auto items-center gap-1.5 shadow-2xs">
         <button
           type="button"
@@ -278,8 +283,9 @@ export const RevisionHubView: React.FC<RevisionHubViewProps> = ({
           <span className="truncate">Mistake Notebook</span>
         </button>
       </div>
+      )}
 
-      {activeHubTab === 'mistakes' ? (
+      {!embedded && activeHubTab === 'mistakes' ? (
         <MistakeNotebookSection
           onNavigateToDoubts={onNavigateToDoubts}
           onBookmarkAdded={fetchCloudBookmarks}

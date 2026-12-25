@@ -306,6 +306,7 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
             onSelectQuiz={onSelectQuiz}
             onRequireAuth={onRequireAuth}
             onNavigateToDoubts={onNavigateToDoubts}
+            embedded
           />
         </Suspense>
       ) : (
