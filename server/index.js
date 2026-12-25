@@ -1146,6 +1146,27 @@ async function initDatabase(retryCount = 0) {
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
     `);
 
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS ai_mock_interviews (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_email VARCHAR(255) NOT NULL,
+        user_name VARCHAR(255),
+        target_post VARCHAR(160) NOT NULL,
+        interview_mode VARCHAR(80),
+        language VARCHAR(16) DEFAULT "en",
+        profile_json TEXT,
+        questions_json LONGTEXT NOT NULL,
+        total_score INT DEFAULT 0,
+        max_score INT DEFAULT 50,
+        status VARCHAR(32) DEFAULT "in_progress",
+        summary_json TEXT,
+        model VARCHAR(100),
+        created_at VARCHAR(50),
+        updated_at VARCHAR(50),
+        INDEX idx_mock_interview_user (user_email)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `);
+
     // Check if banners initial seed has ever been executed
     // Once seed flag is set, user deletions are permanent and will NEVER be resurrected on server restart
     const [seedFlagRows] = await pool.query("SELECT setting_value FROM system_settings WHERE setting_key = 'banners_seed_completed'");
@@ -8989,6 +9010,366 @@ ${jobsContext || 'None currently listed'}`,
         createdAt: nowIso,
       },
     });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ error: err.message });
+  }
+});
+
+
+// =========================================================================
+// AI Mock Interview Simulator (LIS Librarian & Trainee Viva Panel)
+// =========================================================================
+function serializeMockInterviewRow(r) {
+  let profile = {};
+  let questions = [];
+  let summary = null;
+  try { profile = JSON.parse(r.profile_json || "{}"); } catch {}
+  try { questions = JSON.parse(r.questions_json || "[]"); } catch {}
+  try { summary = r.summary_json ? JSON.parse(r.summary_json) : null; } catch {}
+  return {
+    id: r.id,
+    targetPost: r.target_post,
+    interviewMode: r.interview_mode || "Mixed Panel",
+    language: r.language || "en",
+    profile,
+    questions,
+    totalScore: Number(r.total_score || 0),
+    maxScore: Number(r.max_score || 50),
+    status: r.status || "in_progress",
+    summary,
+    model: r.model,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  };
+}
+
+app.get("/api/ai/mock-interview", async (req, res) => {
+  const candidate = getAuthenticatedCandidate(req);
+  if (!candidate || !candidate.email) {
+    return res.status(401).json({ error: "Authentication required." });
+  }
+  try {
+    const normEmail = String(candidate.email).toLowerCase().trim();
+    const [rows] = await pool.query(
+      "SELECT * FROM ai_mock_interviews WHERE user_email = ? ORDER BY id DESC LIMIT 10",
+      [normEmail]
+    );
+    return res.json({ sessions: rows.map(serializeMockInterviewRow) });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.post("/api/ai/mock-interview/start", aiStudentLimiter, async (req, res) => {
+  const candidate = getAuthenticatedCandidate(req);
+  if (!candidate || !candidate.email) {
+    return res.status(401).json({ error: "Please sign in to start an AI Mock Interview." });
+  }
+  try {
+    const settings = await getAiSettings();
+    if (!settings.enabled || !settings.enableJobEligibility) {
+      return res.status(403).json({ error: "AI Mock Interview Simulator is currently paused by the administrator." });
+    }
+    const normEmail = String(candidate.email).toLowerCase().trim();
+    const quota = await checkStudentAiQuota(normEmail, settings.dailyLimitPerStudent);
+    if (!quota.allowed) {
+      return res.status(429).json({ error: `Daily AI limit reached (${settings.dailyLimitPerStudent}/day). Review your past interviews below.` });
+    }
+
+    const targetPost = String(req.body?.targetPost || "IIT / NIT Assistant Librarian").trim().slice(0, 140);
+    const interviewMode = String(req.body?.interviewMode || "Mixed Technical + Viva Panel").trim().slice(0, 80);
+    const qualification = String(req.body?.qualification || "MLIS + UGC NET").trim().slice(0, 80);
+    const experience = String(req.body?.experience || "Fresher / 0-1 yr").trim().slice(0, 60);
+    const language = req.body?.language === "hi" ? "hi" : "en";
+
+    const langRule = language === "hi"
+      ? "Write all interview questions in clear Hindi (Devanagari) keeping standard LIS terms like Koha, MARC21, DDC, UDC, DSpace, RFID, OPAC in English."
+      : "Write all interview questions in crisp, formal Indian academic interview-panel English.";
+
+    const parsed = await callGeminiJson({
+      model: settings.model,
+      systemInstruction: `You are the Chairperson of an Indian Library & Information Science (LIS) selection interview board (IIT/NIT/AIIMS/KVS/Central University). ${langRule}
+Generate exactly 5 sequential, realistic oral viva/interview questions tailored to the target post — progressing from foundational LIS concept -> practical library automation/cataloguing (Koha, MARC21, DDC/UDC, DSpace, RFID, E-resources) -> situational/user-service scenario -> institutional/current trends (AI in libraries, NEP 2020, ONOS, Open Access).
+Return STRICT JSON:
+{ "questions": [ { "question": "...", "focusArea": "Short 2-4 word tag e.g. Koha & MARC21" } ] }`,
+      userPrompt: `Target Post: ${targetPost}
+Panel Focus: ${interviewMode}
+Candidate Qualification: ${qualification}
+Experience: ${experience}`,
+    });
+
+    const rawQs = Array.isArray(parsed.questions) ? parsed.questions.slice(0, 5) : [];
+    if (rawQs.length === 0) {
+      return res.status(502).json({ error: "AI could not generate interview questions. Please try again." });
+    }
+
+    const questions = rawQs.map((q, idx) => ({
+      index: idx,
+      question: String(q.question || "").trim(),
+      focusArea: String(q.focusArea || "LIS Viva").trim().slice(0, 60),
+      userAnswer: "",
+      score: null,
+      verdict: null,
+      modelAnswer: "",
+      tips: [],
+    }));
+
+    const nowIso = new Date().toISOString();
+    const profileObj = { qualification, experience };
+    const [ins] = await pool.query(
+      "INSERT INTO ai_mock_interviews (user_email, user_name, target_post, interview_mode, language, profile_json, questions_json, total_score, max_score, status, model, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)",
+      [normEmail, candidate.name || "Student", targetPost, interviewMode, language, JSON.stringify(profileObj), JSON.stringify(questions), questions.length * 10, "in_progress", settings.model, nowIso, nowIso]
+    );
+
+    await logAiUsage({ feature: "mock_interview_start", actorEmail: normEmail, actorRole: "student", model: settings.model, cached: false, promptSummary: `${targetPost} (${interviewMode})`.slice(0, 120) });
+
+    recordAuditLog({
+      eventType: "ai_mock_interview",
+      severity: "info",
+      actorName: candidate.name || "Student",
+      actorEmail: normEmail,
+      actorRole: "student",
+      actionTitle: `AI Mock Interview Started: ${targetPost}`,
+      detailsText: `Mode: ${interviewMode} | Qualification: ${qualification} | Exp: ${experience}`,
+      ipAddress: req.ip || "127.0.0.1",
+    });
+
+    return res.json({
+      success: true,
+      session: serializeMockInterviewRow({
+        id: ins.insertId,
+        target_post: targetPost,
+        interview_mode: interviewMode,
+        language,
+        profile_json: JSON.stringify(profileObj),
+        questions_json: JSON.stringify(questions),
+        total_score: 0,
+        max_score: questions.length * 10,
+        status: "in_progress",
+        summary_json: null,
+        model: settings.model,
+        created_at: nowIso,
+        updated_at: nowIso,
+      }),
+    });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ error: err.message });
+  }
+});
+
+app.post("/api/ai/mock-interview/evaluate", aiStudentLimiter, async (req, res) => {
+  const candidate = getAuthenticatedCandidate(req);
+  if (!candidate || !candidate.email) {
+    return res.status(401).json({ error: "Authentication required." });
+  }
+  try {
+    const settings = await getAiSettings();
+    if (!settings.enabled || !settings.enableJobEligibility) {
+      return res.status(403).json({ error: "AI Mock Interview Simulator is currently paused by the administrator." });
+    }
+    const normEmail = String(candidate.email).toLowerCase().trim();
+    const sessionId = Number(req.body?.sessionId);
+    const questionIndex = Number(req.body?.questionIndex);
+    const answer = String(req.body?.answer || "").trim().slice(0, 2000);
+
+    if (!sessionId || Number.isNaN(questionIndex) || answer.length < 3) {
+      return res.status(400).json({ error: "Please write a brief answer before submitting." });
+    }
+
+    const [rows] = await pool.query(
+      "SELECT * FROM ai_mock_interviews WHERE id = ? AND user_email = ? LIMIT 1",
+      [sessionId, normEmail]
+    );
+    if (rows.length === 0) {
+      return res.status(404).json({ error: "Interview session not found." });
+    }
+
+    const row = rows[0];
+    let questions = [];
+    try { questions = JSON.parse(row.questions_json || "[]"); } catch {}
+    if (!questions[questionIndex]) {
+      return res.status(400).json({ error: "Invalid question index." });
+    }
+
+    const quota = await checkStudentAiQuota(normEmail, settings.dailyLimitPerStudent);
+    if (!quota.allowed) {
+      return res.status(429).json({ error: `Daily AI limit reached (${settings.dailyLimitPerStudent}/day).` });
+    }
+
+    const targetQ = questions[questionIndex];
+    const langRule = row.language === "hi"
+      ? "Write feedback, modelAnswer, and tips in clear Hindi (Devanagari) with standard LIS terms in English."
+      : "Write feedback, modelAnswer, and tips in crisp, encouraging Indian academic interview-panel English.";
+
+    const parsed = await callGeminiJson({
+      model: settings.model,
+      systemInstruction: `You are evaluating a candidate answer in an Indian LIS Librarian selection interview for "${row.target_post}". ${langRule}
+Be fair, constructive, and specific. Score strictly 0 to 10 (integer).
+Return STRICT JSON:
+{
+  "score": 7,
+  "verdict": "Strong" | "Good" | "Needs Depth" | "Weak",
+  "modelAnswer": "Crisp 3-4 sentence panel-ready model answer",
+  "tips": ["Concrete tip 1", "Concrete tip 2", "Concrete tip 3"]
+}`,
+      userPrompt: `Interview Question (${targetQ.focusArea}):
+${targetQ.question}
+
+Candidate Answer:
+${answer}`,
+    });
+
+    const score = Math.max(0, Math.min(10, Math.round(Number(parsed.score ?? 5))));
+    const validVerdicts = ["Strong", "Good", "Needs Depth", "Weak"];
+    const verdict = validVerdicts.includes(parsed.verdict)
+      ? parsed.verdict
+      : score >= 8 ? "Strong" : score >= 6 ? "Good" : score >= 4 ? "Needs Depth" : "Weak";
+
+    questions[questionIndex] = {
+      ...targetQ,
+      userAnswer: answer,
+      score,
+      verdict,
+      modelAnswer: String(parsed.modelAnswer || "").trim(),
+      tips: Array.isArray(parsed.tips) ? parsed.tips.map(String).slice(0, 4) : [],
+    };
+
+    const answeredCount = questions.filter((q) => typeof q.score === "number").length;
+    const totalScore = questions.reduce((sum, q) => sum + (typeof q.score === "number" ? q.score : 0), 0);
+    const maxScore = questions.length * 10;
+    const isCompleted = answeredCount >= questions.length;
+    let summaryObj = null;
+    if (isCompleted) {
+      const pct = maxScore > 0 ? Math.round((totalScore / maxScore) * 100) : 0;
+      const weakAreas = questions.filter((q) => (q.score ?? 0) < 6).map((q) => q.focusArea);
+      const strongAreas = questions.filter((q) => (q.score ?? 0) >= 7).map((q) => q.focusArea);
+      summaryObj = {
+        percentage: pct,
+        readiness: pct >= 75 ? "Panel Ready" : pct >= 55 ? "Good Foundation — Polish Depth" : "Needs Focused Viva Revision",
+        strongAreas,
+        weakAreas,
+      };
+    }
+
+    const nowIso = new Date().toISOString();
+    await pool.query(
+      "UPDATE ai_mock_interviews SET questions_json = ?, total_score = ?, status = ?, summary_json = ?, updated_at = ? WHERE id = ?",
+      [JSON.stringify(questions), totalScore, isCompleted ? "completed" : "in_progress", summaryObj ? JSON.stringify(summaryObj) : null, nowIso, sessionId]
+    );
+
+    await logAiUsage({ feature: "mock_interview_eval", actorEmail: normEmail, actorRole: "student", model: settings.model, cached: false, promptSummary: `Q${questionIndex + 1} (${score}/10) - ${row.target_post}`.slice(0, 120) });
+
+    if (isCompleted) {
+      recordAuditLog({
+        eventType: "ai_mock_interview",
+        severity: "info",
+        actorName: candidate.name || "Student",
+        actorEmail: normEmail,
+        actorRole: "student",
+        actionTitle: `AI Mock Interview Completed: ${totalScore}/${maxScore} (${row.target_post})`,
+        detailsText: `Readiness: ${summaryObj?.readiness || "Done"}`,
+        ipAddress: req.ip || "127.0.0.1",
+      });
+    }
+
+    return res.json({
+      success: true,
+      session: serializeMockInterviewRow({
+        ...row,
+        questions_json: JSON.stringify(questions),
+        total_score: totalScore,
+        status: isCompleted ? "completed" : "in_progress",
+        summary_json: summaryObj ? JSON.stringify(summaryObj) : null,
+        updated_at: nowIso,
+      }),
+    });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ error: err.message });
+  }
+});
+
+// =========================================================================
+// Admin AI Bulk Quiz Auditor & Auto-Hindi Filler (Batched)
+// =========================================================================
+app.post("/api/admin/ai-bulk-audit-quiz", authenticateAdmin, async (req, res) => {
+  try {
+    const settings = await getAiSettings();
+    const { key } = await resolveGeminiApiKey();
+    if (!key) {
+      return res.status(400).json({ error: "Gemini API key is not configured. Add it in Admin -> AI Studio." });
+    }
+
+    const quizTitle = String(req.body?.quizTitle || "LIS Assessment").slice(0, 180);
+    const topic = String(req.body?.topic || "Library and Information Science").slice(0, 120);
+    const fillExplanations = Boolean(req.body?.fillExplanations);
+    const fillHindi = Boolean(req.body?.fillHindi);
+    const auditAnswerKeys = Boolean(req.body?.auditAnswerKeys);
+    const batch = Array.isArray(req.body?.questions) ? req.body.questions.slice(0, 8) : [];
+
+    if (batch.length === 0) {
+      return res.status(400).json({ error: "No questions provided in batch." });
+    }
+    if (!fillExplanations && !fillHindi && !auditAnswerKeys) {
+      return res.status(400).json({ error: "Select at least one audit/fill action." });
+    }
+
+    const tasks = [];
+    if (fillExplanations) tasks.push("1) For each question where needsExplanation=true, provide a crisp 2-3 sentence academic explanationEnglish justifying the correct answer.");
+    if (fillHindi) tasks.push("2) For each question where needsHindi=true, provide accurate Hindi (Devanagari) translation in questionHindi and optionHindiMap (keys matching option IDs like A, B, C, D). Keep proper nouns/acronyms like MARC21, DDC, UDC, Koha, IFLA, Ranganathan accurate.");
+    if (auditAnswerKeys) tasks.push("3) Audit the marked correctOptionId strictly for factual correctness in Indian LIS/UGC NET exams. ONLY set answerKeyAudit.hasMismatch=true if you are highly confident the marked answer is factually wrong; provide suggestedOptionId and a 1-sentence reason.");
+
+    const compactBatch = batch.map((q) => ({
+      tempId: String(q.tempId || ""),
+      questionEnglish: String(q.questionEnglish || "").slice(0, 700),
+      options: Array.isArray(q.options) ? q.options.map((o) => ({ id: String(o.id), text: String(o.text || "").slice(0, 260) })) : [],
+      correctOptionId: String(q.correctOptionId || ""),
+      needsExplanation: fillExplanations && !String(q.explanationEnglish || "").trim(),
+      needsHindi: fillHindi && (!String(q.questionHindi || "").trim() || (Array.isArray(q.options) && q.options.some((o) => !String(o.textHindi || "").trim()))),
+    }));
+
+    const parsed = await callGeminiJson({
+      model: settings.model,
+      systemInstruction: `You are a senior UGC NET / Library & Information Science (LIS) exam editor and subject-matter auditor.
+Perform the requested tasks for this batch of MCQs from "${quizTitle}" (Topic: ${topic}):
+${tasks.join("\n")}
+
+Return STRICT JSON:
+{
+  "results": [
+    {
+      "tempId": "exact tempId from input",
+      "explanationEnglish": "string or empty if not needed",
+      "questionHindi": "string or empty if not needed",
+      "optionHindiMap": { "A": "...", "B": "...", "C": "...", "D": "..." },
+      "answerKeyAudit": { "hasMismatch": false, "suggestedOptionId": "", "reason": "" }
+    }
+  ]
+}`,
+      userPrompt: JSON.stringify(compactBatch),
+    });
+
+    const results = Array.isArray(parsed.results) ? parsed.results : [];
+    await logAiUsage({
+      feature: "admin_bulk_audit",
+      actorEmail: "admin",
+      actorRole: "admin",
+      model: settings.model,
+      cached: false,
+      promptSummary: `Bulk audit ${batch.length} Qs: ${quizTitle}`.slice(0, 120),
+    });
+
+    recordAuditLog({
+      eventType: "ai_bulk_audit",
+      severity: "info",
+      actorName: "Admin",
+      actorEmail: "admin",
+      actorRole: "admin",
+      actionTitle: `AI Bulk Quiz Audit (${batch.length} Qs): ${quizTitle}`,
+      detailsText: `Flags: explain=${fillExplanations}, hindi=${fillHindi}, keyAudit=${auditAnswerKeys}`,
+      ipAddress: req.ip || "127.0.0.1",
+    });
+
+    return res.json({ success: true, results });
   } catch (err) {
     return res.status(err.statusCode || 500).json({ error: err.message });
   }

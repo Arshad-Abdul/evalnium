@@ -69,6 +69,7 @@ export const MistakeNotebookSection: React.FC<MistakeNotebookSectionProps> = ({
   const [quizFilter, setQuizFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [sortBy, setSortBy] = useState<'most_missed' | 'recent'>('most_missed');
+  const [visibleLimit, setVisibleLimit] = useState<number>(15);
   const [showHistory, setShowHistory] = useState<boolean>(false);
   const [bookmarkedIds, setBookmarkedIds] = useState<Record<string, boolean>>({});
   const [actionBusyId, setActionBusyId] = useState<string | null>(null);
@@ -634,7 +635,7 @@ export const MistakeNotebookSection: React.FC<MistakeNotebookSectionProps> = ({
         </div>
       ) : (
         <div className="space-y-4">
-          {filteredItems.map((entry, idx) => {
+          {filteredItems.slice(0, visibleLimit).map((entry, idx) => {
             const q = entry.question;
             const wrongSelectedSet = new Set(
               (entry.lastSelectedOption || '')
@@ -816,6 +817,18 @@ export const MistakeNotebookSection: React.FC<MistakeNotebookSectionProps> = ({
               </div>
             );
           })}
+
+          {filteredItems.length > visibleLimit && (
+            <div className="flex justify-center pt-2">
+              <button
+                type="button"
+                onClick={() => setVisibleLimit((n) => n + 15)}
+                className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
+              >
+                Load More Mistakes ({filteredItems.length - visibleLimit} remaining)
+              </button>
+            </div>
+          )}
         </div>
       )}
 

@@ -21,6 +21,7 @@ import { EditProfileModal } from '../auth/EditProfileModal';
 import { MistakeNotebookSection } from './MistakeNotebookSection';
 import { RevisionHubView } from './RevisionHubView';
 import { AiCareerCounselorView } from './AiCareerCounselorView';
+import { AiMockInterviewView } from './AiMockInterviewView';
 
 const PDFCertificateModal = lazy(() => import('./PDFCertificateModal').then(m => ({ default: m.PDFCertificateModal })));
 const ExamResultView = lazy(() => import('./ExamResultView').then(m => ({ default: m.ExamResultView })));
@@ -32,7 +33,7 @@ interface CandidateDashboardProps {
   onNavigateToCatalog: () => void;
   onRequireAuth?: () => void;
   onNavigateToDoubts?: () => void;
-  initialHubTab?: 'overview' | 'mistakes' | 'saved' | 'career';
+  initialHubTab?: 'overview' | 'mistakes' | 'saved' | 'career' | 'interview';
 }
 
 export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
@@ -45,9 +46,9 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
   initialHubTab = 'overview',
 }) => {
   const { currentUser } = useAuth();
-  const [hubTab, setHubTab] = useState<'overview' | 'mistakes' | 'saved' | 'career'>(initialHubTab);
-  const [visitedHubTabs, setVisitedHubTabs] = useState<Set<'overview' | 'mistakes' | 'saved' | 'career'>>(
-    () => new Set(['overview', 'mistakes', 'saved', initialHubTab])
+  const [hubTab, setHubTab] = useState<'overview' | 'mistakes' | 'saved' | 'career' | 'interview'>(initialHubTab);
+  const [visitedHubTabs, setVisitedHubTabs] = useState<Set<'overview' | 'mistakes' | 'saved' | 'career' | 'interview'>>(
+    () => new Set([initialHubTab])
   );
 
   useEffect(() => {
@@ -60,7 +61,7 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
     });
   }, [initialHubTab]);
 
-  const handleSelectHubTab = (tab: 'overview' | 'mistakes' | 'saved' | 'career') => {
+  const handleSelectHubTab = (tab: 'overview' | 'mistakes' | 'saved' | 'career' | 'interview') => {
     setHubTab(tab);
     setVisitedHubTabs((prev) => {
       if (prev.has(tab)) return prev;
@@ -305,6 +306,7 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
           { id: 'mistakes', label: 'Mistake Notebook' },
           { id: 'saved', label: 'Saved Questions' },
           { id: 'career', label: 'AI Career Advisor' },
+          { id: 'interview', label: 'Mock Interview' },
         ] as const).map((tab) => (
           <button
             key={tab.id}
@@ -344,6 +346,12 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
       {visitedHubTabs.has('career') && (
         <div className={hubTab === 'career' ? '' : 'hidden'}>
           <AiCareerCounselorView />
+        </div>
+      )}
+
+      {visitedHubTabs.has('interview') && (
+        <div className={hubTab === 'interview' ? '' : 'hidden'}>
+          <AiMockInterviewView />
         </div>
       )}
 

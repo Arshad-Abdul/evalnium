@@ -1,0 +1,525 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Mic,
+  Send,
+  CheckCircle2,
+  Award,
+  Sparkles,
+  ChevronRight,
+  RotateCcw,
+  Clock,
+  Lightbulb,
+  BookOpen,
+  AlertCircle,
+} from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
+
+const getApiBase = () => (typeof window !== 'undefined' ? '/api' : 'http://localhost:5050/api');
+
+interface MockInterviewQuestion {
+  index: number;
+  question: string;
+  focusArea: string;
+  userAnswer: string;
+  score: number | null;
+  verdict: string | null;
+  modelAnswer: string;
+  tips: string[];
+}
+
+interface MockInterviewSession {
+  id: number;
+  targetPost: string;
+  interviewMode: string;
+  language: 'en' | 'hi';
+  profile: { qualification?: string; experience?: string };
+  questions: MockInterviewQuestion[];
+  totalScore: number;
+  maxScore: number;
+  status: 'in_progress' | 'completed';
+  summary?: {
+    percentage: number;
+    readiness: string;
+    strongAreas: string[];
+    weakAreas: string[];
+  } | null;
+  model?: string;
+  createdAt: string;
+}
+
+const TARGET_POSTS = [
+  'IIT / NIT Assistant Librarian',
+  'AIIMS / Medical Institution Librarian',
+  'KVS / NVS / EMRS School Librarian',
+  'Library Trainee / Apprentice (IIT / NIT / IIM)',
+  'Central / State University Professional Assistant',
+  'DSSSB / State Public Librarian',
+];
+
+const INTERVIEW_MODES = [
+  'Mixed Technical + Viva Panel',
+  'Koha, MARC21, DSpace & Library Automation',
+  'DDC / UDC / CC Classification & Cataloguing',
+  'User Services, E-Resources & NEP 2020',
+];
+
+export const AiMockInterviewView: React.FC = () => {
+  const { currentUser } = useAuth();
+  const [targetPost, setTargetPost] = useState(TARGET_POSTS[0]);
+  const [interviewMode, setInterviewMode] = useState(INTERVIEW_MODES[0]);
+  const [qualification, setQualification] = useState('MLIS + UGC NET');
+  const [experience, setExperience] = useState('Fresher / 0-1 yr');
+  const [language, setLanguage] = useState<'en' | 'hi'>('en');
+
+  const [sessions, setSessions] = useState<MockInterviewSession[]>([]);
+  const [activeSession, setActiveSession] = useState<MockInterviewSession | null>(null);
+  const [activeQIdx, setActiveQIdx] = useState(0);
+  const [answerInput, setAnswerInput] = useState('');
+
+  const [loadingHistory, setLoadingHistory] = useState(true);
+  const [starting, setStarting] = useState(false);
+  const [evaluating, setEvaluating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!currentUser?.email) return;
+    let active = true;
+    setLoadingHistory(true);
+    fetch(`${getApiBase()}/ai/mock-interview`, { credentials: 'include' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (active && Array.isArray(d?.sessions)) {
+          setSessions(d.sessions);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoadingHistory(false);
+      });
+    return () => { active = false; };
+  }, [currentUser?.email]);
+
+  const handleStartInterview = async () => {
+    setStarting(true);
+    setError(null);
+    try {
+      const res = await fetch(`${getApiBase()}/ai/mock-interview/start`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ targetPost, interviewMode, qualification, experience, language }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Could not start mock interview.');
+      const sess: MockInterviewSession = json.session;
+      setActiveSession(sess);
+      setSessions((prev) => [sess, ...prev.filter((s) => s.id !== sess.id)]);
+      setActiveQIdx(0);
+      setAnswerInput('');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to start mock interview.');
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  const handleEvaluateAnswer = async () => {
+    if (!activeSession || answerInput.trim().length < 3) return;
+    setEvaluating(true);
+    setError(null);
+    try {
+      const res = await fetch(`${getApiBase()}/ai/mock-interview/evaluate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          sessionId: activeSession.id,
+          questionIndex: activeQIdx,
+          answer: answerInput.trim(),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Could not evaluate answer.');
+      const updated: MockInterviewSession = json.session;
+      setActiveSession(updated);
+      setSessions((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to evaluate answer.');
+    } finally {
+      setEvaluating(false);
+    }
+  };
+
+  const openSession = (sess: MockInterviewSession) => {
+    setActiveSession(sess);
+    const firstUnanswered = sess.questions.findIndex((q) => typeof q.score !== 'number');
+    const idx = firstUnanswered >= 0 ? firstUnanswered : 0;
+    setActiveQIdx(idx);
+    setAnswerInput(sess.questions[idx]?.userAnswer || '');
+    setError(null);
+  };
+
+  const selectQuestion = (idx: number) => {
+    if (!activeSession) return;
+    setActiveQIdx(idx);
+    setAnswerInput(activeSession.questions[idx]?.userAnswer || '');
+    setError(null);
+  };
+
+  const currentQ = activeSession?.questions[activeQIdx] || null;
+  const isCurrentEvaluated = typeof currentQ?.score === 'number';
+
+  const getScoreBadgeClass = (score: number) => {
+    if (score >= 8) return 'bg-emerald-50 border-emerald-200 text-emerald-800';
+    if (score >= 6) return 'bg-blue-50 border-blue-200 text-blue-800';
+    if (score >= 4) return 'bg-amber-50 border-amber-200 text-amber-800';
+    return 'bg-rose-50 border-rose-200 text-rose-800';
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header & Session Setup */}
+      <div className="portal-card p-5 sm:p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <div>
+            <span className="text-[10.5px] font-bold uppercase tracking-wider text-blue-600 inline-flex items-center gap-1.5">
+              <Mic className="w-3.5 h-3.5" /> LIS Selection Board Simulator
+            </span>
+            <h2 className="text-lg sm:text-xl font-bold text-slate-900 mt-0.5">
+              AI Mock Interview &amp; Viva Panel
+            </h2>
+            <p className="text-xs text-slate-500 mt-1">
+              Practice a 5-question sequential viva for IIT, NIT, AIIMS, KVS, or Library Trainee interviews with instant /10 scoring, model answers, and panel tips.
+            </p>
+          </div>
+          {activeSession && (
+            <button
+              type="button"
+              onClick={() => { setActiveSession(null); setError(null); }}
+              className="px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>New Interview Setup</span>
+            </button>
+          )}
+        </div>
+
+        {!activeSession && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Target Post / Board</label>
+                <select
+                  value={targetPost}
+                  onChange={(e) => setTargetPost(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-900"
+                >
+                  {TARGET_POSTS.map((p) => (
+                    <option key={p} value={p}>{p}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Panel Focus</label>
+                <select
+                  value={interviewMode}
+                  onChange={(e) => setInterviewMode(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-900"
+                >
+                  {INTERVIEW_MODES.map((m) => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Your Qualification</label>
+                <select
+                  value={qualification}
+                  onChange={(e) => setQualification(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-900"
+                >
+                  <option value="MLIS + UGC NET">MLIS + UGC NET</option>
+                  <option value="MLIS">MLIS</option>
+                  <option value="BLIS">BLIS</option>
+                  <option value="DLIS">DLIS / CLIS</option>
+                  <option value="PhD in LIS">PhD in LIS</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Experience Level</label>
+                <select
+                  value={experience}
+                  onChange={(e) => setExperience(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-900"
+                >
+                  <option value="Fresher / 0-1 yr">Fresher / Trainee (0–1 yr)</option>
+                  <option value="1-3 years">1–3 Years</option>
+                  <option value="3-5 years">3–5 Years</option>
+                  <option value="5+ years">5+ Years</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Interview Language</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setLanguage('en')}
+                    className={`px-3 py-2 rounded-lg border text-xs font-semibold cursor-pointer ${
+                      language === 'en'
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    English
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLanguage('hi')}
+                    className={`px-3 py-2 rounded-lg border text-xs font-semibold cursor-pointer ${
+                      language === 'hi'
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    हिन्दी (Hindi)
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex items-end">
+                <button
+                  type="button"
+                  onClick={handleStartInterview}
+                  disabled={starting}
+                  className="w-full px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                >
+                  <Sparkles className={`w-3.5 h-3.5 ${starting ? 'animate-spin' : ''}`} />
+                  <span>{starting ? 'Convening Viva Panel...' : 'Start 5-Question Interview'}</span>
+                </button>
+              </div>
+            </div>
+
+            {error && (
+              <div className="rounded-lg bg-rose-50 border border-rose-200 p-3 text-xs font-medium text-rose-700 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Active Interview Session */}
+        {activeSession && currentQ && (
+          <div className="space-y-5">
+            {/* Completed Viva Summary Banner */}
+            {activeSession.status === 'completed' && activeSession.summary && (
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-800">
+                    <Award className="w-4 h-4" /> Viva Session Complete
+                  </div>
+                  <h3 className="text-base font-bold text-slate-900">
+                    {activeSession.summary.readiness} — {activeSession.totalScore} / {activeSession.maxScore} ({activeSession.summary.percentage}%)
+                  </h3>
+                  {activeSession.summary.weakAreas.length > 0 && (
+                    <p className="text-xs text-slate-600">
+                      Polish before final board: <strong>{activeSession.summary.weakAreas.join(', ')}</strong>
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => { setActiveSession(null); setError(null); }}
+                  className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer shrink-0"
+                >
+                  Start Another Viva
+                </button>
+              </div>
+            )}
+
+            {/* Question Stepper */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                {activeSession.questions.map((q, idx) => {
+                  const answered = typeof q.score === 'number';
+                  const isCurrent = idx === activeQIdx;
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => selectQuestion(idx)}
+                      className={`px-3 py-1.5 rounded-lg border text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
+                        isCurrent
+                          ? 'bg-slate-900 text-white border-slate-900'
+                          : answered
+                          ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      <span>Q{idx + 1}</span>
+                      {answered && <span className="font-mono text-[11px] opacity-90">({q.score}/10)</span>}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="text-xs font-mono text-slate-600">
+                Total: <strong className="text-slate-900">{activeSession.totalScore}/{activeSession.maxScore}</strong>
+              </div>
+            </div>
+
+            {/* Active Question Card */}
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="px-2.5 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-blue-700 text-[11px] font-bold uppercase tracking-wider">
+                  {currentQ.focusArea}
+                </span>
+                <span className="text-[11px] font-mono text-slate-500">
+                  {activeSession.targetPost} · Question {activeQIdx + 1} of {activeSession.questions.length}
+                </span>
+              </div>
+              <p className="text-sm sm:text-base font-bold text-slate-900 leading-relaxed">
+                {currentQ.question}
+              </p>
+            </div>
+
+            {/* Answer Box */}
+            <div className="space-y-2.5">
+              <label className="block text-xs font-semibold text-slate-700">
+                Your Viva Response
+              </label>
+              <textarea
+                rows={4}
+                value={answerInput}
+                onChange={(e) => setAnswerInput(e.target.value)}
+                disabled={evaluating}
+                placeholder="Type your spoken-style answer as you would respond to the interview panel (3–6 sentences)..."
+                className="w-full p-3.5 rounded-xl bg-white border border-slate-200 text-base sm:text-sm text-slate-900 focus:outline-none focus:border-blue-600 resize-y"
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] text-slate-500">
+                  Tip: Mention concrete LIS standards, tools (Koha, MARC21, DDC/UDC, DSpace), or real workflows for higher scores.
+                </span>
+                <button
+                  type="button"
+                  onClick={handleEvaluateAnswer}
+                  disabled={evaluating || answerInput.trim().length < 3}
+                  className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>{evaluating ? 'Panel Evaluating...' : isCurrentEvaluated ? 'Re-Evaluate Answer' : 'Submit Answer'}</span>
+                </button>
+              </div>
+            </div>
+
+            {error && (
+              <div className="rounded-lg bg-rose-50 border border-rose-200 p-3 text-xs font-medium text-rose-700">
+                {error}
+              </div>
+            )}
+
+            {/* Instant Panel Evaluation */}
+            {isCurrentEvaluated && (
+              <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+                  <div className="flex items-center gap-2.5">
+                    <span className={`px-3 py-1 rounded-lg border text-sm font-bold font-mono ${getScoreBadgeClass(currentQ.score || 0)}`}>
+                      {currentQ.score} / 10
+                    </span>
+                    <span className="text-xs font-bold text-slate-800">{currentQ.verdict}</span>
+                  </div>
+                  {activeQIdx < activeSession.questions.length - 1 && (
+                    <button
+                      type="button"
+                      onClick={() => selectQuestion(activeQIdx + 1)}
+                      className="px-3.5 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <span>Next Question (Q{activeQIdx + 2})</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                {currentQ.modelAnswer && (
+                  <div className="space-y-1">
+                    <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                      <BookOpen className="w-3.5 h-3.5 text-blue-600" />
+                      <span>Panel-Grade Model Answer</span>
+                    </div>
+                    <p className="text-xs sm:text-[13px] text-slate-700 leading-relaxed bg-slate-50 border border-slate-200/80 rounded-lg p-3">
+                      {currentQ.modelAnswer}
+                    </p>
+                  </div>
+                )}
+
+                {currentQ.tips.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                      <Lightbulb className="w-3.5 h-3.5 text-amber-600" />
+                      <span>Improvement Tips for the Board</span>
+                    </div>
+                    <ul className="space-y-1 text-xs text-slate-700">
+                      {currentQ.tips.map((tip, i) => (
+                        <li key={i} className="flex items-start gap-2">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                          <span>{tip}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Past Mock Interview Sessions */}
+      {!loadingHistory && sessions.length > 0 && (
+        <div className="portal-card p-5 space-y-3">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+            Your Past Mock Interviews ({sessions.length})
+          </h3>
+          <div className="divide-y divide-slate-100">
+            {sessions.map((s) => {
+              const answered = s.questions.filter((q) => typeof q.score === 'number').length;
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => openSession(s)}
+                  className="w-full py-2.5 px-2 -mx-2 rounded-lg hover:bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-left transition-colors cursor-pointer"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-900 truncate">{s.targetPost}</div>
+                    <div className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5">
+                      <span>{s.interviewMode}</span>
+                      <span>·</span>
+                      <span className="inline-flex items-center gap-1">
+                        <Clock className="w-3 h-3" />
+                        {new Date(s.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold font-mono border ${
+                      s.status === 'completed'
+                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                        : 'bg-amber-50 text-amber-800 border-amber-200'
+                    }`}>
+                      {s.status === 'completed' ? `${s.totalScore}/${s.maxScore}` : `${answered}/${s.questions.length} Qs`}
+                    </span>
+                    <ChevronRight className="w-4 h-4 text-slate-400" />
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

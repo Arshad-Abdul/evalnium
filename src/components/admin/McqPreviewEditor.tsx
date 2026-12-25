@@ -7,6 +7,7 @@ import { calculateTimeRemaining, addMinutesToDateTimeLocal } from '../../utils/c
 import { resolveSmartBadge, getQuizCardAccent } from '../../utils/badgeHelper';
 import { Mail, Trash2, Plus, ArrowLeft, Save, ListChecks, HelpCircle, Layers, Clock, Award, Shuffle, ShieldAlert, X, Languages, Eye, EyeOff, BookOpen, Lock, Fingerprint, Tag, Sparkles } from 'lucide-react';
 import { QuizPreviewModal } from './QuizPreviewModal';
+import { AiBulkQuizAuditorModal } from './AiBulkQuizAuditorModal';
 
 
 interface McqPreviewEditorProps {
@@ -110,6 +111,7 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
   });
   const [activeEditorTab, setActiveEditorTab] = useState<'settings' | 'questions'>('settings');
   const [previewQuiz, setPreviewQuiz] = useState<Quiz | null>(null);
+  const [showBulkAuditor, setShowBulkAuditor] = useState<boolean>(false);
   const [isPublished, setIsPublished] = useState<boolean>(parseResult.isPublished ?? true);
 
   // --- Smart Badges & Card Presentation (Items 12 & 13) ---
@@ -2557,7 +2559,17 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
             <span>Questions ({questions.length})</span>
           </h3>
           <div className="flex flex-col items-end space-y-1.5">
-            <div className="flex items-center space-x-2 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl">
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowBulkAuditor(true)}
+                className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                title="AI Bulk Audit: Fill missing explanations, Hindi translations & check answer keys"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                <span>AI Bulk Audit &amp; Hindi Fill</span>
+              </button>
+              <div className="flex items-center space-x-2 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl">
               <span className="text-[10px] font-bold text-slate-600 uppercase">Set Marks for All:</span>
               <input
                 type="number"
@@ -2577,6 +2589,7 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
                   }
                 }}
               />
+              </div>
             </div>
             <p className="text-xs text-slate-500 font-medium">Select radio button on option to assign the Correct Answer Key</p>
           </div>
@@ -2610,6 +2623,15 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
           onClose={() => setPreviewQuiz(null)}
         />
       )}
+
+      <AiBulkQuizAuditorModal
+        isOpen={showBulkAuditor}
+        onClose={() => setShowBulkAuditor(false)}
+        quizTitle={title}
+        topic={topic}
+        questions={questions}
+        onApplyUpdates={setQuestions}
+      />
     </div>
   );
 };
