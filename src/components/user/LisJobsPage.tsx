@@ -1103,8 +1103,70 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
           </div>
         </aside>
 
-        {/* Right Main Column: Search Toolbar + Airy Hairline Directory */}
+        {/* Right Main Column: Quick Summary Strip + Search Toolbar + Airy Hairline Directory */}
         <div className="min-w-0 space-y-4">
+          {/* Editorial Quick-Summary Strip (Clickable Instant Filters, Zero Clutter) */}
+          {!loading && jobs.length > 0 && (() => {
+            const activeCount = jobs.filter((j) => !j.isExpired).length;
+            const closingSoonCount = jobs.filter((j) => {
+              if (j.isExpired) return false;
+              const d = getDaysRemaining(j.lastDate);
+              return d !== null && d >= 0 && d <= 7;
+            }).length;
+            return (
+              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-lg bg-white border border-slate-200 text-xs text-slate-600">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <button
+                    type="button"
+                    onClick={() => { handleSelectStatus('active'); handleSelectCategory('all'); }}
+                    className="font-semibold text-slate-900 hover:text-blue-700 cursor-pointer"
+                  >
+                    <span className="font-mono font-bold text-blue-700">{activeCount}</span> Active Openings
+                  </button>
+                  {closingSoonCount > 0 && (
+                    <>
+                      <span className="text-slate-300">·</span>
+                      <button
+                        type="button"
+                        onClick={() => { handleSelectStatus('active'); setSortBy('closing_soon'); }}
+                        className="font-semibold text-amber-800 hover:underline cursor-pointer"
+                      >
+                        <span className="font-mono font-bold">{closingSoonCount}</span> Closing This Week
+                      </button>
+                    </>
+                  )}
+                  {(categoryCounts['permanent'] || 0) > 0 && (
+                    <>
+                      <span className="text-slate-300">·</span>
+                      <button
+                        type="button"
+                        onClick={() => { handleSelectStatus('active'); handleSelectCategory('permanent'); }}
+                        className="hover:text-slate-900 cursor-pointer"
+                      >
+                        <span className="font-mono font-semibold text-slate-800">{categoryCounts['permanent']}</span> Permanent
+                      </button>
+                    </>
+                  )}
+                  {(categoryCounts['trainee'] || 0) > 0 && (
+                    <>
+                      <span className="text-slate-300">·</span>
+                      <button
+                        type="button"
+                        onClick={() => { handleSelectStatus('active'); handleSelectCategory('trainee'); }}
+                        className="hover:text-slate-900 cursor-pointer"
+                      >
+                        <span className="font-mono font-semibold text-slate-800">{categoryCounts['trainee']}</span> Traineeships
+                      </button>
+                    </>
+                  )}
+                </div>
+                <span className="text-[11px] font-mono text-slate-500 hidden sm:inline">
+                  Updated live from official LIS notifications
+                </span>
+              </div>
+            );
+          })()}
+
           {/* Search + Sort Bar */}
           <div className="flex items-center gap-2.5">
             <div className="relative flex-1 min-w-0">
@@ -1275,16 +1337,16 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
                       <article
                         key={job.id}
                         onClick={() => handleOpenJob(job)}
-                        className="px-5 py-4 sm:px-6 sm:py-5 hover:bg-slate-50/80 transition-colors cursor-pointer group flex items-start justify-between gap-4"
+                        className="px-5 py-4 sm:px-6 sm:py-5 hover:bg-slate-50/90 transition-colors cursor-pointer group flex items-start justify-between gap-4"
                       >
                         <div className="min-w-0 flex-1 space-y-1.5">
-                          {/* Line 1: Prominent Job Title + Optional New/Featured tag */}
+                          {/* Line 1: Crisp Job Title + Minimal Status Text */}
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                            <h2 className="text-[15px] sm:text-base font-bold text-slate-900 group-hover:text-indigo-700 transition-colors leading-snug">
+                            <h2 className="text-[15.5px] sm:text-[16.5px] font-bold text-slate-900 group-hover:text-blue-700 transition-colors leading-snug">
                               {job.title}
                             </h2>
                             {job.isFeatured && (
-                              <span className="text-[10.5px] font-bold uppercase tracking-wider text-indigo-700">
+                              <span className="text-[10.5px] font-bold uppercase tracking-wider text-blue-700">
                                 Featured
                               </span>
                             )}
@@ -1295,9 +1357,9 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
                             )}
                           </div>
 
-                          {/* Line 2: Clean Minimal Metadata (Org · Location · Category · Pay · Posts) */}
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-slate-500">
-                            <span className="font-medium text-slate-700">{job.organization}</span>
+                          {/* Line 2: Clean Institutional Metadata (Org · Location · Category · Posts) */}
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-slate-600">
+                            <span className="font-semibold text-slate-800">{job.organization}</span>
                             {locLabel && (
                               <>
                                 <span className="text-slate-300">·</span>
@@ -1308,12 +1370,6 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
                               <>
                                 <span className="text-slate-300">·</span>
                                 <span>{cleanCatLabel}</span>
-                              </>
-                            )}
-                            {job.payScale && (
-                              <>
-                                <span className="text-slate-300">·</span>
-                                <span className="font-medium text-slate-700">{job.payScale}</span>
                               </>
                             )}
                             {job.vacanciesCount && (
@@ -1335,9 +1391,16 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
                           </div>
                         </div>
 
-                        {/* Right: Clean Deadline + Single Save Toggle */}
-                        <div className="flex items-center gap-2 shrink-0 pt-0.5">
-                          {renderDeadlineBadge(job)}
+                        {/* Right: Structured Pay Scale + Deadline Column + Save + Hover Arrow */}
+                        <div className="flex items-start gap-2.5 shrink-0 pt-0.5">
+                          <div className="flex flex-col items-end gap-1 text-right">
+                            {job.payScale && (
+                              <span className="text-xs font-mono font-semibold text-slate-800 max-w-[160px] truncate">
+                                {job.payScale}
+                              </span>
+                            )}
+                            {renderDeadlineBadge(job)}
+                          </div>
                           <button
                             type="button"
                             onClick={(e) => toggleSaveJob(e, job.id)}
@@ -1345,12 +1408,13 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
                             className={`p-1.5 rounded-md transition-colors cursor-pointer ${
                               isSaved
                                 ? 'text-amber-600 bg-amber-50'
-                                : 'text-slate-300 hover:text-slate-600 hover:bg-slate-100'
+                                : 'text-slate-400 hover:text-slate-700 hover:bg-slate-100'
                             }`}
                             aria-label="Save job"
                           >
                             <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-amber-500 text-amber-600' : ''}`} />
                           </button>
+                          <ChevronRight className="hidden sm:block w-4 h-4 text-slate-300 group-hover:text-blue-600 group-hover:translate-x-0.5 transition-all mt-1.5 shrink-0" />
                         </div>
                       </article>
                     );

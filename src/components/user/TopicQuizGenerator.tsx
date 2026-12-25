@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { FormattedQuestionStem } from '../common/FormattedQuestionStem';
+import { AiDisclaimerNote } from './AiHelpers';
 import { translateToHindi } from '../../utils/translator';
 import type { Quiz } from '../../types/quiz';
 
@@ -650,6 +651,7 @@ export const TopicQuizGenerator: React.FC<{
                       );
                     })}
                   </div>
+                  {quizData.aiCount > 0 && <AiDisclaimerNote />}
                 </div>
               ) : currentQ ? (
                 <div className="space-y-4">

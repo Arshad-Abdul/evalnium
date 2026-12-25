@@ -31,6 +31,17 @@ import type {
 
 const getApiBase = () => (typeof window !== 'undefined' ? '/api' : 'http://localhost:5050/api');
 
+export const AiDisclaimerNote: React.FC<{ variant?: 'general' | 'recruitment' }> = ({
+  variant = 'general',
+}) => (
+  <p className="text-[11px] text-slate-500 pt-2 border-t border-slate-100 leading-relaxed">
+    <strong className="font-semibold text-slate-600">AI-generated guidance:</strong>{' '}
+    {variant === 'recruitment'
+      ? 'May occasionally contain mistakes. Always verify official eligibility, age limits, dates, and instructions from the official recruitment PDF.'
+      : 'May occasionally contain mistakes. Always verify critical facts with standard LIS textbooks or official NTA/UGC answer keys.'}
+  </p>
+);
+
 /* =========================================================================
    1. AI Question Tutor ("Explain My Mistake") — Used in Scorecard & Mistakes
    ========================================================================= */
@@ -162,6 +173,7 @@ export const AiExplainButton: React.FC<AiExplainButtonProps> = ({
                   </span>
                 </div>
               )}
+              <AiDisclaimerNote />
             </>
           ) : null}
         </div>
@@ -286,6 +298,7 @@ export const AiStudyPlanCard: React.FC = () => {
               ))}
             </div>
           )}
+          <AiDisclaimerNote />
         </div>
       )}
     </div>
@@ -692,6 +705,7 @@ export const AiJobEligibilityCard: React.FC<AiJobEligibilityCardProps> = ({
                   <span>Practice Mock Interview for THIS Post →</span>
                 </button>
               )}
+              <AiDisclaimerNote variant="recruitment" />
             </div>
           )}
         </div>
@@ -1030,6 +1044,7 @@ export const AiMistakeFlashcardsCard: React.FC<{ activeMistakeCount: number }> =
               </button>
             </div>
           </div>
+          <AiDisclaimerNote />
         </div>
       )}
 
@@ -1151,6 +1166,7 @@ export const AiDoubtAssistButton: React.FC<AiDoubtAssistButtonProps> = ({
                   <strong className="text-slate-900">Key Takeaway:</strong> {result.keyTakeaway}
                 </div>
               )}
+              <AiDisclaimerNote />
             </>
           ) : null}
         </div>

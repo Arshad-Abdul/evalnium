@@ -13,6 +13,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { AiDisclaimerNote } from './AiHelpers';
 
 const getApiBase = () => (typeof window !== 'undefined' ? '/api' : 'http://localhost:5050/api');
 
@@ -560,6 +561,7 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
                     </ul>
                   </div>
                 )}
+                <AiDisclaimerNote variant="recruitment" />
               </div>
             )}
           </div>

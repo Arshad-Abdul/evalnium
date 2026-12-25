@@ -137,8 +137,13 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
 
   const totalAttemptsCount = myAttempts.length;
   const resolveAttemptPassMeta = (attempt: QuizAttemptResult) => {
-    const matchedQuiz = quizzes.find((q) => q.id === attempt.quizId);
-    const isNoCutoff = Boolean(matchedQuiz && (!matchedQuiz.passingPercentage || Number(matchedQuiz.passingPercentage) <= 0));
+    const normTitle = (attempt.quizTitle || '').trim().toLowerCase();
+    const matchedQuiz = quizzes.find(
+      (q) => q.id === attempt.quizId || (normTitle && q.title.trim().toLowerCase() === normTitle)
+    );
+    const isNoCutoff = matchedQuiz
+      ? !matchedQuiz.passingPercentage || Number(matchedQuiz.passingPercentage) <= 0
+      : Boolean(attempt.passed && Number(attempt.percentage) <= 0);
     const isPassed = isNoCutoff
       ? false
       : matchedQuiz
@@ -833,9 +838,7 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
 
                         <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3 w-full sm:w-auto">
                           {(() => {
-                            const matchedQuiz = quizzes.find(q => q.id === attempt.quizId);
-                            const isNoCutoff = matchedQuiz && (!matchedQuiz.passingPercentage || Number(matchedQuiz.passingPercentage) <= 0);
-                            const isPassed = isNoCutoff ? true : (matchedQuiz ? attempt.percentage >= Number(matchedQuiz.passingPercentage) : attempt.passed);
+                            const { isNoCutoff, isPassed } = resolveAttemptPassMeta(attempt);
                             return (
                           <div className="sm:text-right">
                             <span

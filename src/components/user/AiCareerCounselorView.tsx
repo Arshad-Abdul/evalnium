@@ -13,6 +13,7 @@ import {
   MessageSquare,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { AiDisclaimerNote } from './AiHelpers';
 
 type LiveJobRecommendation = string | { title: string; slug?: string; organization?: string };
 
@@ -555,6 +556,8 @@ export const AiCareerCounselorView: React.FC<{ onOpenJob?: (slug: string) => voi
               </div>
               {followupError && <p className="text-xs text-rose-700 font-medium">{followupError}</p>}
             </div>
+
+            <AiDisclaimerNote variant="recruitment" />
           </div>
         </div>
       ) : null}
