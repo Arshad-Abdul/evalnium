@@ -9078,7 +9078,7 @@ Uploaded Bank Candidates:
 ${JSON.stringify(compactPool)}`,
               });
               const pickedIds = Array.isArray(aiPick?.selectedIds) ? aiPick.selectedIds.map(String) : [];
-              await setAiCache(curateCacheKey, "topic_bank_curate", { selectedIds: pickedIds }, settings.model);
+              await setAiCache(curateCacheKey, "topic_bank_curate", settings.model, { selectedIds: pickedIds });
               await logAiUsage({ feature: "topic_bank_curate", actorEmail: normEmail, actorRole: "student", model: settings.model, cached: false, promptSummary: `${rawTopic} -> ${pickedIds.length} bank Qs`.slice(0, 120) });
 
               if (pickedIds.length > 0) {
@@ -9182,7 +9182,7 @@ ${JSON.stringify(compactPool)}`,
             })).filter((q) => q.questionEnglish && q.options.length >= 2);
 
             if (aiQuestions.length > 0) {
-              await setAiCache(aiGenCacheKey, "topic_quiz", { questions: aiQuestions }, settings.model);
+              await setAiCache(aiGenCacheKey, "topic_quiz", settings.model, { questions: aiQuestions });
             }
             await logAiUsage({
               feature: "topic_quiz",
