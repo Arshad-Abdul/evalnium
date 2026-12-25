@@ -181,6 +181,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
     let cancelled = false;
     let attempts = 0;
 
+    (window as any).__evalniumGsiHandler = async (response: { credential?: string }) => {
+      if (!response?.credential) return;
+      setOtpError(null);
+      setIsLoading(true);
+      try {
+        await loginWithGoogleRef.current(response.credential);
+        onCloseRef.current();
+        if (onSuccessRef.current) onSuccessRef.current();
+      } catch (err: any) {
+        setOtpError(err?.message || 'Google Sign-In failed. Please try again.');
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
     const tryInitGoogle = () => {
       if (cancelled) return;
       const g = (window as any).google;
@@ -192,19 +207,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
             auto_select: false,
             cancel_on_tap_outside: true,
             itp_support: true,
-            callback: async (response: { credential?: string }) => {
-              if (!response?.credential) return;
-              setOtpError(null);
-              setIsLoading(true);
-              try {
-                await loginWithGoogleRef.current(response.credential);
-                onCloseRef.current();
-                if (onSuccessRef.current) onSuccessRef.current();
-              } catch (err: any) {
-                setOtpError(err?.message || 'Google Sign-In failed. Please try again.');
-              } finally {
-                setIsLoading(false);
-              }
+            callback: (response: { credential?: string }) => {
+              const fn = (window as any).__evalniumGsiHandler;
+              if (typeof fn === 'function') fn(response);
             },
           });
           (window as any).__evalniumGsiInitClientId = googleClientId;
