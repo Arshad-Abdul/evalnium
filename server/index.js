@@ -7684,7 +7684,7 @@ app.post('/api/admin/mistakes/backfill', authenticateAdmin, async (req, res) => 
 
 const DEFAULT_AI_SETTINGS = {
   enabled: true,
-  model: 'gemini-2.5-flash',
+  model: 'gemini-3-flash-preview',
   dailyLimitPerStudent: 10,
   enableQuestionTutor: true,
   enableWeaknessPlan: true,
@@ -7700,7 +7700,7 @@ function sanitizeAiSettings(raw) {
   const limitNum = Number(src.dailyLimitPerStudent);
   return {
     enabled: src.enabled !== false,
-    model: src.model === 'gemini-2.5-flash-lite' ? 'gemini-2.5-flash-lite' : 'gemini-2.5-flash',
+    model: ['gemini-3-flash-preview', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'].includes(src.model) ? src.model : 'gemini-3-flash-preview',
     dailyLimitPerStudent: Number.isFinite(limitNum) ? Math.min(100, Math.max(1, Math.round(limitNum))) : 10,
     enableQuestionTutor: src.enableQuestionTutor !== false,
     enableWeaknessPlan: src.enableWeaknessPlan !== false,
@@ -7796,10 +7796,11 @@ async function callGeminiJson({ systemInstruction, userPrompt, model }) {
     err.statusCode = 503;
     throw err;
   }
-  const activeModel = model || 'gemini-2.5-flash';
+  const activeModel = model || 'gemini-3-flash-preview';
   const vertexUrl = `https://aiplatform.googleapis.com/v1/publishers/google/models/${encodeURIComponent(activeModel)}:generateContent?key=${encodeURIComponent(key)}`;
   const aiStudioUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(activeModel)}:generateContent?key=${encodeURIComponent(key)}`;
-  const endpoints = key.startsWith('AQ.') ? [vertexUrl, aiStudioUrl] : [aiStudioUrl, vertexUrl];
+  const fallbackVertex3 = `https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-3-flash-preview:generateContent?key=${encodeURIComponent(key)}`;
+  const endpoints = key.startsWith('AQ.') ? [vertexUrl, fallbackVertex3, aiStudioUrl] : [aiStudioUrl, vertexUrl, fallbackVertex3];
   const reqBody = JSON.stringify({
     systemInstruction: { parts: [{ text: systemInstruction }] },
     contents: [{ role: 'user', parts: [{ text: userPrompt }] }],

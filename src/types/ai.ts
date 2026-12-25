@@ -1,6 +1,6 @@
 export interface AiSuiteSettings {
   enabled: boolean;
-  model: 'gemini-2.5-flash' | 'gemini-2.5-flash-lite';
+  model: 'gemini-3-flash-preview' | 'gemini-2.5-flash' | 'gemini-2.5-flash-lite';
   dailyLimitPerStudent: number;
   enableQuestionTutor: boolean;
   enableWeaknessPlan: boolean;
@@ -11,7 +11,7 @@ export interface AiSuiteSettings {
 
 export const DEFAULT_AI_SETTINGS: AiSuiteSettings = {
   enabled: true,
-  model: 'gemini-2.5-flash',
+  model: 'gemini-3-flash-preview',
   dailyLimitPerStudent: 10,
   enableQuestionTutor: true,
   enableWeaknessPlan: true,
