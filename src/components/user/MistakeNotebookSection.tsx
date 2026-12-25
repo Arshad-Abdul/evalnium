@@ -24,6 +24,7 @@ import { useAuth } from '../../context/AuthContext';
 import { FormattedQuestionStem } from '../common/FormattedQuestionStem';
 import { isCorrectOptionId, formatCorrectOptionIds, hasAnswerKey } from '../../utils/listFormat';
 import { useAntiPiracyGuard, ForensicWatermark, ScreenshotBlurShield } from '../common/AntiPiracyGuard';
+import { AiExplainButton } from './AiHelpers';
 import {
   DEFAULT_MISTAKE_SETTINGS,
   type MistakeEntry,
@@ -735,6 +736,15 @@ export const MistakeNotebookSection: React.FC<MistakeNotebookSectionProps> = ({
                     {q.explanationEnglish || q.explanation}
                   </div>
                 )}
+
+                {/* AI Question Tutor ("Explain My Mistake") */}
+                <AiExplainButton
+                  questionId={entry.questionId}
+                  questionText={q.questionEnglish || q.questionText || ''}
+                  options={q.options || []}
+                  correctOptionId={formatCorrectOptionIds(q) || q.correctOptionId}
+                  selectedOptionId={entry.lastSelectedOption}
+                />
 
                 {/* Action Footer */}
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">

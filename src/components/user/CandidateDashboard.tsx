@@ -3,6 +3,7 @@ import type { Quiz, Question, QuizAttemptResult } from '../../types/quiz';
 import { useAuth } from '../../context/AuthContext';
 import { fetchQuizReviewFromCloud } from '../../utils/storage';
 import { parseISTDateMs } from '../../utils/countdown';
+import { AiStudyPlanCard } from './AiHelpers';
 import {
   Award,
   TrendingUp,
@@ -282,6 +283,9 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
           </div>
         </div>
       )}
+
+      {/* AI Weakness Diagnosis & 7-Day Study Plan */}
+      <AiStudyPlanCard />
 
       {/* Main Analytics Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">

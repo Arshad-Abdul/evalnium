@@ -1,0 +1,81 @@
+export interface AiSuiteSettings {
+  enabled: boolean;
+  model: 'gemini-2.5-flash' | 'gemini-2.5-flash-lite';
+  dailyLimitPerStudent: number;
+  enableQuestionTutor: boolean;
+  enableWeaknessPlan: boolean;
+  enableJobEligibility: boolean;
+  enableAdminJobAutofill: boolean;
+  enableAdminExplanationGen: boolean;
+}
+
+export const DEFAULT_AI_SETTINGS: AiSuiteSettings = {
+  enabled: true,
+  model: 'gemini-2.5-flash',
+  dailyLimitPerStudent: 10,
+  enableQuestionTutor: true,
+  enableWeaknessPlan: true,
+  enableJobEligibility: true,
+  enableAdminJobAutofill: true,
+  enableAdminExplanationGen: true,
+};
+
+export interface AiQuestionExplanation {
+  whyCorrect: string;
+  whyWrong?: string | null;
+  memoryTrick: string;
+  keyConcept: string;
+  cached?: boolean;
+}
+
+export interface AiStudyPlan {
+  summary: string;
+  strengths: string[];
+  weakTopics: string[];
+  sevenDayPlan: Array<{
+    day: string;
+    focus: string;
+    action: string;
+  }>;
+  cached?: boolean;
+}
+
+export interface AiJobEligibilityResult {
+  verdict: 'Eligible' | 'Partially Eligible' | 'Not Eligible';
+  summary: string;
+  reasons: string[];
+  missingRequirements: string[];
+  interviewQuestions: Array<{
+    question: string;
+    tip: string;
+  }>;
+}
+
+export interface AdminAiOverview {
+  settings: AiSuiteSettings;
+  hasApiKey: boolean;
+  maskedKey: string | null;
+  keySource: 'env' | 'database' | 'none';
+  kpis: {
+    totalCalls: number;
+    cacheHits: number;
+    cacheHitRate: number;
+    todayCalls: number;
+    uniqueStudents: number;
+  };
+  featureBreakdown: Array<{
+    feature: string;
+    total: number;
+    cachedCount: number;
+  }>;
+  recentLogs: Array<{
+    id: number;
+    feature: string;
+    actorEmail: string;
+    actorRole: string;
+    model: string;
+    cached: boolean;
+    promptSummary: string;
+    createdAt: string;
+  }>;
+}

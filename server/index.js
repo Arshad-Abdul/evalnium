@@ -1096,6 +1096,33 @@ async function initDatabase(retryCount = 0) {
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
     `);
 
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS ai_cache (
+        cache_key VARCHAR(190) PRIMARY KEY,
+        feature VARCHAR(50) NOT NULL,
+        response_json LONGTEXT NOT NULL,
+        model VARCHAR(60),
+        hit_count INT DEFAULT 0,
+        created_at VARCHAR(50),
+        INDEX idx_ai_cache_feature (feature)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `);
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS ai_usage_logs (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        feature VARCHAR(50) NOT NULL,
+        actor_email VARCHAR(255) NOT NULL,
+        actor_role VARCHAR(30) DEFAULT 'student',
+        model VARCHAR(60),
+        cached TINYINT(1) DEFAULT 0,
+        prompt_summary VARCHAR(255),
+        created_at VARCHAR(50),
+        INDEX idx_ai_usage_email_date (actor_email, created_at),
+        INDEX idx_ai_usage_created (created_at)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `);
+
     // Check if banners initial seed has ever been executed
     // Once seed flag is set, user deletions are permanent and will NEVER be resurrected on server restart
     const [seedFlagRows] = await pool.query("SELECT setting_value FROM system_settings WHERE setting_key = 'banners_seed_completed'");
@@ -7648,6 +7675,587 @@ app.post('/api/admin/mistakes/backfill', authenticateAdmin, async (req, res) => 
     return res.json({ success: true, scannedResults, totalMistakesSynced });
   } catch (err) {
     return res.status(500).json({ error: err.message });
+  }
+});
+
+// =========================================================================
+// EVALNIUM AI SUITE (Gemini 2.5 Flash + MySQL Caching + Full Admin Control)
+// =========================================================================
+
+const DEFAULT_AI_SETTINGS = {
+  enabled: true,
+  model: 'gemini-2.5-flash',
+  dailyLimitPerStudent: 10,
+  enableQuestionTutor: true,
+  enableWeaknessPlan: true,
+  enableJobEligibility: true,
+  enableAdminJobAutofill: true,
+  enableAdminExplanationGen: true,
+};
+
+let aiSettingsCache = null;
+
+function sanitizeAiSettings(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const limitNum = Number(src.dailyLimitPerStudent);
+  return {
+    enabled: src.enabled !== false,
+    model: src.model === 'gemini-2.5-flash-lite' ? 'gemini-2.5-flash-lite' : 'gemini-2.5-flash',
+    dailyLimitPerStudent: Number.isFinite(limitNum) ? Math.min(100, Math.max(1, Math.round(limitNum))) : 10,
+    enableQuestionTutor: src.enableQuestionTutor !== false,
+    enableWeaknessPlan: src.enableWeaknessPlan !== false,
+    enableJobEligibility: src.enableJobEligibility !== false,
+    enableAdminJobAutofill: src.enableAdminJobAutofill !== false,
+    enableAdminExplanationGen: src.enableAdminExplanationGen !== false,
+  };
+}
+
+async function getAiSettings() {
+  if (aiSettingsCache && Date.now() - aiSettingsCache.at < 30 * 1000) {
+    return aiSettingsCache.value;
+  }
+  try {
+    const [rows] = await pool.query("SELECT setting_value FROM system_settings WHERE setting_key = 'ai_suite_settings' LIMIT 1");
+    let parsed = {};
+    if (rows.length > 0 && rows[0].setting_value) {
+      try { parsed = JSON.parse(rows[0].setting_value); } catch { parsed = {}; }
+    }
+    const clean = sanitizeAiSettings(parsed);
+    aiSettingsCache = { at: Date.now(), value: clean };
+    return clean;
+  } catch {
+    return { ...DEFAULT_AI_SETTINGS };
+  }
+}
+
+async function resolveGeminiApiKey() {
+  const envKey = String(process.env.GEMINI_API_KEY || '').trim();
+  if (envKey) return { key: envKey, source: 'env' };
+  try {
+    const [rows] = await pool.query("SELECT setting_value FROM system_settings WHERE setting_key = 'gemini_api_key' LIMIT 1");
+    const dbKey = rows.length > 0 ? String(rows[0].setting_value || '').trim() : '';
+    if (dbKey) return { key: dbKey, source: 'database' };
+  } catch { /* ignore */ }
+  return { key: '', source: 'none' };
+}
+
+function maskApiKey(k) {
+  if (!k || k.length < 10) return null;
+  return `${k.slice(0, 6)}••••••${k.slice(-4)}`;
+}
+
+async function checkStudentAiQuota(email, limit) {
+  const todayPrefix = new Date().toISOString().slice(0, 10);
+  const [rows] = await pool.query(
+    "SELECT COUNT(*) AS cnt FROM ai_usage_logs WHERE actor_email = ? AND cached = 0 AND created_at LIKE ?",
+    [email, `${todayPrefix}%`]
+  );
+  const used = Number(rows[0]?.cnt || 0);
+  return { used, allowed: used < limit, remaining: Math.max(0, limit - used) };
+}
+
+async function logAiUsage({ feature, actorEmail, actorRole, model, cached, promptSummary }) {
+  try {
+    await pool.query(
+      'INSERT INTO ai_usage_logs (feature, actor_email, actor_role, model, cached, prompt_summary, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [feature, actorEmail || 'admin', actorRole || 'student', model || 'gemini-2.5-flash', cached ? 1 : 0, String(promptSummary || '').slice(0, 240), new Date().toISOString()]
+    );
+  } catch { /* non-blocking */ }
+}
+
+async function getAiCache(cacheKey, maxAgeMs = null) {
+  try {
+    const [rows] = await pool.query('SELECT response_json, created_at FROM ai_cache WHERE cache_key = ? LIMIT 1', [cacheKey]);
+    if (rows.length === 0) return null;
+    if (maxAgeMs) {
+      const age = Date.now() - new Date(rows[0].created_at).getTime();
+      if (Number.isFinite(age) && age > maxAgeMs) return null;
+    }
+    pool.query('UPDATE ai_cache SET hit_count = hit_count + 1 WHERE cache_key = ?', [cacheKey]).catch(() => {});
+    return JSON.parse(rows[0].response_json);
+  } catch {
+    return null;
+  }
+}
+
+async function setAiCache(cacheKey, feature, model, payload) {
+  try {
+    await pool.query(
+      `INSERT INTO ai_cache (cache_key, feature, response_json, model, hit_count, created_at)
+       VALUES (?, ?, ?, ?, 0, ?)
+       ON DUPLICATE KEY UPDATE response_json = VALUES(response_json), model = VALUES(model), created_at = VALUES(created_at)`,
+      [cacheKey, feature, JSON.stringify(payload), model, new Date().toISOString()]
+    );
+  } catch { /* non-blocking */ }
+}
+
+async function callGeminiJson({ systemInstruction, userPrompt, model }) {
+  const { key } = await resolveGeminiApiKey();
+  if (!key) {
+    const err = new Error('Gemini API key is not configured yet. Admin can add a free key from aistudio.google.com in Admin Studio → AI Studio.');
+    err.statusCode = 503;
+    throw err;
+  }
+  const activeModel = model || 'gemini-2.5-flash';
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(activeModel)}:generateContent?key=${encodeURIComponent(key)}`;
+
+  const resp = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      system_instruction: { parts: [{ text: systemInstruction }] },
+      contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+      generationConfig: {
+        temperature: 0.25,
+        responseMimeType: 'application/json',
+      },
+    }),
+  });
+
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    const msg = data?.error?.message || `Gemini API returned HTTP ${resp.status}`;
+    const err = new Error(msg);
+    err.statusCode = resp.status === 429 ? 429 : 502;
+    throw err;
+  }
+
+  const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+  if (!rawText) {
+    throw new Error('Gemini returned an empty response.');
+  }
+  const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+  return JSON.parse(cleaned);
+}
+
+const aiStudentLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 20, message: 'Too many AI requests. Please wait a moment.' });
+
+// Public/Student: Lightweight AI feature flags so UI knows which AI buttons to show
+app.get('/api/ai/status', async (req, res) => {
+  try {
+    const settings = await getAiSettings();
+    const { key } = await resolveGeminiApiKey();
+    return res.json({
+      enabled: settings.enabled && Boolean(key),
+      configured: Boolean(key),
+      enableQuestionTutor: settings.enabled && settings.enableQuestionTutor,
+      enableWeaknessPlan: settings.enabled && settings.enableWeaknessPlan,
+      enableJobEligibility: settings.enabled && settings.enableJobEligibility,
+      dailyLimitPerStudent: settings.dailyLimitPerStudent,
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// 1. STUDENT AI: Explain My Mistake / Question Tutor (Cached in MySQL!)
+app.post('/api/ai/explain-question', aiStudentLimiter, async (req, res) => {
+  const candidate = getAuthenticatedCandidate(req);
+  if (!candidate || !candidate.email) {
+    return res.status(401).json({ error: 'Please sign in to use AI Question Tutor.' });
+  }
+  try {
+    const settings = await getAiSettings();
+    if (!settings.enabled || !settings.enableQuestionTutor) {
+      return res.status(403).json({ error: 'AI Question Tutor is currently paused by the administrator.' });
+    }
+
+    const normEmail = String(candidate.email).toLowerCase().trim();
+    const questionId = String(req.body?.questionId || '').trim().slice(0, 100);
+    const questionText = String(req.body?.questionText || '').trim().slice(0, 1500);
+    const options = Array.isArray(req.body?.options) ? req.body.options.slice(0, 6) : [];
+    const correctOptionId = String(req.body?.correctOptionId || '').trim().toUpperCase();
+    const selectedOptionId = req.body?.selectedOptionId ? String(req.body.selectedOptionId).trim().toUpperCase() : '';
+    const language = req.body?.language === 'hi' ? 'hi' : 'en';
+
+    if (!questionText || !correctOptionId) {
+      return res.status(400).json({ error: 'Question text and correct answer are required.' });
+    }
+
+    const cacheKey = `q_tutor:${questionId || crypto.createHash('md5').update(questionText).digest('hex')}:${selectedOptionId || 'none'}:${language}`;
+    const cached = await getAiCache(cacheKey);
+    if (cached) {
+      await logAiUsage({ feature: 'question_tutor', actorEmail: normEmail, actorRole: 'student', model: settings.model, cached: true, promptSummary: questionText.slice(0, 120) });
+      return res.json({ ...cached, cached: true });
+    }
+
+    const quota = await checkStudentAiQuota(normEmail, settings.dailyLimitPerStudent);
+    if (!quota.allowed) {
+      return res.status(429).json({ error: `Daily AI limit reached (${settings.dailyLimitPerStudent}/day). Cached explanations remain unlimited.` });
+    }
+
+    const optLines = options.map((o) => `(${o.id}) ${o.text}`).join('\n');
+    const langInstruction = language === 'hi'
+      ? 'Respond in clear, simple Hindi (Devanagari) with standard English LIS technical terms in brackets where helpful.'
+      : 'Respond in crisp, clear academic English suitable for UGC NET / KVS Librarian aspirants.';
+
+    const parsed = await callGeminiJson({
+      model: settings.model,
+      systemInstruction: `You are an expert Library & Information Science (LIS) and UGC NET educator for Evalnium. ${langInstruction} Return STRICT JSON with keys: "whyCorrect" (2-3 crisp sentences), "whyWrong" (1-2 sentences explaining the student's wrong choice or null if they didn't select a wrong option), "keyConcept" (short topic/law/edition name), "memoryTrick" (1 short exam-day mnemonic or tip).`,
+      userPrompt: `Question:\n${questionText}\n\nOptions:\n${optLines}\n\nCorrect Answer: ${correctOptionId}\nStudent Selected: ${selectedOptionId || 'Not specified'}`,
+    });
+
+    const result = {
+      whyCorrect: String(parsed.whyCorrect || '').trim(),
+      whyWrong: parsed.whyWrong ? String(parsed.whyWrong).trim() : null,
+      keyConcept: String(parsed.keyConcept || 'Core LIS Concept').trim(),
+      memoryTrick: String(parsed.memoryTrick || '').trim(),
+    };
+
+    await setAiCache(cacheKey, 'question_tutor', settings.model, result);
+    await logAiUsage({ feature: 'question_tutor', actorEmail: normEmail, actorRole: 'student', model: settings.model, cached: false, promptSummary: questionText.slice(0, 120) });
+
+    return res.json({ ...result, cached: false });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ error: err.message });
+  }
+});
+
+// 2. STUDENT AI: Personalized Weakness Diagnosis & 7-Day Study Plan (Cached 24h per student)
+app.post('/api/ai/study-plan', aiStudentLimiter, async (req, res) => {
+  const candidate = getAuthenticatedCandidate(req);
+  if (!candidate || !candidate.email) {
+    return res.status(401).json({ error: 'Please sign in to generate your AI Study Plan.' });
+  }
+  try {
+    const settings = await getAiSettings();
+    if (!settings.enabled || !settings.enableWeaknessPlan) {
+      return res.status(403).json({ error: 'AI Study Plan is currently paused by the administrator.' });
+    }
+
+    const normEmail = String(candidate.email).toLowerCase().trim();
+    const forceRefresh = req.body?.force === true;
+    const cacheKey = `study_plan:${normEmail}`;
+
+    if (!forceRefresh) {
+      const cached = await getAiCache(cacheKey, 24 * 60 * 60 * 1000);
+      if (cached) {
+        await logAiUsage({ feature: 'study_plan', actorEmail: normEmail, actorRole: 'student', model: settings.model, cached: true, promptSummary: '7-Day Personalized Study Plan' });
+        return res.json({ ...cached, cached: true });
+      }
+    }
+
+    const quota = await checkStudentAiQuota(normEmail, settings.dailyLimitPerStudent);
+    if (!quota.allowed) {
+      return res.status(429).json({ error: `Daily AI limit reached (${settings.dailyLimitPerStudent}/day). Try again tomorrow.` });
+    }
+
+    const [[recentResults], [topMistakes]] = await Promise.all([
+      pool.query(
+        'SELECT quiz_title, topic, score, max_score, percentage, correct_answers, wrong_answers, skipped_questions, attempted_at FROM results WHERE candidate_email = ? ORDER BY attempted_at DESC LIMIT 10',
+        [normEmail]
+      ),
+      pool.query(
+        "SELECT quiz_title, wrong_count, question_json FROM user_mistakes WHERE candidate_email = ? AND status = 'active' ORDER BY wrong_count DESC, last_missed_at DESC LIMIT 15",
+        [normEmail]
+      ),
+    ]);
+
+    if (recentResults.length === 0 && topMistakes.length === 0) {
+      return res.status(400).json({ error: 'Attempt at least 1 mock test first so AI can diagnose your strengths and weak areas.' });
+    }
+
+    const resultSummary = recentResults.map((r) => `- ${r.quiz_title} (${r.topic || 'LIS'}): ${r.percentage}% (${r.correct_answers}C / ${r.wrong_answers}W / ${r.skipped_questions}S)`).join('\n');
+    const mistakeSummary = topMistakes.map((m) => {
+      let qText = '';
+      let topic = '';
+      try {
+        const q = JSON.parse(m.question_json || '{}');
+        qText = (q.questionEnglish || q.questionText || '').slice(0, 120);
+        topic = q.topic || '';
+      } catch { /* ignore */ }
+      return `- [${m.wrong_count}x missed | ${topic || m.quiz_title}] ${qText}`;
+    }).join('\n');
+
+    const parsed = await callGeminiJson({
+      model: settings.model,
+      systemInstruction: `You are an expert UGC NET LIS & Librarian Recruitment mentor. Analyze the student's recent exam scores and top missed questions. Return STRICT JSON with keys: "summary" (2-3 encouraging, data-backed sentences), "strengths" (array of 2-3 short strings), "weakTopics" (array of 3-4 specific weak topic names), "sevenDayPlan" (array of 7 objects each with "day" like "Day 1", "focus" short topic title, and "action" crisp 1-sentence study + practice task).`,
+      userPrompt: `Student: ${candidate.name || 'Aspirant'}\n\nRecent Exam Attempts:\n${resultSummary || 'None'}\n\nTop Active Mistakes:\n${mistakeSummary || 'None'}`,
+    });
+
+    const result = {
+      summary: String(parsed.summary || '').trim(),
+      strengths: Array.isArray(parsed.strengths) ? parsed.strengths.map(String).slice(0, 5) : [],
+      weakTopics: Array.isArray(parsed.weakTopics) ? parsed.weakTopics.map(String).slice(0, 6) : [],
+      sevenDayPlan: Array.isArray(parsed.sevenDayPlan)
+        ? parsed.sevenDayPlan.slice(0, 7).map((d, i) => ({
+            day: String(d?.day || `Day ${i + 1}`),
+            focus: String(d?.focus || ''),
+            action: String(d?.action || ''),
+          }))
+        : [],
+    };
+
+    await setAiCache(cacheKey, 'study_plan', settings.model, result);
+    await logAiUsage({ feature: 'study_plan', actorEmail: normEmail, actorRole: 'student', model: settings.model, cached: false, promptSummary: `Study Plan (${recentResults.length} exams, ${topMistakes.length} mistakes)` });
+
+    return res.json({ ...result, cached: false });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ error: err.message });
+  }
+});
+
+// 3. STUDENT AI: Job Eligibility Checker & Interview Prep Helper
+app.post('/api/ai/job-eligibility', aiStudentLimiter, async (req, res) => {
+  const candidate = getAuthenticatedCandidate(req);
+  if (!candidate || !candidate.email) {
+    return res.status(401).json({ error: 'Please sign in to check eligibility & get interview questions.' });
+  }
+  try {
+    const settings = await getAiSettings();
+    if (!settings.enabled || !settings.enableJobEligibility) {
+      return res.status(403).json({ error: 'AI Job Eligibility Helper is currently paused by the administrator.' });
+    }
+
+    const normEmail = String(candidate.email).toLowerCase().trim();
+    const jobId = String(req.body?.jobId || '').trim();
+    const degree = String(req.body?.degree || '').trim().slice(0, 120);
+    const hasNet = Boolean(req.body?.hasNet);
+    const experienceYears = String(req.body?.experienceYears || '0').trim().slice(0, 40);
+
+    if (!jobId || !degree) {
+      return res.status(400).json({ error: 'Job ID and your highest LIS degree are required.' });
+    }
+
+    const [jobRows] = await pool.query('SELECT * FROM lis_jobs WHERE id = ? LIMIT 1', [jobId]);
+    if (jobRows.length === 0) {
+      return res.status(404).json({ error: 'Job listing not found.' });
+    }
+    const job = jobRows[0];
+
+    const cacheKey = `job_elig:${jobId}:${degree.toLowerCase()}:${hasNet ? 'net' : 'nonet'}:${experienceYears}`;
+    const cached = await getAiCache(cacheKey);
+    if (cached) {
+      await logAiUsage({ feature: 'job_eligibility', actorEmail: normEmail, actorRole: 'student', model: settings.model, cached: true, promptSummary: `${job.title} (${degree})` });
+      return res.json({ ...cached, cached: true });
+    }
+
+    const quota = await checkStudentAiQuota(normEmail, settings.dailyLimitPerStudent);
+    if (!quota.allowed) {
+      return res.status(429).json({ error: `Daily AI limit reached (${settings.dailyLimitPerStudent}/day).` });
+    }
+
+    const parsed = await callGeminiJson({
+      model: settings.model,
+      systemInstruction: `You are an Indian Library & Information Science (LIS) recruitment advisor. Compare the candidate profile with the job notification and generate tailored interview/skill-test prep questions. Always remind them to verify with the official PDF. Return STRICT JSON with keys: "verdict" ("Eligible" | "Partially Eligible" | "Not Eligible"), "summary" (1-2 clear sentences), "reasons" (array of 2-3 concise bullet strings), "missingRequirements" (array of 0-3 strings), "interviewQuestions" (array of 6 objects with "question" and "tip" 1-sentence answer hint specific to this exact post).`,
+      userPrompt: `Job Title: ${job.title}\nOrganization: ${job.organization}\nCategory: ${job.category}\nQualification Required: ${job.qualification || 'Not specified'}\nAge Limit: ${job.age_limit || 'Not specified'}\nSelection Process: ${job.selection_process || 'Not specified'}\nSummary: ${job.summary || ''}\n\nCandidate Profile:\n- Degree: ${degree}\n- UGC NET / SET Qualified: ${hasNet ? 'Yes' : 'No'}\n- Relevant Library Experience: ${experienceYears} years`,
+    });
+
+    const validVerdict = ['Eligible', 'Partially Eligible', 'Not Eligible'].includes(parsed.verdict)
+      ? parsed.verdict
+      : 'Partially Eligible';
+
+    const result = {
+      verdict: validVerdict,
+      summary: String(parsed.summary || '').trim(),
+      reasons: Array.isArray(parsed.reasons) ? parsed.reasons.map(String).slice(0, 5) : [],
+      missingRequirements: Array.isArray(parsed.missingRequirements) ? parsed.missingRequirements.map(String).slice(0, 5) : [],
+      interviewQuestions: Array.isArray(parsed.interviewQuestions)
+        ? parsed.interviewQuestions.slice(0, 8).map((iq) => ({
+            question: String(iq?.question || ''),
+            tip: String(iq?.tip || ''),
+          }))
+        : [],
+    };
+
+    await setAiCache(cacheKey, 'job_eligibility', settings.model, result);
+    await logAiUsage({ feature: 'job_eligibility', actorEmail: normEmail, actorRole: 'student', model: settings.model, cached: false, promptSummary: `${job.title} (${degree})` });
+
+    return res.json({ ...result, cached: false });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ error: err.message });
+  }
+});
+
+// 4. ADMIN AI: Parse Raw Job Notification Text into Structured LisJob Form Fields
+app.post('/api/admin/ai/parse-job', authenticateAdmin, async (req, res) => {
+  try {
+    const settings = await getAiSettings();
+    if (!settings.enabled || !settings.enableAdminJobAutofill) {
+      return res.status(403).json({ error: 'Admin AI Job Auto-Fill is disabled in AI Studio settings.' });
+    }
+    const rawText = String(req.body?.rawText || '').trim();
+    if (rawText.length < 30) {
+      return res.status(400).json({ error: 'Please paste at least 30 characters of the job notification text.' });
+    }
+
+    const parsed = await callGeminiJson({
+      model: settings.model,
+      systemInstruction: `You extract Indian Library & Information Science (LIS) job/event notifications into structured JSON for Evalnium Jobs Studio. Leave any unknown field as empty string "". Return STRICT JSON with keys:
+"title", "organization", "category" (one of: "permanent", "trainee", "walkin", "contractual", "deputation", "school", "admission", "conference"), "state" (Indian state/UT name or "All India"), "location" (city, state), "advtNumber", "vacanciesCount", "payScale", "qualification", "ageLimit", "applicationFee", "applicationMode" (e.g. "Online Portal", "Hard Copy / Speed Post", "Walk-in Interview", "Email Application"), "appointmentPeriod", "selectionProcess", "requiredDocuments", "lastDate" (YYYY-MM-DD or ""), "lastDateTime" (e.g. "5:00 PM" or ""), "officialWebsiteUrl", "officialNotificationUrl", "summary" (2-4 crisp bullet points or clean paragraph), "tags" (array of 3-5 short keywords).`,
+      userPrompt: `Extract job fields from this notification:\n\n${rawText.slice(0, 12000)}`,
+    });
+
+    await logAiUsage({ feature: 'admin_job_autofill', actorEmail: 'admin', actorRole: 'admin', model: settings.model, cached: false, promptSummary: String(parsed.title || rawText.slice(0, 80)) });
+
+    recordAuditLog({
+      eventType: 'admin_action',
+      severity: 'info',
+      actorName: 'Admin',
+      actorRole: 'admin',
+      actionTitle: `AI Auto-Filled Job Draft: "${String(parsed.title || 'Untitled').slice(0, 80)}"`,
+      detailsText: `Parsed notification text (${rawText.length} chars) using ${settings.model}.`,
+      ipAddress: req.ip || '127.0.0.1',
+    });
+
+    return res.json({ success: true, job: parsed });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ error: err.message });
+  }
+});
+
+// 5. ADMIN AI: Generate Accurate LIS Explanation + Clean Hindi Translation for an MCQ
+app.post('/api/admin/ai/generate-explanation', authenticateAdmin, async (req, res) => {
+  try {
+    const settings = await getAiSettings();
+    if (!settings.enabled || !settings.enableAdminExplanationGen) {
+      return res.status(403).json({ error: 'Admin AI Explanation Generator is disabled in AI Studio settings.' });
+    }
+
+    const questionText = String(req.body?.questionText || '').trim();
+    const options = Array.isArray(req.body?.options) ? req.body.options.slice(0, 6) : [];
+    const correctOptionId = String(req.body?.correctOptionId || '').trim();
+    const includeHindi = req.body?.includeHindi !== false;
+
+    if (!questionText) {
+      return res.status(400).json({ error: 'Question text is required.' });
+    }
+
+    const optLines = options.map((o) => `(${o.id}) ${o.text}`).join('\n');
+    const parsed = await callGeminiJson({
+      model: settings.model,
+      systemInstruction: `You are an authoritative UGC NET Library & Information Science professor. Generate a crisp, factually accurate explanation for this MCQ (2-3 sentences). ${includeHindi ? 'Also provide a natural, accurate Hindi (Devanagari) translation of the question and explanation.' : ''} Return STRICT JSON with keys: "explanationEnglish", "explanationHindi", "questionHindi".`,
+      userPrompt: `Question:\n${questionText}\n\nOptions:\n${optLines}\n\nCorrect Answer: ${correctOptionId || 'Not specified'}`,
+    });
+
+    await logAiUsage({ feature: 'admin_explanation_gen', actorEmail: 'admin', actorRole: 'admin', model: settings.model, cached: false, promptSummary: questionText.slice(0, 100) });
+
+    return res.json({
+      success: true,
+      explanationEnglish: String(parsed.explanationEnglish || '').trim(),
+      explanationHindi: String(parsed.explanationHindi || '').trim(),
+      questionHindi: String(parsed.questionHindi || '').trim(),
+    });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ error: err.message });
+  }
+});
+
+// ADMIN AI STUDIO: Overview, KPIs, Usage Logs & Settings
+app.get('/api/admin/ai/overview', authenticateAdmin, async (req, res) => {
+  try {
+    const settings = await getAiSettings();
+    const { key, source } = await resolveGeminiApiKey();
+    const todayPrefix = new Date().toISOString().slice(0, 10);
+
+    const [[kpiRows], [todayRows], [featureRows], [recentRows]] = await Promise.all([
+      pool.query(`
+        SELECT
+          COUNT(*) AS total_calls,
+          SUM(CASE WHEN cached = 1 THEN 1 ELSE 0 END) AS cache_hits,
+          COUNT(DISTINCT CASE WHEN actor_role = 'student' THEN actor_email END) AS unique_students
+        FROM ai_usage_logs
+      `),
+      pool.query('SELECT COUNT(*) AS today_calls FROM ai_usage_logs WHERE created_at LIKE ?', [`${todayPrefix}%`]),
+      pool.query(`
+        SELECT feature, COUNT(*) AS total, SUM(CASE WHEN cached = 1 THEN 1 ELSE 0 END) AS cached_count
+        FROM ai_usage_logs
+        GROUP BY feature
+        ORDER BY total DESC
+      `),
+      pool.query('SELECT * FROM ai_usage_logs ORDER BY id DESC LIMIT 40'),
+    ]);
+
+    const totalCalls = Number(kpiRows[0]?.total_calls || 0);
+    const cacheHits = Number(kpiRows[0]?.cache_hits || 0);
+
+    return res.json({
+      settings,
+      hasApiKey: Boolean(key),
+      maskedKey: maskApiKey(key),
+      keySource: source,
+      kpis: {
+        totalCalls,
+        cacheHits,
+        cacheHitRate: totalCalls > 0 ? Math.round((cacheHits / totalCalls) * 100) : 0,
+        todayCalls: Number(todayRows[0]?.today_calls || 0),
+        uniqueStudents: Number(kpiRows[0]?.unique_students || 0),
+      },
+      featureBreakdown: featureRows.map((r) => ({
+        feature: r.feature,
+        total: Number(r.total || 0),
+        cachedCount: Number(r.cached_count || 0),
+      })),
+      recentLogs: recentRows.map((r) => ({
+        id: r.id,
+        feature: r.feature,
+        actorEmail: r.actor_email,
+        actorRole: r.actor_role,
+        model: r.model,
+        cached: r.cached === 1,
+        promptSummary: r.prompt_summary || '',
+        createdAt: r.created_at || '',
+      })),
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.put('/api/admin/ai/settings', authenticateAdmin, async (req, res) => {
+  try {
+    const next = sanitizeAiSettings(req.body?.settings || req.body);
+    await pool.query(
+      `INSERT INTO system_settings (setting_key, setting_value)
+       VALUES ('ai_suite_settings', ?)
+       ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`,
+      [JSON.stringify(next)]
+    );
+    aiSettingsCache = { at: Date.now(), value: next };
+
+    // Optional: save or clear Gemini API key stored in DB (never logged in plaintext!)
+    if (typeof req.body?.geminiApiKey === 'string') {
+      const trimmedKey = req.body.geminiApiKey.trim();
+      if (trimmedKey) {
+        await pool.query(
+          `INSERT INTO system_settings (setting_key, setting_value)
+           VALUES ('gemini_api_key', ?)
+           ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`,
+          [trimmedKey]
+        );
+      }
+    } else if (req.body?.clearApiKey === true) {
+      await pool.query("DELETE FROM system_settings WHERE setting_key = 'gemini_api_key'");
+    }
+
+    recordAuditLog({
+      eventType: 'admin_action',
+      severity: 'info',
+      actorName: 'Admin',
+      actorRole: 'admin',
+      actionTitle: `Updated AI Studio Settings (Enabled: ${next.enabled ? 'ON' : 'OFF'}, Model: ${next.model})`,
+      detailsText: `DailyLimit: ${next.dailyLimitPerStudent}/student | Tutor: ${next.enableQuestionTutor} | StudyPlan: ${next.enableWeaknessPlan} | JobElig: ${next.enableJobEligibility} | JobAutofill: ${next.enableAdminJobAutofill} | ExpGen: ${next.enableAdminExplanationGen}.`,
+      ipAddress: req.ip || '127.0.0.1',
+    });
+
+    const { key, source } = await resolveGeminiApiKey();
+    return res.json({ success: true, settings: next, hasApiKey: Boolean(key), maskedKey: maskApiKey(key), keySource: source });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/admin/ai/test', authenticateAdmin, async (req, res) => {
+  try {
+    const settings = await getAiSettings();
+    const reply = await callGeminiJson({
+      model: settings.model,
+      systemInstruction: 'Return JSON {"ok": true, "message": "Connected to Evalnium AI"}',
+      userPrompt: 'Ping',
+    });
+    return res.json({ success: true, model: settings.model, reply });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ error: err.message });
   }
 });
 

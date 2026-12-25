@@ -7,6 +7,7 @@ import { Trophy, AlertCircle, RotateCcw, Home, HelpCircle, BookOpen, Languages, 
 import { AudioPlayerButton } from '../common/AudioPlayerButton';
 import { FormattedQuestionStem } from '../common/FormattedQuestionStem';
 import { QuestionDiscussion } from '../exam/QuestionDiscussion';
+import { AiExplainButton } from './AiHelpers';
 import { useAuth } from '../../context/AuthContext';
 import { getQuizTypeDescriptor } from '../../utils/badgeHelper';
 import { parseISTDateMs } from '../../utils/countdown';
@@ -930,6 +931,17 @@ export const ExamResultView: React.FC<ExamResultViewProps> = ({
                     })()}
                   </div>
                 </div>
+
+                {/* 4.5 AI Question Tutor ("Explain My Mistake") */}
+                {!isPreview && currentUser && (
+                  <AiExplainButton
+                    questionId={q.id}
+                    questionText={q.questionEnglish || q.questionText || ''}
+                    options={q.options || []}
+                    correctOptionId={q.correctOptionId}
+                    selectedOptionId={uAns?.selectedOptionId || (uAns?.selectedOptionIds?.join(',') || '')}
+                  />
+                )}
 
                 {/* 5. Question Discussion & Doubts Forum (mounted lazily on demand) */}
                 {openDiscussionIds.has(q.id) ? (

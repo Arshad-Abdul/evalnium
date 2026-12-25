@@ -14,6 +14,7 @@ import { McqPreviewEditor } from './McqPreviewEditor';
 import { CatalogDisplayManager } from './CatalogDisplayManager';
 import { QotdManager } from './QotdManager';
 import { MistakeNotebookManager } from './MistakeNotebookManager';
+import { AiStudioManager } from './AiStudioManager';
 import { StudentDoubtsManager } from './StudentDoubtsManager';
 import { BannerManager } from './BannerManager';
 import { AnnouncementManager } from './AnnouncementManager';
@@ -26,7 +27,7 @@ const QuizImporter = lazyWithRetry(() => import('./QuizImporter').then(m => ({ d
 const CandidateResponseModal = lazyWithRetry(() => import('./CandidateResponseModal').then(m => ({ default: m.CandidateResponseModal })));
 const CandidateBookmarksModal = lazyWithRetry(() => import('./CandidateBookmarksModal').then(m => ({ default: m.CandidateBookmarksModal })));
 const QuizPreviewModal = lazyWithRetry(() => import('./QuizPreviewModal').then(m => ({ default: m.QuizPreviewModal })));
-export type AdminSubTab = 'overview' | 'import' | 'manage' | 'exam_responses' | 'candidates' | 'announcements' | 'mysql' | 'live' | 'users' | 'visitors' | 'banners' | 'catalog_display' | 'qotd' | 'mistakes' | 'audit' | 'emails' | 'discussions' | 'resources' | 'jobs';
+export type AdminSubTab = 'overview' | 'import' | 'manage' | 'exam_responses' | 'candidates' | 'announcements' | 'mysql' | 'live' | 'users' | 'visitors' | 'banners' | 'catalog_display' | 'qotd' | 'mistakes' | 'ai_studio' | 'audit' | 'emails' | 'discussions' | 'resources' | 'jobs';
 
 interface AdminDashboardProps {
   quizzes: Quiz[];
@@ -948,6 +949,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               { id: 'discussions', label: 'Student Doubts Hub' },
               { id: 'qotd', label: 'Daily Questions' },
               { id: 'mistakes', label: 'Mistake Notebook' },
+              { id: 'ai_studio', label: 'AI Studio' },
               { id: 'catalog_display', label: 'Home Discovery' },
               { id: 'banners', label: 'Banners & Ads' },
               { id: 'announcements', label: 'Bulletins & Notices', count: announcements.length },
@@ -2906,6 +2908,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 {visitedSubTabs.has('mistakes') && (
                   <div className={activeSubTab === 'mistakes' ? '' : 'hidden'}>
                     <MistakeNotebookManager />
+                  </div>
+                )}
+
+                {visitedSubTabs.has('ai_studio') && (
+                  <div className={activeSubTab === 'ai_studio' ? '' : 'hidden'}>
+                    <AiStudioManager />
                   </div>
                 )}
 

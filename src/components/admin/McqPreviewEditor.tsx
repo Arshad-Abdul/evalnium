@@ -5,7 +5,7 @@ import { getStoredQuizzes } from '../../utils/storage';
 import { detectAndExtractMatchFollowing, healMatchOption, healOptionText, extractComprehensionPassage, getItemPrefix, cleanItemText, formatPremiseStatements } from '../../utils/parsers';
 import { calculateTimeRemaining, addMinutesToDateTimeLocal } from '../../utils/countdown';
 import { resolveSmartBadge, getQuizCardAccent } from '../../utils/badgeHelper';
-import { Mail, Trash2, Plus, ArrowLeft, Save, ListChecks, HelpCircle, Layers, Clock, Award, Shuffle, ShieldAlert, X, Languages, Eye, EyeOff, BookOpen, Lock, Fingerprint, Tag } from 'lucide-react';
+import { Mail, Trash2, Plus, ArrowLeft, Save, ListChecks, HelpCircle, Layers, Clock, Award, Shuffle, ShieldAlert, X, Languages, Eye, EyeOff, BookOpen, Lock, Fingerprint, Tag, Sparkles } from 'lucide-react';
 import { QuizPreviewModal } from './QuizPreviewModal';
 
 
@@ -439,6 +439,41 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
       setQuestions(prev => prev.map(q => q.tempId === qId ? { ...q, explanation: exp } : q));
     };
 
+    const handleAiGenerateExplanation = async (targetQ: ParsedQuestion) => {
+      const qId = targetQ.tempId;
+      if (!qId) return;
+      try {
+        const res = await fetch('/api/admin/ai/generate-explanation', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({
+            questionText: targetQ.questionEnglish || targetQ.questionText,
+            options: targetQ.options,
+            correctOptionId: targetQ.correctOptionId,
+            includeHindi: true,
+          }),
+        });
+        const json = await res.json();
+        if (!res.ok) {
+          alert(json.error || 'AI explanation generation failed.');
+          return;
+        }
+        setQuestions(prev => prev.map(q => {
+          if (q.tempId !== qId) return q;
+          return {
+            ...q,
+            explanation: json.explanationEnglish || q.explanation,
+            explanationEnglish: json.explanationEnglish || q.explanationEnglish,
+            explanationHindi: json.explanationHindi || q.explanationHindi,
+            questionHindi: q.questionHindi || json.questionHindi || undefined,
+          };
+        }));
+      } catch {
+        alert('Network error generating AI explanation.');
+      }
+    };
+
     const handleImageFileUpload = (qId: string, file: File) => {
       if (!file || !file.type.startsWith('image/')) return;
       const reader = new FileReader();
@@ -467,6 +502,7 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
       handleSetCorrectOption,
       handleToggleCorrectOptionMultiple,
       handleUpdateExplanation,
+      handleAiGenerateExplanation,
       handleImageFileUpload,
       handleDeleteQuestion,
     };
@@ -2592,6 +2628,7 @@ interface QuestionEditorActions {
   handleSetCorrectOption: (qId: string, correctOptionId: string) => void;
   handleToggleCorrectOptionMultiple: (qId: string, optId: string) => void;
   handleUpdateExplanation: (qId: string, exp: string) => void;
+  handleAiGenerateExplanation: (q: ParsedQuestion) => Promise<void>;
   handleImageFileUpload: (qId: string, file: File) => void;
   handleDeleteQuestion: (id: string) => void;
 }
@@ -3079,10 +3116,21 @@ const QuestionEditorCard = React.memo<QuestionEditorCardProps>(({ q, qIndex, act
 
       {/* Explanation Field */}
       <div className="pt-2">
-        <label className="block text-[11px] font-bold text-slate-600 mb-1 flex items-center space-x-1">
-          <HelpCircle className="w-3.5 h-3.5 text-indigo-600" />
-          <span>Explanation / Answer Rationale (Shown to candidates after test submission)</span>
-        </label>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+          <label className="text-[11px] font-bold text-slate-600 flex items-center space-x-1">
+            <HelpCircle className="w-3.5 h-3.5 text-indigo-600" />
+            <span>Explanation / Answer Rationale (Shown to candidates after test submission)</span>
+          </label>
+          <button
+            type="button"
+            onClick={() => actions.handleAiGenerateExplanation(q)}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-[11px] font-bold transition-colors cursor-pointer"
+            title="Generate accurate LIS explanation + Hindi translation with Gemini AI"
+          >
+            <Sparkles className="w-3 h-3" />
+            <span>AI Explain + Hindi</span>
+          </button>
+        </div>
         <textarea
           rows={2}
           value={q.explanation || ''}

@@ -16,6 +16,7 @@ import {
   SlidersHorizontal,
   BarChart2,
   Bookmark,
+  Sparkles,
 } from 'lucide-react';
 import type { Quiz } from '../../types/quiz';
 import {
@@ -180,6 +181,62 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
   useEffect(() => {
     fetchAll();
   }, []);
+
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiRawText, setAiRawText] = useState('');
+  const [aiParsing, setAiParsing] = useState(false);
+
+  const handleAiAutofillJob = async () => {
+    if (aiRawText.trim().length < 30) {
+      showToast('error', 'Paste at least 30 characters of the official notification text.');
+      return;
+    }
+    setAiParsing(true);
+    try {
+      const res = await fetch('/api/admin/ai/parse-job', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ rawText: aiRawText }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'AI parsing failed');
+      const parsed = json.job || {};
+      const matchedCat = categories.find((c) => c.slug === parsed.category || c.label.toLowerCase().includes(String(parsed.category || '').toLowerCase()));
+      setForm((prev) => ({
+        ...prev,
+        category: matchedCat ? matchedCat.slug : prev.category,
+        title: parsed.title || prev.title,
+        organization: parsed.organization || prev.organization,
+        state: parsed.state || prev.state,
+        location: parsed.location || prev.location,
+        advtNumber: parsed.advtNumber || prev.advtNumber,
+        vacanciesCount: parsed.vacanciesCount || prev.vacanciesCount,
+        payScale: parsed.payScale || prev.payScale,
+        qualification: parsed.qualification || prev.qualification,
+        ageLimit: parsed.ageLimit || prev.ageLimit,
+        applicationFee: parsed.applicationFee || prev.applicationFee,
+        applicationMode: parsed.applicationMode || prev.applicationMode,
+        appointmentPeriod: parsed.appointmentPeriod || prev.appointmentPeriod,
+        selectionProcess: parsed.selectionProcess || prev.selectionProcess,
+        requiredDocuments: parsed.requiredDocuments || prev.requiredDocuments,
+        lastDate: parsed.lastDate ? (parsed.lastDateTime ? `${parsed.lastDate} (${parsed.lastDateTime})` : parsed.lastDate) : prev.lastDate,
+        officialWebsiteUrl: parsed.officialWebsiteUrl || prev.officialWebsiteUrl,
+        officialPdfUrl: parsed.officialNotificationUrl || prev.officialPdfUrl,
+        summary: parsed.summary || prev.summary,
+      }));
+      if (parsed.applicationMode && !APPLICATION_MODES.includes(parsed.applicationMode)) {
+        setUseCustomMode(true);
+      }
+      setAiOpen(false);
+      setAiRawText('');
+      showToast('success', 'AI auto-filled the job form! Review the fields and publish.');
+    } catch (e) {
+      showToast('error', e instanceof Error ? e.message : 'AI Auto-Fill failed');
+    } finally {
+      setAiParsing(false);
+    }
+  };
 
   const openCreateModal = () => {
     setEditingId(null);
@@ -774,6 +831,46 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
             </div>
 
             <div className="p-5 overflow-y-auto space-y-4 text-xs">
+              {/* AI Auto-Fill from Raw Notification Text */}
+              <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                    <span className="font-bold text-slate-900">AI Notification Auto-Fill</span>
+                    <span className="text-[11px] text-slate-500">Paste official PDF/notification text to fill all fields in 1 click</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setAiOpen((v) => !v)}
+                    className="px-2.5 py-1 rounded-lg bg-white border border-indigo-200 text-indigo-700 font-semibold text-[11px] hover:bg-indigo-50 cursor-pointer"
+                  >
+                    {aiOpen ? 'Hide' : 'Paste Text'}
+                  </button>
+                </div>
+                {aiOpen && (
+                  <div className="space-y-2 pt-1">
+                    <textarea
+                      rows={4}
+                      value={aiRawText}
+                      onChange={(e) => setAiRawText(e.target.value)}
+                      placeholder="Paste copied text from the official PDF, university notice, or advertisement..."
+                      className="w-full p-2.5 rounded-lg bg-white border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                    />
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={handleAiAutofillJob}
+                        disabled={aiParsing}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs disabled:opacity-50 cursor-pointer"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        {aiParsing ? 'Extracting Fields...' : 'Auto-Fill Form with AI'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
               {/* Row 1: Category + Title */}
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                 <div className="sm:col-span-4 space-y-1">

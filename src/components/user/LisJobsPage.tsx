@@ -21,6 +21,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { AiJobEligibilityCard } from './AiHelpers';
 import type { Quiz } from '../../types/quiz';
 import {
   type LisJob,
@@ -764,6 +765,13 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
                 Verify final dates, fee details, and corrigenda directly from the official notification PDF before applying.
               </p>
             </div>
+
+            {/* AI Job Eligibility & Interview Prep Advisor */}
+            <AiJobEligibilityCard
+              jobId={selectedJob.id}
+              isAuthenticated={Boolean(currentUser?.email)}
+              onRequireAuth={onRequireAuth}
+            />
 
             {linkedQuiz ? (
               <div className="bg-white border border-indigo-200/80 rounded-xl p-4 sm:p-5 space-y-3">

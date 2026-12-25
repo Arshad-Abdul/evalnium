@@ -1,0 +1,365 @@
+import React, { useEffect, useState } from 'react';
+import {
+  CheckCircle2,
+  KeyRound,
+  RefreshCw,
+  Save,
+  Settings,
+  Sparkles,
+  Zap,
+  AlertTriangle,
+  Activity,
+} from 'lucide-react';
+import {
+  DEFAULT_AI_SETTINGS,
+  type AdminAiOverview,
+  type AiSuiteSettings,
+} from '../../types/ai';
+
+const getApiBase = () => (typeof window !== 'undefined' ? '/api' : 'http://localhost:5050/api');
+
+export const AiStudioManager: React.FC = () => {
+  const [overview, setOverview] = useState<AdminAiOverview | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [form, setForm] = useState<AiSuiteSettings>(DEFAULT_AI_SETTINGS);
+  const [apiKeyInput, setApiKeyInput] = useState<string>('');
+  const [saving, setSaving] = useState<boolean>(false);
+  const [saveMsg, setSaveMsg] = useState<string | null>(null);
+  const [testing, setTesting] = useState<boolean>(false);
+  const [testMsg, setTestMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const fetchOverview = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch(`${getApiBase()}/admin/ai/overview`, { credentials: 'include' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to load AI Studio.');
+      setOverview(data);
+      setForm(data.settings || DEFAULT_AI_SETTINGS);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to fetch AI Studio overview.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchOverview();
+  }, []);
+
+  const handleSave = async (clearKey = false) => {
+    setSaving(true);
+    setSaveMsg(null);
+    try {
+      const payload: Record<string, unknown> = { settings: form };
+      if (clearKey) {
+        payload.clearApiKey = true;
+      } else if (apiKeyInput.trim()) {
+        payload.geminiApiKey = apiKeyInput.trim();
+      }
+      const res = await fetch(`${getApiBase()}/admin/ai/settings`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Failed to save AI settings.');
+      setApiKeyInput('');
+      setSaveMsg(clearKey ? 'Stored API key cleared.' : 'AI Studio settings saved.');
+      await fetchOverview();
+    } catch (e) {
+      setSaveMsg(e instanceof Error ? e.message : 'Error saving settings.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleTest = async () => {
+    setTesting(true);
+    setTestMsg(null);
+    try {
+      const res = await fetch(`${getApiBase()}/admin/ai/test`, {
+        method: 'POST',
+        credentials: 'include',
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Connection test failed.');
+      setTestMsg({ ok: true, text: `Connected cleanly to ${json.model}!` });
+    } catch (e) {
+      setTestMsg({ ok: false, text: e instanceof Error ? e.message : 'Test failed.' });
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const kpis = overview?.kpis;
+
+  return (
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-base sm:text-lg font-bold text-slate-900">Evalnium AI Studio</h2>
+            <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+              overview?.hasApiKey && form.enabled
+                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                : 'bg-amber-50 text-amber-800 border border-amber-200'
+            }`}>
+              {overview?.hasApiKey ? (form.enabled ? 'Connected & Active' : 'Paused') : 'API Key Needed'}
+            </span>
+          </div>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Manage Gemini 2.5 Flash API connection, per-student daily limits, MySQL cache savings, and individual AI feature switches.
+          </p>
+        </div>
+
+        <button
+          onClick={fetchOverview}
+          disabled={loading}
+          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 self-start sm:self-auto cursor-pointer"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+          Refresh
+        </button>
+      </div>
+
+      {error && (
+        <div className="bg-rose-50 border border-rose-200 rounded-xl p-4 text-xs font-semibold text-rose-700 flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0" /> {error}
+        </div>
+      )}
+
+      {/* KPI Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="bg-white rounded-xl border border-slate-200 p-4">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Total AI Requests</div>
+          <div className="text-2xl font-bold text-slate-900 mt-1">{kpis?.totalCalls ?? 0}</div>
+          <div className="text-[11px] text-slate-400 mt-0.5">Today: {kpis?.todayCalls ?? 0}</div>
+        </div>
+        <div className="bg-white rounded-xl border border-slate-200 p-4">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Cache Hits (₹0 Cost)</div>
+          <div className="text-2xl font-bold text-emerald-600 mt-1">
+            {kpis?.cacheHits ?? 0} <span className="text-sm font-semibold">({kpis?.cacheHitRate ?? 0}%)</span>
+          </div>
+          <div className="text-[11px] text-slate-400 mt-0.5">Served instantly from MySQL</div>
+        </div>
+        <div className="bg-white rounded-xl border border-slate-200 p-4">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Students Served</div>
+          <div className="text-2xl font-bold text-indigo-600 mt-1">{kpis?.uniqueStudents ?? 0}</div>
+          <div className="text-[11px] text-slate-400 mt-0.5">Unique AI tutor learners</div>
+        </div>
+        <div className="bg-white rounded-xl border border-slate-200 p-4">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Active Model</div>
+          <div className="text-sm font-bold text-slate-900 mt-2 font-mono">{form.model}</div>
+          <div className="text-[11px] text-slate-400 mt-0.5">Limit: {form.dailyLimitPerStudent}/student/day</div>
+        </div>
+      </div>
+
+      {/* Main 2-Column Config Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        {/* Gemini API Key & Connection */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+          <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
+            <KeyRound className="w-4 h-4 text-indigo-600" />
+            <h3 className="text-sm font-bold text-slate-900">Gemini API Key Connection</h3>
+          </div>
+
+          <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5 text-xs space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-semibold text-slate-700">Status:</span>
+              {overview?.hasApiKey ? (
+                <span className="inline-flex items-center gap-1 font-bold text-emerald-700">
+                  <CheckCircle2 className="w-3.5 h-3.5" /> Configured ({overview.keySource === 'env' ? '.env' : 'Admin DB'})
+                </span>
+              ) : (
+                <span className="font-bold text-amber-700">Not Configured</span>
+              )}
+            </div>
+            {overview?.maskedKey && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-slate-700">Active Key:</span>
+                <span className="font-mono text-slate-600">{overview.maskedKey}</span>
+              </div>
+            )}
+            <p className="text-[11px] text-slate-500 pt-1">
+              Get a free Gemini API key in 30 seconds at{' '}
+              <a
+                href="https://aistudio.google.com/apikey"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-indigo-600 font-semibold hover:underline"
+              >
+                aistudio.google.com/apikey
+              </a>{' '}
+              and paste it below (or set <code className="bg-slate-200/70 px-1 rounded">GEMINI_API_KEY</code> in <code className="bg-slate-200/70 px-1 rounded">.env</code>).
+            </p>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              {overview?.hasApiKey ? 'Replace Gemini API Key (optional)' : 'Paste Gemini API Key'}
+            </label>
+            <input
+              type="password"
+              value={apiKeyInput}
+              onChange={(e) => setApiKeyInput(e.target.value)}
+              placeholder="AIzaSy..."
+              className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs font-mono text-slate-900 focus:outline-none focus:border-indigo-500"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => handleSave(false)}
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+            >
+              <Save className="w-3.5 h-3.5" />
+              {saving ? 'Saving...' : 'Save Key & Settings'}
+            </button>
+            <button
+              onClick={handleTest}
+              disabled={testing || !overview?.hasApiKey}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold disabled:opacity-40 cursor-pointer"
+            >
+              <Zap className="w-3.5 h-3.5 text-amber-500" />
+              {testing ? 'Testing...' : 'Test Connection'}
+            </button>
+            {overview?.keySource === 'database' && (
+              <button
+                onClick={() => handleSave(true)}
+                disabled={saving}
+                className="px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
+              >
+                Clear DB Key
+              </button>
+            )}
+          </div>
+
+          {saveMsg && <p className="text-xs font-semibold text-emerald-700">{saveMsg}</p>}
+          {testMsg && (
+            <p className={`text-xs font-semibold ${testMsg.ok ? 'text-emerald-700' : 'text-rose-700'}`}>
+              {testMsg.text}
+            </p>
+          )}
+        </div>
+
+        {/* Feature Switches & Quotas */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+          <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
+            <Settings className="w-4 h-4 text-indigo-600" />
+            <h3 className="text-sm font-bold text-slate-900">Feature Controls &amp; Student Quotas</h3>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Gemini Model</label>
+              <select
+                value={form.model}
+                onChange={(e) => setForm((p) => ({ ...p, model: e.target.value as AiSuiteSettings['model'] }))}
+                className="w-full px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs font-mono text-slate-800"
+              >
+                <option value="gemini-2.5-flash">gemini-2.5-flash (Recommended)</option>
+                <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (Ultra-Fast)</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Daily New AI Calls / Student</label>
+              <input
+                type="number"
+                min={1}
+                max={100}
+                value={form.dailyLimitPerStudent}
+                onChange={(e) => setForm((p) => ({ ...p, dailyLimitPerStudent: Number(e.target.value) || 10 }))}
+                className="w-full px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2.5 pt-1">
+            {([
+              { key: 'enabled', label: 'Master Switch: Enable Evalnium AI Suite' },
+              { key: 'enableQuestionTutor', label: 'Student: AI "Explain My Mistake" Question Tutor' },
+              { key: 'enableWeaknessPlan', label: 'Student: AI Weakness Diagnosis & 7-Day Study Plan' },
+              { key: 'enableJobEligibility', label: 'Student: AI Job Eligibility & Interview Prep Helper' },
+              { key: 'enableAdminJobAutofill', label: 'Admin: AI Job Notification Auto-Fill Parser' },
+              { key: 'enableAdminExplanationGen', label: 'Admin: AI MCQ Explanation & Hindi Translator' },
+            ] as const).map((item) => (
+              <label key={item.key} className="flex items-center justify-between gap-3 cursor-pointer">
+                <span className="text-xs font-semibold text-slate-800">{item.label}</span>
+                <input
+                  type="checkbox"
+                  checked={Boolean(form[item.key])}
+                  onChange={(e) => setForm((p) => ({ ...p, [item.key]: e.target.checked }))}
+                  className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                />
+              </label>
+            ))}
+          </div>
+
+          <button
+            onClick={() => handleSave(false)}
+            disabled={saving}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            {saving ? 'Saving...' : 'Save Feature Controls'}
+          </button>
+        </div>
+      </div>
+
+      {/* Recent AI Usage Logs */}
+      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+        <div className="px-4 py-3 border-b border-slate-100 flex items-center gap-2">
+          <Activity className="w-4 h-4 text-slate-500" />
+          <h3 className="text-sm font-bold text-slate-900">Recent AI Activity &amp; Cache Log</h3>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-slate-50 text-slate-500 border-b border-slate-100">
+              <tr>
+                <th className="px-4 py-2.5 font-semibold">Feature</th>
+                <th className="px-4 py-2.5 font-semibold">User</th>
+                <th className="px-4 py-2.5 font-semibold">Summary</th>
+                <th className="px-4 py-2.5 font-semibold text-center">Source</th>
+                <th className="px-4 py-2.5 font-semibold">Time</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {(overview?.recentLogs || []).length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
+                    No AI calls recorded yet. Add your Gemini API key above and test it!
+                  </td>
+                </tr>
+              ) : (
+                (overview?.recentLogs || []).map((log) => (
+                  <tr key={log.id} className="hover:bg-slate-50/70">
+                    <td className="px-4 py-2.5 font-mono text-[11px] font-semibold text-slate-800">{log.feature}</td>
+                    <td className="px-4 py-2.5 text-slate-700">{log.actorEmail}</td>
+                    <td className="px-4 py-2.5 text-slate-600 max-w-xs truncate">{log.promptSummary}</td>
+                    <td className="px-4 py-2.5 text-center">
+                      <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold ${
+                        log.cached ? 'bg-emerald-50 text-emerald-700' : 'bg-indigo-50 text-indigo-700'
+                      }`}>
+                        {log.cached ? 'MySQL Cache' : log.model}
+                      </span>
+                    </td>
+                    <td className="px-4 py-2.5 text-slate-500 whitespace-nowrap">
+                      {log.createdAt ? new Date(log.createdAt).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' }) : '—'}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+};
