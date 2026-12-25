@@ -7819,7 +7819,7 @@ async function callGeminiJson({ systemInstruction, userPrompt, model }) {
   if (!resp.ok) {
     const msg = data?.error?.message || `Gemini API returned HTTP ${resp.status}`;
     const err = new Error(msg);
-    err.statusCode = resp.status === 429 ? 429 : 502;
+    err.statusCode = resp.status === 429 ? 429 : 400;
     throw err;
   }
 
