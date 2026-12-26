@@ -153,6 +153,14 @@ export const RetroPortalView: React.FC<RetroPortalViewProps> = ({
     return () => { mounted = false; };
   }, [lang, activeQuiz, qIndex, finishedResult]);
 
+  const myAttempts = useMemo(() => {
+    if (!currentUser?.email) return [];
+    const norm = currentUser.email.toLowerCase().trim();
+    return attemptsHistory.filter(
+      (a) => String(a.candidateEmail || '').toLowerCase().trim() === norm
+    );
+  }, [attemptsHistory, currentUser?.email]);
+
   const groupedQuizzes = useMemo(() => {
     const q = search.trim().toLowerCase();
     const filtered = quizzes.filter((item) => {
@@ -376,14 +384,18 @@ export const RetroPortalView: React.FC<RetroPortalViewProps> = ({
           >
             {section === 'resources' ? <b><u>Study Resources</u></b> : 'Study Resources'}
           </a>
-          {' | '}
-          <a
-            href="#scores"
-            onClick={(e) => { e.preventDefault(); setActiveQuiz(null); setFinishedResult(null); setSelectedJob(null); setSection('scores'); }}
-            style={linkStyle}
-          >
-            {section === 'scores' ? <b><u>My Scores ({attemptsHistory.length})</u></b> : `My Scores (${attemptsHistory.length})`}
-          </a>
+          {currentUser?.email && (
+            <>
+              {' | '}
+              <a
+                href="#scores"
+                onClick={(e) => { e.preventDefault(); setActiveQuiz(null); setFinishedResult(null); setSelectedJob(null); setSection('scores'); }}
+                style={linkStyle}
+              >
+                {section === 'scores' ? <b><u>My Scores ({myAttempts.length})</u></b> : `My Scores (${myAttempts.length})`}
+              </a>
+            </>
+          )}
         </p>
 
         <hr style={{ border: 0, borderTop: '1px solid #000000', margin: '0 0 16px' }} />
@@ -849,39 +861,51 @@ export const RetroPortalView: React.FC<RetroPortalViewProps> = ({
         )}
 
         {/* ============================================================
-            MODE E: MY SCORES (PLAIN ATTEMPT HISTORY)
+            MODE E: MY SCORES (STRICTLY LOGGED-IN USER'S OWN ATTEMPTS)
            ============================================================ */}
         {!activeQuiz && section === 'scores' && (
           <div>
-            <h2 style={{ fontSize: '18px', margin: '0 0 10px' }}>
-              <b><u>My Exam Attempts ({attemptsHistory.length})</u></b>
-            </h2>
-            {attemptsHistory.length === 0 ? (
-              <p><i>No completed exams yet. Open the Exams tab to start practicing.</i></p>
+            {!currentUser?.email ? (
+              <p>
+                <i>Please </i>
+                <a href="#signin-scores" onClick={(e) => { e.preventDefault(); onRequireAuth(); }} style={linkStyle}>
+                  <b>Sign In</b>
+                </a>
+                <i> to view your personal exam attempts and scores.</i>
+              </p>
             ) : (
-              <ol style={{ paddingLeft: '24px', margin: 0 }}>
-                {attemptsHistory.slice(0, 50).map((att) => {
-                  const matchQuiz = quizzes.find((q) => q.id === att.quizId);
-                  return (
-                    <li key={att.id} style={{ marginBottom: '6px' }}>
-                      <b>{att.quizTitle}</b> — <b>{att.percentage}%</b>{' '}
-                      <i>({att.score}/{att.maxScore} · {new Date(att.attemptedAt).toLocaleDateString('en-IN')})</i>
-                      {matchQuiz && (
-                        <>
-                          {' — '}
-                          <a
-                            href={`#retake-${matchQuiz.id}`}
-                            onClick={(e) => { e.preventDefault(); startRetroQuiz(matchQuiz); }}
-                            style={linkStyle}
-                          >
-                            Retake
-                          </a>
-                        </>
-                      )}
-                    </li>
-                  );
-                })}
-              </ol>
+              <>
+                <h2 style={{ fontSize: '18px', margin: '0 0 10px' }}>
+                  <b><u>My Exam Attempts ({myAttempts.length})</u></b>
+                </h2>
+                {myAttempts.length === 0 ? (
+                  <p><i>No completed exams yet. Open the Exams tab to start practicing.</i></p>
+                ) : (
+                  <ol style={{ paddingLeft: '24px', margin: 0 }}>
+                    {myAttempts.slice(0, 50).map((att) => {
+                      const matchQuiz = quizzes.find((q) => q.id === att.quizId);
+                      return (
+                        <li key={att.id} style={{ marginBottom: '6px' }}>
+                          <b>{att.quizTitle}</b> — <b>{att.percentage}%</b>{' '}
+                          <i>({att.score}/{att.maxScore} · {new Date(att.attemptedAt).toLocaleDateString('en-IN')})</i>
+                          {matchQuiz && (
+                            <>
+                              {' — '}
+                              <a
+                                href={`#retake-${matchQuiz.id}`}
+                                onClick={(e) => { e.preventDefault(); startRetroQuiz(matchQuiz); }}
+                                style={linkStyle}
+                              >
+                                Retake
+                              </a>
+                            </>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
+              </>
             )}
           </div>
         )}
