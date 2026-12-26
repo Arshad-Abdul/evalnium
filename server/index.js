@@ -9124,6 +9124,7 @@ async function computeSyllabusCoverage(examObj) {
   const bankTagCount = new Map();
   const bankTagDisplay = new Map();
   const unmappedTagCount = new Map();
+  const tagUnitsMap = new Map();
   const majorSubjectCount = new Map();
   const majorSubjectDisplay = new Map();
   let totalTaggedQuestions = 0;
@@ -9185,6 +9186,8 @@ async function computeSyllabusCoverage(examObj) {
           unitQuestionSets.get(u.id).add(row.id);
           unitMatchedTagSets.get(u.id).add(tag);
           matchedUnitsForQ.add(u.id);
+          if (!tagUnitsMap.has(lower)) tagUnitsMap.set(lower, new Set());
+          tagUnitsMap.get(lower).add(u.id);
           tagMatchedAny = true;
         }
       }
@@ -9209,20 +9212,36 @@ async function computeSyllabusCoverage(examObj) {
     matchedTagsCount: unitMatchedTagSets.get(u.id)?.size || 0,
   }));
 
+  const unitMetaById = new Map(examObj.units.map((u) => [u.id, { unitId: u.id, code: u.code, title: u.title }]));
+  const getTagUnits = (lower) =>
+    Array.from(tagUnitsMap.get(lower) || [])
+      .map((uid) => unitMetaById.get(uid))
+      .filter(Boolean);
+
   const unmappedSubtopics = Array.from(unmappedTagCount.entries())
     .sort((a, b) => b[1] - a[1])
     .slice(0, 2500)
-    .map(([lower, count]) => ({ tag: bankTagDisplay.get(lower) || lower, count }));
+    .map(([lower, count]) => ({ tag: bankTagDisplay.get(lower) || lower, count, units: [] }));
 
   const allBankSubtopics = Array.from(bankTagCount.entries())
     .sort((a, b) => b[1] - a[1])
     .slice(0, 2500)
-    .map(([lower, count]) => ({ tag: bankTagDisplay.get(lower) || lower, count }));
+    .map(([lower, count]) => ({
+      tag: bankTagDisplay.get(lower) || lower,
+      count,
+      units: getTagUnits(lower),
+    }));
+
+  const mappedSubtopics = allBankSubtopics.filter((item) => item.units.length > 0);
 
   const majorSubjects = Array.from(majorSubjectCount.entries())
     .sort((a, b) => b[1] - a[1])
     .slice(0, 200)
-    .map(([lower, count]) => ({ tag: majorSubjectDisplay.get(lower) || lower, count }));
+    .map(([lower, count]) => ({
+      tag: majorSubjectDisplay.get(lower) || lower,
+      count,
+      units: getTagUnits(lower),
+    }));
 
   return {
     examId: examObj.id,
@@ -9232,10 +9251,12 @@ async function computeSyllabusCoverage(examObj) {
       unmappedQuestions,
       multiUnitQuestions,
       totalUniqueSubtopics: bankTagCount.size,
+      mappedSubtopicsCount: mappedSubtopics.length,
       unmappedSubtopicsCount: unmappedTagCount.size,
     },
     perUnit,
     unmappedSubtopics,
+    mappedSubtopics,
     allBankSubtopics,
     majorSubjects,
   };
@@ -9296,12 +9317,18 @@ app.post('/api/admin/syllabus-presets/ai-map', authenticateAdmin, async (req, re
     const presets = await getSyllabusPresets();
     const examId = String(req.body?.examId || '').trim();
     const mode = req.body?.mode === 'all' ? 'all' : 'unmapped';
-    const maxTags = Math.min(180, Math.max(20, Number(req.body?.maxTags) || 120));
+    const maxTags = Math.min(180, Math.max(20, Number(req.body?.maxTags) || 100));
+    const excludeSet = new Set(
+      (Array.isArray(req.body?.excludeTags) ? req.body.excludeTags : [])
+        .map((t) => String(t || '').trim().toLowerCase())
+        .filter(Boolean)
+    );
     const examObj = presets.find((p) => p.id === examId) || presets[0];
     if (!examObj) return res.status(404).json({ error: 'Syllabus not found.' });
 
     const coverage = await computeSyllabusCoverage(examObj);
     const sourceTags = (mode === 'all' ? coverage.allBankSubtopics : coverage.unmappedSubtopics)
+      .filter((item) => !excludeSet.has(item.tag.toLowerCase()))
       .slice(0, maxTags)
       .map((item) => item.tag);
 
