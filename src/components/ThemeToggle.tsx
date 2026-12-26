@@ -5,7 +5,7 @@ export type EvalniumThemeMode = 'light' | 'sepia' | 'dark' | 'retro';
 
 const THEME_STORAGE_KEY = 'evalnium_theme_v1';
 
-function readStoredTheme(): EvalniumThemeMode {
+export function readStoredTheme(): EvalniumThemeMode {
   if (typeof window === 'undefined') return 'light';
   try {
     const raw = localStorage.getItem(THEME_STORAGE_KEY);
@@ -14,19 +14,32 @@ function readStoredTheme(): EvalniumThemeMode {
   return 'light';
 }
 
-function applyThemeToDom(mode: EvalniumThemeMode) {
-  if (typeof document === 'undefined') return;
-  document.documentElement.setAttribute('data-theme', mode);
+export function setEvalniumTheme(mode: EvalniumThemeMode) {
+  if (typeof document !== 'undefined') {
+    document.documentElement.setAttribute('data-theme', mode);
+  }
+  try {
+    localStorage.setItem(THEME_STORAGE_KEY, mode);
+  } catch { /* ignore */ }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('evalnium:theme-change', { detail: mode }));
+  }
 }
 
 export const ThemeToggle: React.FC = () => {
   const [mode, setMode] = useState<EvalniumThemeMode>(() => readStoredTheme());
 
   useEffect(() => {
-    applyThemeToDom(mode);
-    try {
-      localStorage.setItem(THEME_STORAGE_KEY, mode);
-    } catch { /* ignore */ }
+    setEvalniumTheme(mode);
+  }, [mode]);
+
+  useEffect(() => {
+    const onExternal = (evt: Event) => {
+      const next = (evt as CustomEvent<EvalniumThemeMode>).detail;
+      if (next && next !== mode) setMode(next);
+    };
+    window.addEventListener('evalnium:theme-change', onExternal);
+    return () => window.removeEventListener('evalnium:theme-change', onExternal);
   }, [mode]);
 
   const cycleMode = () => {

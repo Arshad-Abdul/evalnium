@@ -42,6 +42,9 @@ import { lazyWithRetry } from './utils/lazyWithRetry';
 
 import { AuthModal } from './components/auth/AuthModal';
 import { QuizInstructionsModal } from './components/user/QuizInstructionsModal';
+import { readStoredTheme, type EvalniumThemeMode } from './components/ThemeToggle';
+
+const RetroPortalView = lazyWithRetry(() => import('./components/user/RetroPortalView').then(m => ({ default: m.RetroPortalView })));
 
 const AdminDashboard = lazyWithRetry(() => import('./components/admin/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
 const LeaderboardView = lazyWithRetry(() => import('./components/user/LeaderboardView').then(m => ({ default: m.LeaderboardView })));
@@ -114,6 +117,16 @@ function MainAppContent() {
   const [showAdminLockModal, setShowAdminLockModal] = useState<boolean>(false);
   const [showRevisionHubModal, setShowRevisionHubModal] = useState<boolean>(false);
   const [showAuthModal, setShowAuthModal] = useState<boolean>(false);
+  const [isRetroMode, setIsRetroMode] = useState<boolean>(() => readStoredTheme() === 'retro');
+
+  useEffect(() => {
+    const onTheme = (evt: Event) => {
+      const next = (evt as CustomEvent<EvalniumThemeMode>).detail;
+      setIsRetroMode(next === 'retro');
+    };
+    window.addEventListener('evalnium:theme-change', onTheme);
+    return () => window.removeEventListener('evalnium:theme-change', onTheme);
+  }, []);
   const [showCompleteProfileModal, setShowCompleteProfileModal] = useState<boolean>(false);
 
   useEffect(() => {
@@ -1213,6 +1226,27 @@ function MainAppContent() {
   });
 
   const isExamRunning = activeTab === 'user' && examPhase === 'running';
+
+  if (isRetroMode && activeTab !== 'admin') {
+    return (
+      <>
+        <Suspense fallback={<div style={{ padding: '20px', fontFamily: 'Georgia, serif' }}>Loading Plain Text Mode...</div>}>
+          <RetroPortalView
+            quizzes={candidateVisibleQuizzes}
+            attemptsHistory={attemptsHistory}
+            onAttemptsUpdated={setAttemptsHistory}
+            currentUser={currentUser}
+            onRequireAuth={() => setShowAuthModal(true)}
+          />
+        </Suspense>
+        <AuthModal
+          isOpen={showAuthModal}
+          onClose={() => setShowAuthModal(false)}
+          onSuccess={() => setShowAuthModal(false)}
+        />
+      </>
+    );
+  }
 
   return (
     <div className="min-h-[100dvh] bg-[#f5f6f8] text-slate-900 flex flex-col font-sans selection:bg-blue-600 selection:text-white">
