@@ -369,6 +369,20 @@ export function parsePlainText(text: string): ParseResult {
     // Extract inline answer if present
     let inlineAnswer = '';
     let inlineExplanation = '';
+    let inlineSubtopicTags = '';
+    let inlineSyllabusUnit = '';
+
+    const tagsMatch = remainingBlock.match(/(?:^|\n)\s*(?:Subtopic\s*Tags?|Subtopics?|Tags?)\s*:\s*([^\n]+)/i);
+    if (tagsMatch) {
+      inlineSubtopicTags = tagsMatch[1].trim().slice(0, 500);
+      remainingBlock = remainingBlock.replace(tagsMatch[0], '\n');
+    }
+
+    const sylMatch = remainingBlock.match(/(?:^|\n)\s*(?:Syllabus\s*Unit|Syllabus|Unit)\s*:\s*([^\n]+)/i);
+    if (sylMatch) {
+      inlineSyllabusUnit = sylMatch[1].trim().slice(0, 200);
+      remainingBlock = remainingBlock.replace(sylMatch[0], '\n');
+    }
 
     const ansMatch = remainingBlock.match(/(?:^|\n)\s*(?:Answer|Ans|Correct Answer|Correct Option|Correct_Answer|Key|उत्तर)\s*:?\s*[\(\[]?\s*([A-D1-4])(?:\.|\:|\)|\]|\b).*$/im) ||
       remainingBlock.match(/(?:Answer|Ans|Correct Answer|Correct Option|Correct_Answer|Key|उत्तर)\s*:?\s*[\(\[]?\s*([A-D1-4])\s*[\)\]]?(?:\n|$)/i);
@@ -523,6 +537,8 @@ export function parsePlainText(text: string): ParseResult {
         ],
         correctOptionId: finalAnswer,
         explanation: finalExplanation,
+        subtopicTags: inlineSubtopicTags || undefined,
+        syllabusUnit: inlineSyllabusUnit || undefined,
         isValid,
         validationError
       });
@@ -609,6 +625,8 @@ export function parseCSV(csvContent: string): ParseResult {
       expEng: -1,
       expHin: -1,
       exp: -1,
+      subtopics: -1,
+      syllabusUnit: -1,
     };
 
     normHeaders.forEach((h, idx) => {
@@ -624,6 +642,8 @@ export function parseCSV(csvContent: string): ParseResult {
       else if (/^(?:explanationenglish)$/.test(h)) colMap.expEng = idx;
       else if (/^(?:explanationhindi)$/.test(h)) colMap.expHin = idx;
       else if (/^(?:explanation|exp|reason|rationale|solution|comment)$/.test(h)) colMap.exp = idx;
+      else if (/^(?:subtopictags|subtopics|subtopic|tags|topictags)$/.test(h)) colMap.subtopics = idx;
+      else if (/^(?:syllabusunit|syllabus|unit|examunit)$/.test(h)) colMap.syllabusUnit = idx;
     });
 
     for (let r = 0; r < allRows.length; r++) {
@@ -765,6 +785,8 @@ export function parseCSV(csvContent: string): ParseResult {
           correctOptionId: answer,
           correctOptionIds: isMultiSelectAnswer ? uniqueMultiAnswers : undefined,
           explanation: finalExplanation,
+          subtopicTags: colMap.subtopics !== -1 ? String(row[colMap.subtopics] || '').trim().slice(0, 500) || undefined : undefined,
+          syllabusUnit: colMap.syllabusUnit !== -1 ? String(row[colMap.syllabusUnit] || '').trim().slice(0, 200) || undefined : undefined,
           isValid: true,
         });
       }

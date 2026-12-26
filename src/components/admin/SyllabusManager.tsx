@@ -27,6 +27,7 @@ interface CoverageReport {
   perUnit: Array<{ unitId: string; code: string; title: string; questionCount: number; matchedTagsCount: number }>;
   unmappedSubtopics: Array<{ tag: string; count: number }>;
   allBankSubtopics: Array<{ tag: string; count: number }>;
+  majorSubjects?: Array<{ tag: string; count: number }>;
 }
 
 interface AiSuggestionUnit {
@@ -58,9 +59,12 @@ export const SyllabusManager: React.FC = () => {
   const [unitTagInputs, setUnitTagInputs] = useState<Record<string, string>>({});
   const [unitKwInputs, setUnitKwInputs] = useState<Record<string, string>>({});
 
-  // Unmapped subtopics search & pagination
+  // Visual DB Explorer (Unmapped | All Bank Subtopics | Major Subjects) + Multi-Select Bulk Assign
+  const [explorerTab, setExplorerTab] = useState<'unmapped' | 'all' | 'major'>('unmapped');
   const [unmappedSearch, setUnmappedSearch] = useState('');
   const [unmappedPage, setUnmappedPage] = useState(1);
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [bulkAssignUnitId, setBulkAssignUnitId] = useState<string>('');
 
   // New exam form
   const [showNewExam, setShowNewExam] = useState(false);
@@ -314,19 +318,50 @@ export const SyllabusManager: React.FC = () => {
     await handleSavePresets(nextPresets);
   };
 
-  const filteredUnmapped = useMemo(() => {
-    const list = coverage?.unmappedSubtopics || [];
+  const filteredExplorerItems = useMemo(() => {
+    const list =
+      explorerTab === 'unmapped'
+        ? coverage?.unmappedSubtopics || []
+        : explorerTab === 'all'
+          ? coverage?.allBankSubtopics || []
+          : coverage?.majorSubjects || [];
     const q = unmappedSearch.trim().toLowerCase();
     if (!q) return list;
     return list.filter((item) => item.tag.toLowerCase().includes(q));
-  }, [coverage, unmappedSearch]);
+  }, [coverage, explorerTab, unmappedSearch]);
 
-  const UNMAPPED_PER_PAGE = 15;
-  const totalUnmappedPages = Math.max(1, Math.ceil(filteredUnmapped.length / UNMAPPED_PER_PAGE));
-  const pagedUnmapped = filteredUnmapped.slice(
+  const UNMAPPED_PER_PAGE = 24;
+  const totalUnmappedPages = Math.max(1, Math.ceil(filteredExplorerItems.length / UNMAPPED_PER_PAGE));
+  const pagedUnmapped = filteredExplorerItems.slice(
     (unmappedPage - 1) * UNMAPPED_PER_PAGE,
     unmappedPage * UNMAPPED_PER_PAGE
   );
+
+  const toggleSelectTag = (tag: string) => {
+    setSelectedTags((prev) => (prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]));
+  };
+
+  const handleBulkAssignSelected = () => {
+    if (!bulkAssignUnitId || selectedTags.length === 0) return;
+    updateActiveExam((exam) => ({
+      ...exam,
+      units: exam.units.map((u) => {
+        if (u.id !== bulkAssignUnitId) return u;
+        const existing = u.tags || [];
+        const existingLower = new Set(existing.map((t) => t.toLowerCase()));
+        const merged = [...existing];
+        for (const tag of selectedTags) {
+          if (!existingLower.has(tag.toLowerCase())) {
+            merged.push(tag);
+            existingLower.add(tag.toLowerCase());
+          }
+        }
+        return { ...u, tags: merged };
+      }),
+    }));
+    setNotice({ type: 'ok', text: `Assigned ${selectedTags.length} selected tags to unit. Click "Save Syllabus*" to persist.` });
+    setSelectedTags([]);
+  };
 
   if (loading) {
     return <div className="p-6 text-sm text-slate-500">Loading syllabus presets...</div>;
@@ -765,16 +800,16 @@ export const SyllabusManager: React.FC = () => {
         </div>
       )}
 
-      {/* Unmapped / New Subtopics Quick-Assign Panel */}
-      {activeExam && coverage && coverage.unmappedSubtopics.length > 0 && (
-        <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Visual DB Tag & Major Subject Explorer (No Typing Needed — Browse, Tick & Bulk Assign) */}
+      {activeExam && coverage && (
+        <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-bold text-slate-900">
-                Unmapped / New Bank Subtopics ({filteredUnmapped.length})
+                Database Subtopics &amp; Major Subjects Explorer
               </h3>
               <p className="text-xs text-slate-500">
-                New or uncategorized subtopic tags in your question bank that don&apos;t match any unit of {activeExam.label} yet. Assign manually or use AI Auto-Map above.
+                Browse all subtopics &amp; major subjects from MySQL without typing — tick multiple items and bulk-assign to any unit of {activeExam.label}.
               </p>
             </div>
             <div className="relative">
@@ -783,44 +818,153 @@ export const SyllabusManager: React.FC = () => {
                 type="text"
                 value={unmappedSearch}
                 onChange={(e) => { setUnmappedSearch(e.target.value); setUnmappedPage(1); }}
-                placeholder="Search unmapped tags..."
-                className="pl-8 pr-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs w-52"
+                placeholder="Filter tags or subjects..."
+                className="pl-8 pr-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs w-56"
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
-            {pagedUnmapped.map((item) => (
-              <div
-                key={item.tag}
-                className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between gap-2"
+          {/* 3 Explorer Tabs */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => { setExplorerTab('unmapped'); setUnmappedPage(1); setSelectedTags([]); }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                  explorerTab === 'unmapped'
+                    ? 'bg-rose-600 text-white'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
               >
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold text-slate-800 truncate" title={item.tag}>{item.tag}</div>
-                  <div className="text-[10.5px] font-mono text-slate-500">{item.count} Qs</div>
-                </div>
-                <select
-                  defaultValue=""
-                  onChange={(e) => {
-                    const uid = e.target.value;
-                    if (!uid) return;
-                    addTagToUnit(uid, item.tag);
-                    e.target.value = '';
-                  }}
-                  className="px-2 py-1 rounded bg-white border border-slate-300 text-[11px] font-medium text-slate-700 max-w-[130px] cursor-pointer"
+                Unmapped Subtopics ({coverage.unmappedSubtopics.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => { setExplorerTab('all'); setUnmappedPage(1); setSelectedTags([]); }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                  explorerTab === 'all'
+                    ? 'bg-blue-700 text-white'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                All DB Subtopics ({coverage.allBankSubtopics.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => { setExplorerTab('major'); setUnmappedPage(1); setSelectedTags([]); }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                  explorerTab === 'major'
+                    ? 'bg-slate-900 text-white'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                Major Subjects &amp; Quiz Topics ({(coverage.majorSubjects || []).length})
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  const pageTags = pagedUnmapped.map((x) => x.tag);
+                  setSelectedTags((prev) => Array.from(new Set([...prev, ...pageTags])));
+                }}
+                className="px-2.5 py-1 rounded border border-slate-200 bg-white hover:bg-slate-50 font-semibold text-slate-700 cursor-pointer"
+              >
+                Select Page
+              </button>
+              {selectedTags.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedTags([])}
+                  className="px-2 py-1 rounded text-rose-600 hover:bg-rose-50 font-semibold cursor-pointer"
                 >
-                  <option value="">Assign to...</option>
+                  Clear ({selectedTags.length})
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Bulk Assign Bar (Visible whenever 1+ items ticked) */}
+          {selectedTags.length > 0 && (
+            <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-blue-950">
+                {selectedTags.length} {selectedTags.length === 1 ? 'tag' : 'tags'} selected
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={bulkAssignUnitId}
+                  onChange={(e) => setBulkAssignUnitId(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-lg bg-white border border-blue-300 text-xs font-semibold text-slate-800 cursor-pointer"
+                >
+                  <option value="">Choose Target Unit...</option>
                   {activeExam.units.map((u) => (
-                    <option key={u.id} value={u.id}>{u.code}: {u.title.slice(0, 22)}</option>
+                    <option key={u.id} value={u.id}>{u.code}: {u.title}</option>
                   ))}
                 </select>
+                <button
+                  type="button"
+                  disabled={!bulkAssignUnitId}
+                  onClick={handleBulkAssignSelected}
+                  className="px-3.5 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold disabled:opacity-40 cursor-pointer"
+                >
+                  Assign {selectedTags.length} to Unit
+                </button>
               </div>
-            ))}
-          </div>
+            </div>
+          )}
+
+          {pagedUnmapped.length === 0 ? (
+            <p className="text-xs text-slate-500 py-4 text-center">No items match your current filter.</p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
+              {pagedUnmapped.map((item) => {
+                const isChecked = selectedTags.includes(item.tag);
+                return (
+                  <div
+                    key={item.tag}
+                    className={`p-2.5 rounded-lg border flex items-center justify-between gap-2 transition-colors ${
+                      isChecked ? 'bg-blue-50/70 border-blue-300' : 'bg-slate-50 border-slate-200'
+                    }`}
+                  >
+                    <label className="flex items-center gap-2 min-w-0 cursor-pointer flex-1">
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        onChange={() => toggleSelectTag(item.tag)}
+                        className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-slate-800 truncate" title={item.tag}>{item.tag}</div>
+                        <div className="text-[10.5px] font-mono text-slate-500">{item.count} Qs</div>
+                      </div>
+                    </label>
+                    <select
+                      defaultValue=""
+                      onChange={(e) => {
+                        const uid = e.target.value;
+                        if (!uid) return;
+                        addTagToUnit(uid, item.tag);
+                        e.target.value = '';
+                      }}
+                      className="px-2 py-1 rounded bg-white border border-slate-300 text-[11px] font-medium text-slate-700 max-w-[125px] cursor-pointer shrink-0"
+                    >
+                      <option value="">Assign...</option>
+                      {activeExam.units.map((u) => (
+                        <option key={u.id} value={u.id}>{u.code}: {u.title.slice(0, 20)}</option>
+                      ))}
+                    </select>
+                  </div>
+                );
+              })}
+            </div>
+          )}
 
           {totalUnmappedPages > 1 && (
             <div className="flex items-center justify-between text-xs text-slate-500 pt-1">
-              <span>Page {unmappedPage} of {totalUnmappedPages}</span>
+              <span>
+                Showing {(unmappedPage - 1) * UNMAPPED_PER_PAGE + 1}–{Math.min(unmappedPage * UNMAPPED_PER_PAGE, filteredExplorerItems.length)} of {filteredExplorerItems.length}
+              </span>
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
@@ -830,6 +974,9 @@ export const SyllabusManager: React.FC = () => {
                 >
                   Prev
                 </button>
+                <span className="font-mono text-[11px] px-1">
+                  {unmappedPage} / {totalUnmappedPages}
+                </span>
                 <button
                   type="button"
                   disabled={unmappedPage >= totalUnmappedPages}

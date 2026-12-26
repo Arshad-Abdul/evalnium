@@ -20,6 +20,7 @@ export interface Question {
   questionType?: QuestionType;
   imageUrl?: string;
   subtopicTags?: string;
+  syllabusUnit?: string;
   listI?: string[]; // Match the Following List I items
   listII?: string[]; // Match the Following List II items
   listITitle?: string; // Custom heading for List I e.g. "List I (Name of Canon)"
@@ -212,6 +213,7 @@ export interface ParsedQuestion {
   questionType?: QuestionType;
   imageUrl?: string;
   subtopicTags?: string;
+  syllabusUnit?: string;
   listI?: string[];
   listII?: string[];
   listITitle?: string;

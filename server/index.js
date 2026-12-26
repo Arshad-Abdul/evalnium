@@ -717,6 +717,7 @@ async function initDatabase(retryCount = 0) {
       `ALTER TABLE questions ADD COLUMN explanation_english TEXT;`,
       `ALTER TABLE questions ADD COLUMN explanation_hindi TEXT;`,
       `ALTER TABLE questions ADD COLUMN subtopic_tags VARCHAR(500) DEFAULT NULL;`,
+      `ALTER TABLE questions ADD COLUMN syllabus_unit VARCHAR(200) DEFAULT NULL;`,
       `ALTER TABLE questions ADD COLUMN question_type VARCHAR(50) DEFAULT 'mcq';`,
       `ALTER TABLE questions ADD COLUMN image_url LONGTEXT;`,
       `ALTER TABLE questions ADD COLUMN list_i_json LONGTEXT;`,
@@ -3835,6 +3836,7 @@ function formatQuestionRow(quest, optRows, stripAnswers = false) {
     explanationEnglish: stripAnswers ? undefined : quest.explanation_english,
     explanationHindi: stripAnswers ? undefined : quest.explanation_hindi,
     subtopicTags: quest.subtopic_tags || '',
+    syllabusUnit: quest.syllabus_unit || '',
     topic: quest.topic,
     marks: quest.marks,
     questionType: quest.question_type || 'mcq',
@@ -4148,7 +4150,7 @@ app.post('/api/quizzes', authenticateAdmin, async (req, res) => {
       usedIdsInBatch.add(resolvedId);
       questionRowsToInsert.push([
         resolvedId, q.id, quest.questionText, quest.passage || null, quest.questionEnglish || null, quest.questionHindi || null, quest.correctOptionId || null, quest.explanation || null, quest.explanationEnglish || null, quest.explanationHindi || null, quest.topic || q.topic, quest.marks || 1,
-        quest.questionType || 'mcq', quest.imageUrl || null, JSON.stringify(quest.listI || []), JSON.stringify(quest.listII || []), quest.listITitle || null, quest.listIITitle || null, quest.listIOrder || 'alpha_upper', quest.listIIOrder || 'roman_upper', JSON.stringify(quest.correctOptionIds || [quest.correctOptionId || 'A']), String(quest.subtopicTags || '').trim().slice(0, 500) || null
+        quest.questionType || 'mcq', quest.imageUrl || null, JSON.stringify(quest.listI || []), JSON.stringify(quest.listII || []), quest.listITitle || null, quest.listIITitle || null, quest.listIOrder || 'alpha_upper', quest.listIIOrder || 'roman_upper', JSON.stringify(quest.correctOptionIds || [quest.correctOptionId || 'A']), String(quest.subtopicTags || '').trim().slice(0, 500) || null, String(quest.syllabusUnit || '').trim().slice(0, 200) || null
       ]);
       for (const opt of (Array.isArray(quest.options) ? quest.options : [])) {
         optionRowsToInsert.push([resolvedId, opt.id, opt.text, opt.imageUrl || null]);
@@ -4160,7 +4162,7 @@ app.post('/api/quizzes', authenticateAdmin, async (req, res) => {
       await connection.query(
         `INSERT INTO questions (
           id, quiz_id, question_text, passage, question_english, question_hindi, correct_option_id, explanation, explanation_english, explanation_hindi, topic, marks,
-          question_type, image_url, list_i_json, list_ii_json, list_i_title, list_ii_title, list_i_order, list_ii_order, correct_option_ids_json, subtopic_tags
+          question_type, image_url, list_i_json, list_ii_json, list_i_title, list_ii_title, list_i_order, list_ii_order, correct_option_ids_json, subtopic_tags, syllabus_unit
          ) VALUES ?`,
         [questionRowsToInsert.slice(i, i + QUESTION_INSERT_CHUNK)]
       );
@@ -9107,10 +9109,9 @@ function doesTagMatchUnit(tagStr, unit) {
 
 async function computeSyllabusCoverage(examObj) {
   const [qRows] = await pool.query(
-    `SELECT q.id, q.subtopic_tags, q.topic AS q_topic, z.topic AS quiz_topic, z.category AS quiz_category
+    `SELECT q.id, q.subtopic_tags, q.syllabus_unit, q.topic AS q_topic, z.topic AS quiz_topic, z.category AS quiz_category
      FROM questions q
-     INNER JOIN quizzes z ON z.id = q.quiz_id
-     WHERE q.subtopic_tags IS NOT NULL AND TRIM(q.subtopic_tags) != ''`
+     INNER JOIN quizzes z ON z.id = q.quiz_id`
   );
 
   const unitQuestionSets = new Map();
@@ -9123,18 +9124,56 @@ async function computeSyllabusCoverage(examObj) {
   const bankTagCount = new Map();
   const bankTagDisplay = new Map();
   const unmappedTagCount = new Map();
+  const majorSubjectCount = new Map();
+  const majorSubjectDisplay = new Map();
+  let totalTaggedQuestions = 0;
   let mappedQuestions = 0;
   let unmappedQuestions = 0;
   let multiUnitQuestions = 0;
 
+  const addMajor = (raw) => {
+    const clean = String(raw || '').trim();
+    if (clean.length < 2) return;
+    const key = clean.toLowerCase();
+    majorSubjectCount.set(key, (majorSubjectCount.get(key) || 0) + 1);
+    if (!majorSubjectDisplay.has(key)) majorSubjectDisplay.set(key, clean);
+  };
+
   for (const row of qRows) {
+    addMajor(row.quiz_topic);
+    addMajor(row.quiz_category);
+    addMajor(row.q_topic);
+
     const tags = String(row.subtopic_tags || '')
       .split(',')
       .map((t) => t.trim())
       .filter((t) => t.length >= 2);
-    if (tags.length === 0) continue;
+    const explicitUnit = String(row.syllabus_unit || '').trim().toLowerCase();
+
+    if (tags.length === 0 && !explicitUnit) continue;
+    totalTaggedQuestions += 1;
 
     const matchedUnitsForQ = new Set();
+
+    // Direct explicit syllabus_unit match (set at upload time via CSV/TXT/MD, manual dropdown, or AI)
+    if (explicitUnit) {
+      for (const u of examObj.units) {
+        const uid = String(u.id || '').toLowerCase();
+        const ucode = String(u.code || '').toLowerCase();
+        const utitle = String(u.title || '').toLowerCase();
+        if (
+          explicitUnit === uid ||
+          explicitUnit === `${examObj.id.toLowerCase()}::${uid}` ||
+          explicitUnit === ucode ||
+          explicitUnit.includes(ucode) && explicitUnit.includes(examObj.id.toLowerCase()) ||
+          (utitle.length > 4 && explicitUnit.includes(utitle))
+        ) {
+          unitQuestionSets.get(u.id).add(row.id);
+          matchedUnitsForQ.add(u.id);
+        }
+      }
+    }
+
     for (const tag of tags) {
       const lower = tag.toLowerCase();
       bankTagCount.set(lower, (bankTagCount.get(lower) || 0) + 1);
@@ -9172,18 +9211,23 @@ async function computeSyllabusCoverage(examObj) {
 
   const unmappedSubtopics = Array.from(unmappedTagCount.entries())
     .sort((a, b) => b[1] - a[1])
-    .slice(0, 250)
+    .slice(0, 2500)
     .map(([lower, count]) => ({ tag: bankTagDisplay.get(lower) || lower, count }));
 
   const allBankSubtopics = Array.from(bankTagCount.entries())
     .sort((a, b) => b[1] - a[1])
-    .slice(0, 500)
+    .slice(0, 2500)
     .map(([lower, count]) => ({ tag: bankTagDisplay.get(lower) || lower, count }));
+
+  const majorSubjects = Array.from(majorSubjectCount.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 200)
+    .map(([lower, count]) => ({ tag: majorSubjectDisplay.get(lower) || lower, count }));
 
   return {
     examId: examObj.id,
     summary: {
-      totalTaggedQuestions: qRows.length,
+      totalTaggedQuestions,
       mappedQuestions,
       unmappedQuestions,
       multiUnitQuestions,
@@ -9193,6 +9237,7 @@ async function computeSyllabusCoverage(examObj) {
     perUnit,
     unmappedSubtopics,
     allBankSubtopics,
+    majorSubjects,
   };
 }
 
@@ -9346,6 +9391,79 @@ ${JSON.stringify(sourceTags)}`;
       suggestions,
       unassignable,
     });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ error: err.message });
+  }
+});
+
+// Admin Upload-Time AI Auto-Tagger: Assigns subtopicTags + syllabusUnit to draft questions before saving
+app.post('/api/admin/ai/tag-draft-questions', authenticateAdmin, async (req, res) => {
+  try {
+    const settings = await getAiSettings();
+    const presets = await getSyllabusPresets();
+    const examId = String(req.body?.examId || presets[0]?.id || '').trim();
+    const examObj = presets.find((p) => p.id === examId) || presets[0];
+    const rawQuestions = Array.isArray(req.body?.questions) ? req.body.questions.slice(0, 30) : [];
+    if (rawQuestions.length === 0) {
+      return res.status(400).json({ error: 'No questions supplied for AI tagging.' });
+    }
+
+    const unitsText = examObj
+      ? examObj.units.map((u) => `- id: "${u.id}" | ${u.code}: ${u.title}`).join('\n')
+      : '';
+
+    const compactQs = rawQuestions.map((q) => ({
+      tempId: String(q.tempId || q.id || ''),
+      text: String(q.questionEnglish || q.questionText || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 320),
+    }));
+
+    const systemInstruction = `You are an expert Indian LIS & UGC NET Academic Question Curator.
+For each MCQ provided, assign:
+1. "subtopicTags": 2 to 4 concise, standardized academic subtopic tags (comma-separated string, e.g. "DDC, Knowledge Organization, Classification").
+2. "unitId": the single best matching unit id from the syllabus list below (or "" if none fits).
+Return STRICT JSON ONLY:
+{
+  "items": [
+    { "tempId": "...", "subtopicTags": "Tag 1, Tag 2", "unitId": "u5" }
+  ]
+}`;
+
+    const userPrompt = `Target Exam Syllabus: ${examObj?.label || 'General'}
+Syllabus Units:
+${unitsText}
+
+Questions (${compactQs.length}):
+${JSON.stringify(compactQs)}`;
+
+    const aiResp = await callGeminiJson({
+      systemInstruction,
+      userPrompt,
+      model: settings.model || 'gemini-3-flash-preview',
+    });
+
+    const validUnitMap = new Map((examObj?.units || []).map((u) => [u.id, u]));
+    const items = (Array.isArray(aiResp?.items) ? aiResp.items : []).map((it) => {
+      const uid = String(it?.unitId || '').trim();
+      const matchedUnit = validUnitMap.get(uid);
+      return {
+        tempId: String(it?.tempId || ''),
+        subtopicTags: String(it?.subtopicTags || '').trim().slice(0, 480),
+        syllabusUnit: matchedUnit ? `${examObj.id}::${matchedUnit.id}` : '',
+      };
+    });
+
+    await logAiUsage({
+      feature: 'admin_upload_syllabus_tag',
+      actorEmail: 'admin',
+      actorRole: 'admin',
+      model: settings.model || 'gemini-3-flash-preview',
+      cached: false,
+      promptSummary: `Upload-Time Syllabus Tag (${examObj?.label || 'General'}): ${compactQs.length} Qs`,
+      requestPayload: { examId: examObj?.id, count: compactQs.length },
+      responsePayload: { taggedCount: items.length },
+    });
+
+    return res.json({ ok: true, examId: examObj?.id || '', items });
   } catch (err) {
     return res.status(err.statusCode || 500).json({ error: err.message });
   }

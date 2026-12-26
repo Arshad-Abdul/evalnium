@@ -8,6 +8,7 @@ import { resolveSmartBadge, getQuizCardAccent } from '../../utils/badgeHelper';
 import { Mail, Trash2, Plus, ArrowLeft, Save, ListChecks, HelpCircle, Layers, Clock, Award, Shuffle, ShieldAlert, X, Languages, Eye, EyeOff, BookOpen, Lock, Fingerprint, Tag } from 'lucide-react';
 import { QuizPreviewModal } from './QuizPreviewModal';
 import { AiBulkQuizAuditorModal } from './AiBulkQuizAuditorModal';
+import type { SyllabusPresetDef } from '../user/DashboardConsistencyAndSyllabus';
 
 
 interface McqPreviewEditorProps {
@@ -113,7 +114,93 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
   const [previewQuiz, setPreviewQuiz] = useState<Quiz | null>(null);
   const [showBulkAuditor, setShowBulkAuditor] = useState<boolean>(false);
   const [bulkTagInput, setBulkTagInput] = useState<string>('');
+  const [syllabusPresets, setSyllabusPresets] = useState<SyllabusPresetDef[]>([]);
+  const [selectedSyllabusId, setSelectedSyllabusId] = useState<string>('');
+  const [aiTaggingDraft, setAiTaggingDraft] = useState<boolean>(false);
+  const [aiTagProgress, setAiTagProgress] = useState<string>('');
   const [isPublished, setIsPublished] = useState<boolean>(parseResult.isPublished ?? true);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/syllabus-presets')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (active && Array.isArray(d?.presets) && d.presets.length > 0) {
+          setSyllabusPresets(d.presets);
+          setSelectedSyllabusId((prev) => prev || d.presets[0].id);
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  const activeSyllabusUnits = useMemo(() => {
+    const preset = syllabusPresets.find((p) => p.id === selectedSyllabusId) || syllabusPresets[0];
+    if (!preset) return [];
+    return preset.units.map((u) => ({
+      value: `${preset.id}::${u.id}`,
+      label: `${u.code}: ${u.title}`,
+    }));
+  }, [syllabusPresets, selectedSyllabusId]);
+
+  const handleAiTagDraftQuestions = async () => {
+    if (aiTaggingDraft || questions.length === 0) return;
+    setAiTaggingDraft(true);
+    setAiTagProgress(`0/${questions.length}`);
+    try {
+      const BATCH = 25;
+      let done = 0;
+      const updatesByTempId = new Map<string, { subtopicTags?: string; syllabusUnit?: string }>();
+      for (let i = 0; i < questions.length; i += BATCH) {
+        const slice = questions.slice(i, i + BATCH);
+        setAiTagProgress(`${Math.min(i + slice.length, questions.length)}/${questions.length}`);
+        const res = await fetch('/api/admin/ai/tag-draft-questions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({
+            examId: selectedSyllabusId || syllabusPresets[0]?.id || 'ugc_net_lis',
+            questions: slice.map((q) => ({
+              tempId: q.tempId,
+              questionEnglish: q.questionEnglish || q.questionText,
+            })),
+          }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(json.error || 'AI tagging failed');
+        for (const item of (Array.isArray(json.items) ? json.items : [])) {
+          if (item.tempId) {
+            updatesByTempId.set(String(item.tempId), {
+              subtopicTags: item.subtopicTags || '',
+              syllabusUnit: item.syllabusUnit || '',
+            });
+          }
+        }
+        done += slice.length;
+      }
+      setQuestions((prev) =>
+        prev.map((q) => {
+          const upd = q.tempId ? updatesByTempId.get(q.tempId) : undefined;
+          if (!upd) return q;
+          const existingTags = String(q.subtopicTags || '').split(',').map((t) => t.trim()).filter(Boolean);
+          const aiTags = String(upd.subtopicTags || '').split(',').map((t) => t.trim()).filter(Boolean);
+          const mergedTags = Array.from(new Set([...existingTags, ...aiTags])).join(', ').slice(0, 500);
+          return {
+            ...q,
+            subtopicTags: mergedTags || q.subtopicTags,
+            syllabusUnit: q.syllabusUnit || upd.syllabusUnit || '',
+          };
+        })
+      );
+      setAiTagProgress(`Tagged ${done} Qs`);
+      setTimeout(() => setAiTagProgress(''), 4000);
+    } catch (e) {
+      alert(e instanceof Error ? e.message : 'AI tagging failed.');
+      setAiTagProgress('');
+    } finally {
+      setAiTaggingDraft(false);
+    }
+  };
 
   // --- Smart Badges & Card Presentation (Items 12 & 13) ---
   const [customBadge, setCustomBadge] = useState<string>(parseResult.customBadge || '');
@@ -491,6 +578,10 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
       setQuestions(prev => prev.map(q => q.tempId === qId ? { ...q, subtopicTags: tagsStr } : q));
     };
 
+    const handleUpdateSyllabusUnit = (qId: string, unitVal: string) => {
+      setQuestions(prev => prev.map(q => q.tempId === qId ? { ...q, syllabusUnit: unitVal } : q));
+    };
+
     const handleDeleteQuestion = (id: string) => {
       setQuestions(prev => prev.filter(q => q.tempId !== id));
     };
@@ -510,6 +601,7 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
       handleToggleCorrectOptionMultiple,
       handleUpdateExplanation,
       handleUpdateSubtopicTags,
+      handleUpdateSyllabusUnit,
       handleAiGenerateExplanation,
       handleImageFileUpload,
       handleDeleteQuestion,
@@ -641,6 +733,7 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
         explanationHindi: q.explanationHindi,
         topic: topic,
         subtopicTags: q.subtopicTags,
+        syllabusUnit: q.syllabusUnit,
         marks: q.marks || 1
       }))
     };
@@ -2576,6 +2669,46 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
                 <ListChecks className="w-3.5 h-3.5 text-emerald-300" />
                 <span>AI Bulk Audit &amp; Hindi Fill</span>
               </button>
+              {syllabusPresets.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 bg-blue-50/70 border border-blue-200 px-2.5 py-1 rounded-xl">
+                  <BookOpen className="w-3.5 h-3.5 text-blue-700 shrink-0" />
+                  <select
+                    value={selectedSyllabusId}
+                    onChange={(e) => setSelectedSyllabusId(e.target.value)}
+                    title="Target Exam Syllabus for Manual & AI Unit Mapping"
+                    className="p-1 rounded-lg border border-blue-200 text-xs font-semibold bg-white text-slate-800 max-w-[180px]"
+                  >
+                    {syllabusPresets.map((p) => (
+                      <option key={p.id} value={p.id}>{p.label}</option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={aiTaggingDraft || questions.length === 0}
+                    onClick={handleAiTagDraftQuestions}
+                    className="px-2.5 py-1 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-[11px] font-bold disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                    title="Auto-fill Subtopic Tags & Syllabus Unit for all questions using Gemini AI before saving"
+                  >
+                    {aiTaggingDraft ? `AI Tagging ${aiTagProgress}...` : (aiTagProgress || 'AI Tag Subtopics & Units')}
+                  </button>
+                  <select
+                    defaultValue=""
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (!val) return;
+                      setQuestions((prev) => prev.map((q) => ({ ...q, syllabusUnit: val })));
+                      e.target.value = '';
+                    }}
+                    title="Assign one Syllabus Unit to ALL questions in this quiz"
+                    className="p-1 rounded-lg border border-blue-200 text-[11px] font-medium bg-white text-slate-700 max-w-[140px] cursor-pointer"
+                  >
+                    <option value="">Set Unit (All)...</option>
+                    {activeSyllabusUnits.map((u) => (
+                      <option key={u.value} value={u.value}>{u.label.slice(0, 36)}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div className="flex items-center space-x-1.5 bg-emerald-50/70 border border-emerald-200 px-2.5 py-1 rounded-xl">
                 <Tag className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
                 <input
@@ -2650,6 +2783,7 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
             q={q}
             qIndex={qIndex}
             actions={questionActions}
+            syllabusUnits={activeSyllabusUnits}
           />
         ))}
       </div>
@@ -2700,6 +2834,7 @@ interface QuestionEditorActions {
   handleToggleCorrectOptionMultiple: (qId: string, optId: string) => void;
   handleUpdateExplanation: (qId: string, exp: string) => void;
   handleUpdateSubtopicTags: (qId: string, tagsStr: string) => void;
+  handleUpdateSyllabusUnit: (qId: string, unitVal: string) => void;
   handleAiGenerateExplanation: (q: ParsedQuestion) => Promise<void>;
   handleImageFileUpload: (qId: string, file: File) => void;
   handleDeleteQuestion: (id: string) => void;
@@ -2709,10 +2844,11 @@ interface QuestionEditorCardProps {
   q: ParsedQuestion;
   qIndex: number;
   actions: QuestionEditorActions;
+  syllabusUnits: Array<{ value: string; label: string }>;
 }
 
 /** One editable question card. Memoized: only re-renders when its own question object changes. */
-const QuestionEditorCard = React.memo<QuestionEditorCardProps>(({ q, qIndex, actions }) => {
+const QuestionEditorCard = React.memo<QuestionEditorCardProps>(({ q, qIndex, actions, syllabusUnits }) => {
   const {
     setQuestions,
     handleAutoExtractPassage,
@@ -3210,6 +3346,29 @@ const QuestionEditorCard = React.memo<QuestionEditorCardProps>(({ q, qIndex, act
           placeholder="Detailed explanation for the correct answer..."
           className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900 placeholder-slate-400 font-medium focus:border-indigo-500 focus:bg-white focus:outline-none"
         />
+      </div>
+
+      {/* Syllabus Unit Selector (Per-Question Manual / Imported / AI Mapped) */}
+      <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-2">
+        <span className="text-[11px] font-bold text-slate-600 inline-flex items-center gap-1 shrink-0">
+          <BookOpen className="w-3.5 h-3.5 text-blue-600" />
+          <span>Syllabus Unit:</span>
+        </span>
+        <select
+          value={syllabusUnits.some((u) => u.value === (q.syllabusUnit || '')) ? (q.syllabusUnit || '') : ''}
+          onChange={(e) => actions.handleUpdateSyllabusUnit(q.tempId || '', e.target.value)}
+          className="px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-xs font-medium text-slate-800 max-w-full sm:max-w-md cursor-pointer"
+        >
+          <option value="">— Auto-detect from Subtopic Tags —</option>
+          {syllabusUnits.map((u) => (
+            <option key={u.value} value={u.value}>{u.label}</option>
+          ))}
+        </select>
+        {q.syllabusUnit && !syllabusUnits.some((u) => u.value === q.syllabusUnit) && (
+          <span className="px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-[11px] font-mono text-blue-800">
+            Imported: {q.syllabusUnit}
+          </span>
+        )}
       </div>
 
       {/* Subtopic Tags Field (Visible & Editable per question for 0ms Topic Practice) */}
