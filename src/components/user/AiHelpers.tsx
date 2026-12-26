@@ -127,7 +127,7 @@ export const AiExplainButton: React.FC<AiExplainButtonProps> = ({
                   setLang(l);
                   fetchExplanation(l);
                 }}
-                className={`px-2 py-1 cursor-pointer ${lang === l ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'}`}
+                className={`px-2 py-1 cursor-pointer ${lang === l ? 'bg-blue-700 text-white' : 'text-slate-600 hover:bg-slate-50'}`}
               >
                 {l === 'en' ? 'EN' : 'हिंदी'}
               </button>
@@ -156,7 +156,7 @@ export const AiExplainButton: React.FC<AiExplainButtonProps> = ({
                   {result.keyConcept}
                 </span>
                 {result.cached && (
-                  <span className="text-[10px] font-mono text-slate-400">Instant Cached</span>
+                  <span className="text-[11px] font-mono text-slate-400">Instant Cached</span>
                 )}
               </div>
               <p className="text-slate-800 leading-relaxed">
@@ -593,7 +593,7 @@ export const AiJobEligibilityCard: React.FC<AiJobEligibilityCardProps> = ({
         {isAuthenticated ? (
           <div className="flex items-center gap-2 shrink-0">
             {quotaInfo && (
-              <span className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[10px] font-mono font-semibold text-slate-600">
+              <span className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[11px] font-mono font-semibold text-slate-600">
                 {quotaInfo.isAdminBypass ? 'Admin ∞' : `${quotaInfo.remaining}/${quotaInfo.limit} left`}
               </span>
             )}
@@ -606,7 +606,7 @@ export const AiJobEligibilityCard: React.FC<AiJobEligibilityCardProps> = ({
             </button>
           </div>
         ) : (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[10px] font-semibold text-slate-600 shrink-0">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-600 shrink-0">
             <Lock className="w-2.5 h-2.5" />
             <span>Members</span>
           </span>
@@ -769,7 +769,7 @@ export const AiJobEligibilityCard: React.FC<AiJobEligibilityCardProps> = ({
             type="button"
             onClick={handleCheck}
             disabled={loading}
-            className="w-full px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+            className="w-full px-3 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
           >
             <Briefcase className="w-3.5 h-3.5" />
             <span>{loading ? 'Auditing Notification...' : 'Check Eligibility & Interview Qs'}</span>
@@ -1344,8 +1344,8 @@ export const AiMistakeFlashcardsCard: React.FC<{ activeMistakeCount: number }> =
           </div>
 
           <div className="max-w-2xl mx-auto relative pt-1 pb-2">
-            <div className="hidden sm:block absolute inset-x-5 top-3.5 bottom-0 rounded-2xl bg-slate-100 border border-slate-200/80 pointer-events-none" />
-            <div className="hidden sm:block absolute inset-x-2.5 top-2 bottom-1 rounded-2xl bg-slate-50 border border-slate-200 pointer-events-none" />
+            <div className="hidden sm:block absolute inset-x-5 top-3.5 bottom-0 rounded-xl bg-slate-100 border border-slate-200/80 pointer-events-none" />
+            <div className="hidden sm:block absolute inset-x-2.5 top-2 bottom-1 rounded-xl bg-slate-50 border border-slate-200 pointer-events-none" />
 
             <div className="flashcard-scene relative z-10">
               <div
@@ -1355,7 +1355,7 @@ export const AiMistakeFlashcardsCard: React.FC<{ activeMistakeCount: number }> =
                 onClick={() => setIsCardFlipped((f) => !f)}
                 className={`flashcard-inner cursor-pointer select-none focus:outline-none ${isCardFlipped ? 'is-flipped' : ''}`}
               >
-                <div className="flashcard-face rounded-2xl bg-white border border-slate-200 hover:border-blue-400 shadow-xs p-5 sm:p-7 transition-colors">
+                <div className="flashcard-face rounded-xl bg-white border border-slate-200 hover:border-blue-400 shadow-xs p-5 sm:p-7 transition-colors">
                   <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
                     <span className="px-2.5 py-0.5 rounded bg-blue-50 border border-blue-200 text-blue-700 text-[10.5px] font-bold uppercase tracking-wider truncate max-w-[70%]">
                       {activeCard.topic}
@@ -1377,7 +1377,7 @@ export const AiMistakeFlashcardsCard: React.FC<{ activeMistakeCount: number }> =
                   </div>
                 </div>
 
-                <div className="flashcard-face flashcard-back rounded-2xl bg-emerald-50/70 border border-emerald-400 shadow-xs p-5 sm:p-7">
+                <div className="flashcard-face flashcard-back rounded-xl bg-emerald-50/70 border border-emerald-400 shadow-xs p-5 sm:p-7">
                   <div className="flex items-center justify-between gap-2 pb-2 border-b border-emerald-200/80">
                     <span className="px-2.5 py-0.5 rounded bg-emerald-100 border border-emerald-300 text-emerald-800 text-[10.5px] font-bold uppercase tracking-wider truncate max-w-[65%]">
                       {activeCard.topic}
@@ -1572,7 +1572,7 @@ export const AiDoubtAssistButton: React.FC<AiDoubtAssistButtonProps> = ({
                 <span className="font-bold text-indigo-800 text-[11px] uppercase tracking-wider">
                   AI Assisted Explanation (Verify with Official Admin Team Reply)
                 </span>
-                {result.cached && <span className="text-[10px] font-mono text-slate-400">Cached</span>}
+                {result.cached && <span className="text-[11px] font-mono text-slate-400">Cached</span>}
               </div>
               <p className="text-slate-800 leading-relaxed whitespace-pre-line">{result.answer}</p>
               {result.keyTakeaway && (

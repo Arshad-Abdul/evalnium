@@ -368,7 +368,7 @@ export const MistakeNotebookSection: React.FC<MistakeNotebookSectionProps> = ({
 
   if (loading && !data) {
     return (
-      <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center">
+      <div className="bg-white rounded-xl border border-slate-200 p-10 text-center">
         <RefreshCw className="w-6 h-6 text-indigo-600 animate-spin mx-auto mb-3" />
         <p className="text-sm font-medium text-slate-600">Loading your Mistake Notebook...</p>
       </div>
@@ -377,7 +377,7 @@ export const MistakeNotebookSection: React.FC<MistakeNotebookSectionProps> = ({
 
   if (error) {
     return (
-      <div className="bg-rose-50 border border-rose-200 rounded-2xl p-6 text-center">
+      <div className="bg-rose-50 border border-rose-200 rounded-xl p-6 text-center">
         <AlertTriangle className="w-6 h-6 text-rose-600 mx-auto mb-2" />
         <p className="text-sm font-semibold text-rose-800">{error}</p>
         <button
@@ -392,7 +392,7 @@ export const MistakeNotebookSection: React.FC<MistakeNotebookSectionProps> = ({
 
   if (!settings.enabled) {
     return (
-      <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center">
+      <div className="bg-white rounded-xl border border-slate-200 p-10 text-center">
         <ShieldCheck className="w-8 h-8 text-slate-400 mx-auto mb-3" />
         <h3 className="text-base font-bold text-slate-800">Mistake Notebook is Currently Paused</h3>
         <p className="text-sm text-slate-500 mt-1">The administrator has temporarily paused Mistake Notebook practice.</p>
@@ -504,7 +504,7 @@ export const MistakeNotebookSection: React.FC<MistakeNotebookSectionProps> = ({
 
       {/* Collapsible Re-Test History */}
       {showHistory && (data?.recentSessions?.length || 0) > 0 && (
-        <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
           <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-600">Recent Mistake Re-Test Sessions</span>
             <button onClick={() => setShowHistory(false)} className="text-slate-400 hover:text-slate-600">
@@ -547,7 +547,7 @@ export const MistakeNotebookSection: React.FC<MistakeNotebookSectionProps> = ({
       )}
 
       {/* Filter & Search Bar */}
-      <div className="bg-white rounded-xl sm:rounded-2xl border border-slate-200 p-3 sm:p-3.5 flex flex-col lg:flex-row gap-2.5 sm:gap-3 items-stretch lg:items-center justify-between">
+      <div className="bg-white rounded-xl sm:rounded-xl border border-slate-200 p-3 sm:p-3.5 flex flex-col lg:flex-row gap-2.5 sm:gap-3 items-stretch lg:items-center justify-between">
         <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-1.5">
           {([
             { id: 'active', label: `Needs Practice (${stats.activeCount})`, shortLabel: `Active (${stats.activeCount})` },
@@ -621,7 +621,7 @@ export const MistakeNotebookSection: React.FC<MistakeNotebookSectionProps> = ({
 
       {/* Empty State */}
       {filteredItems.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center">
+        <div className="bg-white rounded-xl border border-slate-200 p-10 text-center">
           <CheckCircle2 className="w-9 h-9 text-emerald-500 mx-auto mb-3" />
           <h3 className="text-base font-bold text-slate-900">
             {statusFilter === 'active'
@@ -648,7 +648,7 @@ export const MistakeNotebookSection: React.FC<MistakeNotebookSectionProps> = ({
             return (
               <div
                 key={entry.id}
-                className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3.5"
+                className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 space-y-3.5"
               >
                 {/* Card Header */}
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
@@ -717,12 +717,12 @@ export const MistakeNotebookSection: React.FC<MistakeNotebookSectionProps> = ({
                         <div className="flex-1 min-w-0">
                           <span>{opt.text}</span>
                           {isRight && (
-                            <span className="ml-2 text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                            <span className="ml-2 text-[11px] font-bold uppercase tracking-wider text-emerald-700">
                               Correct
                             </span>
                           )}
                           {wasWrongChoice && (
-                            <span className="ml-2 text-[10px] font-bold uppercase tracking-wider text-rose-700">
+                            <span className="ml-2 text-[11px] font-bold uppercase tracking-wider text-rose-700">
                               Your Choice
                             </span>
                           )}
@@ -836,7 +836,7 @@ export const MistakeNotebookSection: React.FC<MistakeNotebookSectionProps> = ({
       {/* 1-Click Mistake Re-Test Modal */}
       {retestOpen && (
         <div className="fixed inset-0 z-50 bg-slate-950/70 flex items-center justify-center p-2 sm:p-4">
-          <div className="bg-white w-full max-w-3xl max-h-[92dvh] rounded-2xl border border-slate-200 shadow-2xl flex flex-col overflow-hidden">
+          <div className="bg-white w-full max-w-3xl max-h-[92dvh] rounded-xl border border-slate-200 shadow-2xl flex flex-col overflow-hidden">
             {/* Modal Header */}
             <div className="px-4 sm:px-6 py-3.5 border-b border-slate-200 flex items-center justify-between gap-2 bg-slate-50">
               <div className="min-w-0 flex-1">
@@ -868,7 +868,7 @@ export const MistakeNotebookSection: React.FC<MistakeNotebookSectionProps> = ({
             <div className="flex-1 overflow-y-auto p-4 sm:p-6">
               {retestResult ? (
                 <div className="space-y-5">
-                  <div className="bg-slate-900 text-white rounded-2xl p-5 grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
+                  <div className="bg-slate-900 text-white rounded-xl p-5 grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
                     <div>
                       <div className="text-[11px] uppercase tracking-wider text-slate-400">Score</div>
                       <div className="text-2xl font-bold mt-1">
@@ -982,7 +982,7 @@ export const MistakeNotebookSection: React.FC<MistakeNotebookSectionProps> = ({
                                 : isRevealed && isSelected && !isRight
                                 ? 'bg-rose-600 text-white'
                                 : isSelected
-                                ? 'bg-indigo-600 text-white'
+                                ? 'bg-blue-700 text-white'
                                 : 'bg-slate-100 text-slate-700'
                             }`}>
                               {opt.id}

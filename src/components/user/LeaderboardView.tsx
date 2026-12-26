@@ -146,7 +146,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
     <div className="portal-card p-5 sm:p-6 space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3.5">
         <div>
-          <span className="text-[10px] font-mono font-semibold text-slate-500 uppercase tracking-wider">
+          <span className="text-[11px] font-mono font-semibold text-slate-500 uppercase tracking-wider">
             Scoring Methodology
           </span>
           <h3 className="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2 mt-0.5">
@@ -165,7 +165,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           <p className="text-[11px] text-slate-600 leading-relaxed">
             Raw score adds correct marks and subtracts any negative marking penalties:
           </p>
-          <div className="p-2 rounded bg-white border border-slate-200 font-mono text-[10px] text-slate-700 font-semibold">
+          <div className="p-2 rounded bg-white border border-slate-200 font-mono text-[11px] text-slate-700 font-semibold">
             Accuracy % = (Marks ÷ Max) × 100
           </div>
         </div>
@@ -178,7 +178,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           <p className="text-[11px] text-slate-600 leading-relaxed">
             When two candidates match on accuracy, the candidate who finished in <strong>less time</strong> ranks higher:
           </p>
-          <div className="p-2 rounded bg-white border border-slate-200 font-mono text-[10px] text-slate-700 font-semibold">
+          <div className="p-2 rounded bg-white border border-slate-200 font-mono text-[11px] text-slate-700 font-semibold">
             Tie-Breaker: Elapsed Time (Asc)
           </div>
         </div>
@@ -191,7 +191,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           <p className="text-[11px] text-slate-600 leading-relaxed">
             Percentile reflects the share of attempts scoring equal to or below your score:
           </p>
-          <div className="p-2 rounded bg-white border border-slate-200 font-mono text-[10px] text-slate-700 font-semibold">
+          <div className="p-2 rounded bg-white border border-slate-200 font-mono text-[11px] text-slate-700 font-semibold">
             Percentile = (≤ Score ÷ Total) × 100
           </div>
         </div>
@@ -204,7 +204,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           <p className="text-[11px] text-slate-600 leading-relaxed">
             Cumulative rankings combine total earned marks with average accuracy across attempts:
           </p>
-          <div className="p-2 rounded bg-white border border-slate-200 font-mono text-[10px] text-slate-700 font-semibold">
+          <div className="p-2 rounded bg-white border border-slate-200 font-mono text-[11px] text-slate-700 font-semibold">
             Rating = Total Marks × (Accuracy ÷ 100)
           </div>
         </div>
@@ -269,7 +269,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
             <button
               type="button"
               onClick={() => setShowAuthModal(true)}
-              className="w-full sm:w-auto px-5 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              className="w-full sm:w-auto px-5 py-2.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-semibold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
               <LogIn className="w-4 h-4" />
               <span>Candidate Sign In / Register</span>
@@ -354,7 +354,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
             <div className="w-8 h-8 sm:w-12 sm:h-12 mx-auto rounded-full bg-slate-100 border border-slate-200 text-slate-600 flex items-center justify-center">
               <Award className="w-4 h-4 sm:w-6 sm:h-6" />
             </div>
-            <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 uppercase">
+            <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 uppercase">
               #2 Silver
             </span>
             <div className="min-w-0">
@@ -363,7 +363,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
             </div>
             <div className="pt-1.5 sm:pt-2 border-t border-slate-100">
               <span className="text-base sm:text-2xl font-bold text-slate-900 tabular-nums">{top2.percentage}%</span>
-              <p className="text-[10px] sm:text-[11px] text-slate-500 tabular-nums">{formatTime(top2.timeSpentSeconds)}</p>
+              <p className="text-[11px] sm:text-[11px] text-slate-500 tabular-nums">{formatTime(top2.timeSpentSeconds)}</p>
             </div>
           </div>
 
@@ -372,7 +372,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
             <div className="w-9 h-9 sm:w-14 sm:h-14 mx-auto rounded-full bg-amber-500 text-white flex items-center justify-center">
               <Trophy className="w-4 h-4 sm:w-7 sm:h-7" />
             </div>
-            <span className="inline-block px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold bg-amber-500 text-white uppercase">
+            <span className="inline-block px-2 py-0.5 rounded-full text-[11px] sm:text-[11px] font-bold bg-amber-500 text-white uppercase">
               #1 Top
             </span>
             <div className="min-w-0">
@@ -381,7 +381,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
             </div>
             <div className="pt-1.5 sm:pt-2 border-t border-amber-200/70">
               <span className="text-lg sm:text-3xl font-bold text-amber-950 tabular-nums">{top1.percentage}%</span>
-              <p className="text-[10px] sm:text-xs text-amber-700 font-medium tabular-nums">{formatTime(top1.timeSpentSeconds)}</p>
+              <p className="text-[11px] sm:text-xs text-amber-700 font-medium tabular-nums">{formatTime(top1.timeSpentSeconds)}</p>
             </div>
           </div>
 
@@ -390,7 +390,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
             <div className="w-8 h-8 sm:w-12 sm:h-12 mx-auto rounded-full bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center">
               <Medal className="w-4 h-4 sm:w-6 sm:h-6" />
             </div>
-            <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 uppercase">
+            <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-900 uppercase">
               #3 Bronze
             </span>
             <div className="min-w-0">
@@ -399,7 +399,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
             </div>
             <div className="pt-1.5 sm:pt-2 border-t border-slate-100">
               <span className="text-base sm:text-2xl font-bold text-slate-900 tabular-nums">{top3.percentage}%</span>
-              <p className="text-[10px] sm:text-[11px] text-slate-500 tabular-nums">{formatTime(top3.timeSpentSeconds)}</p>
+              <p className="text-[11px] sm:text-[11px] text-slate-500 tabular-nums">{formatTime(top3.timeSpentSeconds)}</p>
             </div>
           </div>
         </div>
@@ -460,7 +460,60 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
             <p className="text-xs">Take an exam or adjust your search filter to view rankings.</p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          {/* Mobile Hairline Ranked List (< sm): Zero horizontal table scroll, LinkedIn/X feed elegance */}
+          <div className="sm:hidden divide-y divide-slate-100">
+            {filteredEntries.map((entry, idx) => {
+              const rankNum = idx + 1;
+              const isCurrentCandidate = currentUser && currentUser.name && entry.candidateName.toLowerCase() === currentUser.name.toLowerCase();
+              return (
+                <div
+                  key={`m-${entry.id}`}
+                  className={`px-3.5 py-3 flex items-center justify-between gap-3 ${
+                    isCurrentCandidate ? 'bg-blue-50/70 border-l-2 border-l-blue-700' : ''
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <span className={`w-7 text-center font-mono text-xs font-bold shrink-0 tabular-nums ${
+                      rankNum === 1 ? 'text-amber-600' : rankNum === 2 ? 'text-slate-600' : rankNum === 3 ? 'text-amber-700' : 'text-slate-400'
+                    }`}>
+                      #{rankNum}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="text-[13.5px] font-semibold text-slate-900 truncate">{entry.candidateName}</span>
+                        {isCurrentCandidate && (
+                          <span className="px-1.5 py-0.5 rounded bg-blue-700 text-white text-[11px] font-semibold shrink-0">
+                            You
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11.5px] text-slate-500 truncate mt-0.5">
+                        {entry.quizTitle} · {formatTime(entry.timeSpentSeconds)}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <span className={`inline-block px-2 py-0.5 rounded-md font-mono text-xs font-bold tabular-nums ${
+                      entry.percentage >= 80
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        : entry.percentage >= 60
+                        ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                        : 'bg-amber-50 text-amber-700 border border-amber-200'
+                    }`}>
+                      {entry.percentage}%
+                    </span>
+                    <div className="text-[11px] font-mono text-slate-500 mt-0.5 tabular-nums">
+                      {entry.score.toFixed(1)}/{entry.maxScore}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Desktop Spacious Table (sm+) */}
+          <div className="hidden sm:block overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
@@ -480,9 +533,9 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
 
                   let rankBadge = <span className="font-mono font-semibold text-slate-600 tabular-nums">#{rankNum}</span>;
 
-                  if (rankNum === 1) rankBadge = <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 font-extrabold text-[10px]">🥇 #1 GOLD</span>;
-                  else if (rankNum === 2) rankBadge = <span className="px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-800 font-extrabold text-[10px]">🥈 #2 SILVER</span>;
-                  else if (rankNum === 3) rankBadge = <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-extrabold text-[10px]">🥉 #3 BRONZE</span>;
+                  if (rankNum === 1) rankBadge = <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 font-extrabold text-[11px]">🥇 #1 GOLD</span>;
+                  else if (rankNum === 2) rankBadge = <span className="px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-800 font-extrabold text-[11px]">🥈 #2 SILVER</span>;
+                  else if (rankNum === 3) rankBadge = <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-extrabold text-[11px]">🥉 #3 BRONZE</span>;
 
                   return (
                     <tr 
@@ -501,7 +554,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                           </div>
                           <span className="truncate max-w-[180px]">{entry.candidateName}</span>
                           {isCurrentCandidate && (
-                            <span className="px-1.5 py-0.5 rounded bg-slate-900 text-white text-[9px] font-bold uppercase tracking-wider">
+                            <span className="px-1.5 py-0.5 rounded bg-slate-900 text-white text-[11px] font-bold uppercase tracking-wider">
                               You
                             </span>
                           )}
@@ -510,7 +563,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                       <td className="px-4 py-3.5 font-medium text-slate-800">
                         <span>{entry.quizTitle}</span>
                         {entry.attemptsCount && entry.attemptsCount > 1 && (
-                          <span className="ml-2 px-1.5 py-0.5 bg-slate-100 text-slate-600 text-[10px] rounded border border-slate-200 font-mono font-semibold">
+                          <span className="ml-2 px-1.5 py-0.5 bg-slate-100 text-slate-600 text-[11px] rounded border border-slate-200 font-mono font-semibold">
                             {entry.attemptsCount} tests
                           </span>
                         )}
@@ -518,7 +571,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                       <td className="px-4 py-3.5 text-slate-900 font-bold font-mono tabular-nums whitespace-nowrap">
                         {entry.score.toFixed(2)} <span className="text-slate-400 font-medium">/ {entry.maxScore}</span>
                         {selectedQuizTitle === 'All Exams (Overall Cumulative)' && (
-                          <div className="text-[10px] text-emerald-700 font-semibold mt-0.5">
+                          <div className="text-[11px] text-emerald-700 font-semibold mt-0.5">
                             Rating: {(entry.score * (entry.percentage / 100)).toFixed(2)} pts
                           </div>
                         )}
@@ -549,6 +602,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
 

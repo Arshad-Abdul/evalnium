@@ -132,7 +132,7 @@ export const SubjectFilterBar: React.FC<SubjectFilterBarProps> = ({
             <span>{item.name}</span>
             {hasOverflow && (
               <span
-                className={`text-[10px] font-mono ${
+                className={`text-[11px] font-mono ${
                   isActive ? 'text-slate-300' : 'text-slate-400'
                 }`}
               >
@@ -231,7 +231,7 @@ export const SubjectFilterBar: React.FC<SubjectFilterBarProps> = ({
                         <span className="truncate">{item.name}</span>
                         <span className="flex items-center gap-1.5 shrink-0">
                           <span
-                            className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${
+                            className={`px-1.5 py-0.5 rounded text-[11px] font-mono ${
                               isActive
                                 ? 'bg-white/20 text-white'
                                 : 'bg-slate-100 text-slate-500'

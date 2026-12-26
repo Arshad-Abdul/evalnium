@@ -405,7 +405,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
             </span>
             {bestAttempt && (
               <span
-                className={`font-mono font-semibold text-[10px] px-1.5 py-0.5 rounded border ${
+                className={`font-mono font-semibold text-[11px] px-1.5 py-0.5 rounded border ${
                   bestAttempt.passed
                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                     : 'bg-slate-100 text-slate-700 border-slate-200'
@@ -415,7 +415,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
               </span>
             )}
             {qAttempts.length > 0 && (
-              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-100">
+              <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-100">
                 {maxAtt > 0 ? `${qAttempts.length}/${maxAtt} attempts` : `${qAttempts.length} attempted`}
               </span>
             )}
@@ -535,7 +535,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                 >
                   <Icon className={`w-3.5 h-3.5 ${active ? 'text-indigo-600' : 'text-slate-400'}`} />
                   <span>{tab.label}</span>
-                  <span className="text-[10px] font-mono text-slate-400">{tab.count}</span>
+                  <span className="text-[11px] font-mono text-slate-400">{tab.count}</span>
                 </button>
               );
             })}
@@ -576,7 +576,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                             <Icon className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-indigo-600' : 'text-slate-400'}`} />
                             <span className="truncate">{tab.label}</span>
                           </span>
-                          <span className="text-[10px] font-mono text-slate-400">{tab.count}</span>
+                          <span className="text-[11px] font-mono text-slate-400">{tab.count}</span>
                         </button>
                       );
                     })}
@@ -599,7 +599,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                   type="button"
                   onClick={() => setExamTrack(track)}
                   className={`px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                    active ? 'bg-slate-900 text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                    active ? 'bg-blue-700 text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
                   }`}
                 >
                   {track === 'all' ? 'All Exams' : track}
@@ -614,7 +614,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                 }}
                 className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border cursor-pointer ${
                   dynamicExamFilters.slice(6).includes(examTrack)
-                    ? 'bg-slate-900 text-white border-slate-900'
+                    ? 'bg-blue-700 text-white border-blue-700'
                     : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
                 }`}
               >
@@ -651,7 +651,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                 className="px-2.5 py-0.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold transition-colors cursor-pointer inline-flex items-center gap-1"
               >
                 <span>{m.label}</span>
-                <span className="font-mono text-[10px] text-indigo-500">({m.count})</span>
+                <span className="font-mono text-[11px] text-indigo-500">({m.count})</span>
               </button>
             ))}
           </div>
@@ -714,7 +714,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                         }}
                         className={`px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-semibold border whitespace-nowrap shrink-0 transition-colors cursor-pointer flex items-center gap-2 ${
                           isActiveGroup
-                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                            ? 'bg-blue-700 text-white border-indigo-600 shadow-xs'
                             : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300 hover:bg-slate-50'
                         }`}
                       >
@@ -738,7 +738,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                       }}
                       className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border cursor-pointer transition-colors ${
                         splitGroups.slice(3).some((g) => g.name === activeSplitGroup)
-                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                          ? 'bg-blue-700 text-white border-indigo-600 shadow-xs'
                           : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
                       }`}
                     >
@@ -761,7 +761,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                   <div className="lg:hidden bg-white rounded-xl border border-slate-200 p-3 space-y-2.5 shadow-2xs">
                     {splitGroups.length > 1 && (
                       <div className="sm:hidden">
-                        <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                        <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
                           Select Syllabus Paper ({splitGroups.length})
                         </label>
                         <select
@@ -781,7 +781,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                       </div>
                     )}
                     <div>
-                      <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                      <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
                         Select Unit ({visibleSplitUnits.length} {visibleSplitUnits.length === 1 ? 'Unit' : 'Units'})
                       </label>
                       <select
@@ -983,20 +983,20 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                         />
                       ) : (
                         <div className="w-full h-28 sm:w-28 sm:h-38 rounded bg-white border border-slate-200 border-l-4 border-l-indigo-600 shadow-xs p-2 sm:p-3 flex flex-col justify-between text-left">
-                          <span className="text-[8px] sm:text-[9px] font-mono uppercase tracking-wider text-slate-400 truncate">
+                          <span className="text-[11px] sm:text-[11px] font-mono uppercase tracking-wider text-slate-400 truncate">
                             {activeTypeDef.label}
                           </span>
-                          <p className="text-[10px] sm:text-[11px] font-bold text-slate-800 leading-snug line-clamp-3 sm:line-clamp-4">
+                          <p className="text-[11px] sm:text-[11px] font-bold text-slate-800 leading-snug line-clamp-3 sm:line-clamp-4">
                             {book.title}
                           </p>
-                          <p className="text-[8px] sm:text-[9px] text-slate-500 truncate">
+                          <p className="text-[11px] sm:text-[11px] text-slate-500 truncate">
                             {book.subtitle || 'Reference'}
                           </p>
                         </div>
                       )}
 
                       {book.isFeatured && (
-                        <span className="hidden sm:inline-block absolute top-2.5 right-2.5 px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold">
+                        <span className="hidden sm:inline-block absolute top-2.5 right-2.5 px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold">
                           Recommended
                         </span>
                       )}
@@ -1005,9 +1005,9 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                     <div className="flex-1 flex flex-col min-w-0">
                       <div className="p-3 sm:p-5 flex-1 flex flex-col gap-1 sm:gap-2">
                         <div className="flex items-center justify-between gap-1.5">
-                          <span className="text-[10px] sm:text-[11px] font-semibold text-indigo-700 truncate">{book.examTag}</span>
+                          <span className="text-[11px] sm:text-[11px] font-semibold text-indigo-700 truncate">{book.examTag}</span>
                           {book.isFeatured && (
-                            <span className="sm:hidden px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[9px] font-bold shrink-0">
+                            <span className="sm:hidden px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold shrink-0">
                               Top Pick
                             </span>
                           )}
@@ -1043,7 +1043,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                           <button
                             type="button"
                             onClick={() => setDetailResource(book)}
-                            className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                            className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                           >
                             <Play className="w-3 h-3 fill-white" />
                             <span>{linked.length} Tests</span>
@@ -1087,7 +1087,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                 return (
                   <article
                     key={item.id}
-                    className="bg-white rounded-xl sm:rounded-2xl border border-slate-200/90 p-4 sm:p-7 space-y-3.5 sm:space-y-5 shadow-2xs w-full"
+                    className="bg-white rounded-xl sm:rounded-xl border border-slate-200/90 p-4 sm:p-7 space-y-3.5 sm:space-y-5 shadow-2xs w-full"
                   >
                     <div className="flex items-start gap-3 sm:gap-5">
                       {item.imageUrl ? (
@@ -1124,7 +1124,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
 
                     {item.topics && item.topics.length > 0 && (
                       <div className="pt-3 sm:pt-4 border-t border-slate-100 space-y-2">
-                        <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                        <p className="text-[11px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400">
                           Key Highlights / Topics
                         </p>
                         <ul className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-1.5 sm:gap-y-2 text-[13px] sm:text-sm text-slate-700 leading-relaxed">
@@ -1144,7 +1144,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                           href={item.externalUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5"
+                          className="px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5"
                         >
                           <span>Open Material</span>
                           <ExternalLink className="w-3.5 h-3.5" />
@@ -1164,7 +1164,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                         <button
                           type="button"
                           onClick={() => setDetailResource(item)}
-                          className="px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                          className="px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <Play className="w-3.5 h-3.5 fill-white" />
                           <span>{linked.length} Practice Tests</span>
@@ -1200,7 +1200,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                     >
                       <div className="min-w-0">
                         {faq.examTag && (
-                          <span className="text-[10px] font-semibold text-indigo-600 uppercase tracking-wide block mb-0.5">
+                          <span className="text-[11px] font-semibold text-indigo-600 uppercase tracking-wide block mb-0.5">
                             {faq.examTag}
                           </span>
                         )}
@@ -1246,12 +1246,12 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                             {item.title}
                           </button>
                           {item.examTag && (
-                            <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-semibold whitespace-nowrap">
+                            <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[11px] font-semibold whitespace-nowrap">
                               {item.examTag}
                             </span>
                           )}
                           {item.isFeatured && (
-                            <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-semibold whitespace-nowrap">
+                            <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-semibold whitespace-nowrap">
                               Featured
                             </span>
                           )}
@@ -1279,7 +1279,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                         <button
                           type="button"
                           onClick={() => setDetailResource(item)}
-                          className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                          className="px-3 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
                         >
                           <Play className="w-3 h-3 fill-white" />
                           <span>{linked.length} Tests</span>
@@ -1353,7 +1353,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                       )}
 
                       {item.isFeatured && (
-                        <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold">
+                        <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold">
                           Recommended
                         </span>
                       )}
@@ -1383,7 +1383,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                           href={item.externalUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                          className="px-3 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold inline-flex items-center gap-1.5"
                         >
                           <Play className="w-3 h-3 fill-white" />
                           <span>Watch / Open</span>
@@ -1414,7 +1414,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                         <button
                           type="button"
                           onClick={() => setDetailResource(item)}
-                          className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                          className="px-3 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <Play className="w-3 h-3 fill-white" />
                           <span>{linked.length} Tests</span>
@@ -1434,7 +1434,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                 <>
                   {/* Mobile compact Timeline selector (never cut off) */}
                   <div className="sm:hidden bg-white rounded-xl border border-slate-200 p-3 shadow-2xs">
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
                       Select Roadmap ({timelineGroups.length})
                     </label>
                     <select
@@ -1461,7 +1461,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                         onClick={() => setSelectedTimelineGroup(g.name)}
                         className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-semibold border whitespace-nowrap shrink-0 transition-colors cursor-pointer flex items-center gap-2 ${
                           isActiveGroup
-                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                            ? 'bg-blue-700 text-white border-indigo-600 shadow-xs'
                             : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300 hover:bg-slate-50'
                         }`}
                       >
@@ -1481,7 +1481,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                       }}
                       className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border cursor-pointer transition-colors ${
                         timelineGroups.slice(3).some((g) => g.name === activeTimelineGroup)
-                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                          ? 'bg-blue-700 text-white border-indigo-600 shadow-xs'
                           : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
                       }`}
                     >
@@ -1505,7 +1505,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                 const linked = resolveLinkedQuizzes(step);
                 return (
                   <div key={step.id} className="relative">
-                    <div className="absolute -left-7 sm:-left-10 top-3.5 sm:top-4 w-6 h-6 sm:w-8 sm:h-8 rounded-full bg-white border-2 border-indigo-600 text-indigo-700 text-[10px] sm:text-[11px] font-mono font-bold flex items-center justify-center shadow-2xs">
+                    <div className="absolute -left-7 sm:-left-10 top-3.5 sm:top-4 w-6 h-6 sm:w-8 sm:h-8 rounded-full bg-white border-2 border-indigo-600 text-indigo-700 text-[11px] sm:text-[11px] font-mono font-bold flex items-center justify-center shadow-2xs">
                       {String(idx + 1).padStart(2, '0')}
                     </div>
 
@@ -1521,7 +1521,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                           )}
                         </div>
                         {step.isFeatured && (
-                          <span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold">
+                          <span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold">
                             Key Milestone
                           </span>
                         )}
@@ -1565,7 +1565,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                             <button
                               type="button"
                               onClick={() => setDetailResource(step)}
-                              className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                              className="px-3.5 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                             >
                               <Play className="w-3 h-3 fill-white" />
                               <span>{linked.length} Practice Tests</span>
@@ -1613,7 +1613,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                         )}
                       </div>
                       {card.isFeatured && (
-                        <span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold shrink-0">
+                        <span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold shrink-0">
                           Must Know
                         </span>
                       )}
@@ -1650,7 +1650,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                           <button
                             type="button"
                             onClick={() => setDetailResource(card)}
-                            className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                            className="px-3 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                           >
                             <Play className="w-3 h-3 fill-white" />
                             <span>{linked.length} Tests</span>
@@ -1686,7 +1686,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
           onClick={() => setDetailResource(null)}
         >
           <div
-            className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden"
+            className="bg-white rounded-xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-2">
@@ -1795,7 +1795,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                       setDetailResource(null);
                       onBrowseAllExams();
                     }}
-                    className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    className="px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <span>Browse Exam Catalog</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -1810,7 +1810,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
                   href={detailResource.externalUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5"
+                  className="px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5"
                 >
                   <span>
                     {activeTypeDef?.layout === 'media_grid'

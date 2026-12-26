@@ -16322,12 +16322,20 @@ app.get('/llms.txt', async (req, res, next) => {
     const filePath = fs.existsSync(distLlms) ? distLlms : pubLlms;
     const baseText = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8').trim() : '# Evalnium — Library & Information Science (LIS) CBT Mock Test & Jobs Portal';
 
-    const [[recentQuizzes], [recentJobs]] = await Promise.all([
+    const [[recentQuizzes], [recentJobs], seoTopics] = await Promise.all([
       pool.query('SELECT id, slug, title, topic FROM quizzes WHERE is_published = 1 ORDER BY updated_at DESC LIMIT 20'),
       pool.query('SELECT id, slug, title, organization, location, state, last_date FROM lis_jobs WHERE is_published = 1 ORDER BY is_featured DESC, created_at DESC LIMIT 20'),
+      getSeoSubtopicsIndex().catch(() => ({ items: [] })),
     ]);
 
     const sections = [baseText];
+    if (seoTopics?.items?.length > 0) {
+      sections.push(
+        `## Open Topic-Wise LIS MCQ Bank (${seoTopics.items.length} Subtopics, Zero Login Required)\n` +
+        `- [Browse All ${seoTopics.items.length} LIS Topic-Wise MCQ Pages](https://evalnium.com/topics)\n` +
+        seoTopics.items.slice(0, 25).map((t) => `- [${t.label} MCQs with Answers (${t.count} PYQs)](https://evalnium.com/topics/${encodeURIComponent(t.slug)})`).join('\n')
+      );
+    }
     if (recentQuizzes.length > 0) {
       sections.push(
         `## Live LIS CBT Mock Tests & PYQs (${recentQuizzes.length} featured)\n` +

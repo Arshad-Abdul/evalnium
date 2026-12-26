@@ -289,19 +289,19 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigateToCatalog }) => 
           </span>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 font-mono text-[11px]">
             <div className="bg-white p-2.5 rounded-lg border border-slate-200/80">
-              <span className="text-slate-400 block text-[10px] uppercase">Correct</span>
+              <span className="text-slate-400 block text-[11px] uppercase">Correct</span>
               <span className="font-bold text-emerald-700 text-xs">70 (+70.0)</span>
             </div>
             <div className="bg-white p-2.5 rounded-lg border border-slate-200/80">
-              <span className="text-slate-400 block text-[10px] uppercase">Incorrect</span>
+              <span className="text-slate-400 block text-[11px] uppercase">Incorrect</span>
               <span className="font-bold text-rose-700 text-xs">20 (−5.0)</span>
             </div>
             <div className="bg-white p-2.5 rounded-lg border border-slate-200/80">
-              <span className="text-slate-400 block text-[10px] uppercase">Unattempted</span>
+              <span className="text-slate-400 block text-[11px] uppercase">Unattempted</span>
               <span className="font-bold text-slate-700 text-xs">10 (0.0)</span>
             </div>
             <div className="bg-white p-2.5 rounded-lg border border-indigo-200/80">
-              <span className="text-indigo-500 block text-[10px] uppercase">Net Final Score</span>
+              <span className="text-indigo-500 block text-[11px] uppercase">Net Final Score</span>
               <span className="font-bold text-slate-950 text-xs">65.00 / 100 (65%)</span>
             </div>
           </div>
@@ -412,7 +412,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigateToCatalog }) => 
               href="https://forms.gle/VCGQKcT5yAuYNkrg6"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-colors"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold transition-colors"
             >
               <FileUp className="w-3.5 h-3.5" />
               <span>Submit Previous Papers</span>

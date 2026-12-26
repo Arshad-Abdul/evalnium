@@ -133,7 +133,7 @@ export const ProctoringMonitor: React.FC<ProctoringMonitorProps> = ({
   return (
     <>
       {/* Discreet Live Proctoring Radar Badge in Testing Header */}
-      <div className="flex items-center space-x-2 bg-slate-900 text-white px-2.5 py-1 rounded-lg border border-slate-800 text-[10px] font-mono select-none">
+      <div className="flex items-center space-x-2 bg-slate-900 text-white px-2.5 py-1 rounded-lg border border-slate-800 text-[11px] font-mono select-none">
         <div className="relative flex items-center justify-center">
           <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping absolute" />
           <span className="w-2 h-2 rounded-full bg-emerald-500" />
@@ -154,7 +154,7 @@ export const ProctoringMonitor: React.FC<ProctoringMonitorProps> = ({
         )}
 
         {violationCount > 0 && (
-          <span className="px-1.5 py-0.2 rounded bg-rose-950 text-rose-300 font-bold border border-rose-800 text-[9px]">
+          <span className="px-1.5 py-0.2 rounded bg-rose-950 text-rose-300 font-bold border border-rose-800 text-[11px]">
             {violationCount} {violationCount === 1 ? 'Warning' : 'Warnings'}
           </span>
         )}
@@ -168,7 +168,7 @@ export const ProctoringMonitor: React.FC<ProctoringMonitorProps> = ({
       {showWarningModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs animate-in fade-in duration-150">
           <div className="bg-white rounded-3xl border-2 border-rose-500 shadow-2xl max-w-md w-full p-6 space-y-4 text-center">
-            <div className="w-12 h-12 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
+            <div className="w-12 h-12 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
               <AlertTriangle className="w-6 h-6" />
             </div>
 
@@ -191,7 +191,7 @@ export const ProctoringMonitor: React.FC<ProctoringMonitorProps> = ({
 
             <button
               onClick={() => setShowWarningModal(false)}
-              className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-md transition-all cursor-pointer"
+              className="w-full py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold shadow-md transition-all cursor-pointer"
             >
               I Understand & Return to Examination
             </button>

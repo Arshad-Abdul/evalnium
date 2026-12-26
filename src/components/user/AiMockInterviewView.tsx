@@ -725,7 +725,7 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
                   <button
                     type="button"
                     onClick={() => { setActiveSession(null); setError(null); }}
-                    className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+                    className="px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold cursor-pointer"
                   >
                     Start Another Viva
                   </button>
@@ -746,7 +746,7 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
                       onClick={() => selectQuestion(idx)}
                       className={`px-3 py-1.5 rounded-lg border text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
                         isCurrent
-                          ? 'bg-slate-900 text-white border-slate-900'
+                          ? 'bg-blue-700 text-white border-blue-700'
                           : answered
                           ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
                           : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
@@ -833,7 +833,7 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
                     type="button"
                     onClick={handleEvaluateAnswer}
                     disabled={evaluating || answerInput.trim().length < 3}
-                    className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                    className="px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                   >
                     <Send className="w-3.5 h-3.5" />
                     <span>{evaluating ? 'Panel Evaluating...' : isCurrentEvaluated ? 'Re-Evaluate Answer' : 'Submit Answer'}</span>

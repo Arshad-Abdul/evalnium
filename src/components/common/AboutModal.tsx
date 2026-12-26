@@ -15,7 +15,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose }) => {
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto">
-      <div className="bg-white max-w-3xl w-full rounded-2xl border border-slate-200 shadow-2xl animate-in fade-in zoom-in-95 duration-150 my-auto max-h-[88dvh] sm:max-h-[90dvh] flex flex-col">
+      <div className="bg-white max-w-3xl w-full rounded-xl border border-slate-200 shadow-2xl animate-in fade-in zoom-in-95 duration-150 my-auto max-h-[88dvh] sm:max-h-[90dvh] flex flex-col">
         
         {/* Top Header */}
         <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 flex items-center justify-between gap-2.5 bg-slate-50/50 rounded-t-2xl shrink-0">
@@ -23,7 +23,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose }) => {
             <EvalniumLogo size="md" className="shrink-0" />
             <div className="min-w-0 flex-1">
               <h2 className="text-sm sm:text-lg font-bold text-slate-900 tracking-tight truncate">About Evalnium Portal</h2>
-              <p className="text-[10px] sm:text-[11px] text-slate-500 font-medium truncate">India's Dedicated CBT Assessment Platform for LIS Aspirants</p>
+              <p className="text-[11px] sm:text-[11px] text-slate-500 font-medium truncate">India's Dedicated CBT Assessment Platform for LIS Aspirants</p>
             </div>
           </div>
           <button
@@ -164,7 +164,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose }) => {
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs transition-colors cursor-pointer"
+            className="px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-semibold text-xs transition-colors cursor-pointer"
           >
             Got It
           </button>

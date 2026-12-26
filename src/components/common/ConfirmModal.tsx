@@ -45,7 +45,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
       }}
     >
       <div
-        className="bg-white max-w-md w-full rounded-2xl border border-slate-200 shadow-2xl overflow-hidden"
+        className="bg-white max-w-md w-full rounded-xl border border-slate-200 shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="bg-rose-50 border-b border-rose-100 p-5 flex items-start justify-between gap-3">
@@ -74,7 +74,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
         <div className="p-5 space-y-4">
           {itemName && (
             <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">
                 Selected Item
               </div>
               <div className="font-bold text-slate-900 break-words">{itemName}</div>

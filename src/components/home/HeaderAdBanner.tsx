@@ -158,7 +158,7 @@ export const HeaderAdBanner: React.FC<HeaderAdBannerProps> = ({
                     <div className="w-full h-full bg-slate-900 flex items-center justify-between px-6 sm:px-10">
                       <div className="space-y-1 max-w-xl">
                         {bBadge && (
-                          <span className="text-[10px] uppercase font-mono tracking-wider text-blue-400 font-semibold">
+                          <span className="text-[11px] uppercase font-mono tracking-wider text-blue-400 font-semibold">
                             {bBadge}
                           </span>
                         )}
@@ -189,7 +189,7 @@ export const HeaderAdBanner: React.FC<HeaderAdBannerProps> = ({
           {/* Optional Badge Label (hidden if empty or imageOnly) */}
           {badgeLabel && (
             <div className="absolute top-2 left-2 sm:top-2.5 sm:left-3 z-20 pointer-events-none">
-              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-900/75 text-white text-[10px] font-semibold tracking-wide uppercase">
+              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-900/75 text-white text-[11px] font-semibold tracking-wide uppercase">
                 {badgeLabel}
               </span>
             </div>

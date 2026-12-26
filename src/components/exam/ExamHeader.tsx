@@ -72,7 +72,7 @@ export const ExamHeader: React.FC<ExamHeaderProps> = ({
           title="Untimed Practice Exam (Elapsed Time)"
         >
           <Clock className={`animate-spin ${isMobile ? 'w-3 h-3 text-indigo-600' : 'w-3.5 h-3.5 text-indigo-600'}`} style={{ animationDuration: '8s' }} />
-          {!isMobile && <span className="hidden sm:inline text-[10px] uppercase font-semibold text-indigo-500">Elapsed:</span>}
+          {!isMobile && <span className="hidden sm:inline text-[11px] uppercase font-semibold text-indigo-500">Elapsed:</span>}
           <span>{formatTime(timeRemainingSeconds)}</span>
         </div>
       );
@@ -97,7 +97,7 @@ export const ExamHeader: React.FC<ExamHeaderProps> = ({
       return (
         <div className="flex items-center gap-1">
           {currentSectionName && !isMobile && (
-            <span className="hidden xl:block text-[10px] font-mono font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-2 py-1 rounded-md max-w-[110px] truncate">
+            <span className="hidden xl:block text-[11px] font-mono font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-2 py-1 rounded-md max-w-[110px] truncate">
               {currentSectionName}
             </span>
           )}
@@ -153,7 +153,7 @@ export const ExamHeader: React.FC<ExamHeaderProps> = ({
             <h2 className="font-bold text-slate-900 text-sm truncate min-w-0" title={title}>
               {title}
             </h2>
-            <span className={`hidden xl:inline-flex items-center font-mono font-bold tracking-wider uppercase border text-[10px] px-1.5 py-0.2 rounded shadow-2xs shrink-0 select-none ${typeInfo.badgeColorClass}`}>
+            <span className={`hidden xl:inline-flex items-center font-mono font-bold tracking-wider uppercase border text-[11px] px-1.5 py-0.2 rounded shadow-2xs shrink-0 select-none ${typeInfo.badgeColorClass}`}>
               {typeInfo.shortBadge}
             </span>
           </div>
@@ -336,11 +336,11 @@ export const ExamHeader: React.FC<ExamHeaderProps> = ({
           {/* Left: Subject Pill + Quiz Type Badge + Label */}
           <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
             {topic && (
-              <span className="inline-block px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-[10px] font-semibold border border-slate-200 max-w-[115px] sm:max-w-[170px] truncate shrink-0" title={topic}>
+              <span className="inline-block px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-[11px] font-semibold border border-slate-200 max-w-[115px] sm:max-w-[170px] truncate shrink-0" title={topic}>
                 {topic}
               </span>
             )}
-            <span className={`inline-flex items-center font-mono font-bold tracking-wider uppercase border text-[9.5px] px-1.5 py-0.2 rounded shadow-2xs shrink-0 select-none ${typeInfo.badgeColorClass}`}>
+            <span className={`inline-flex items-center font-mono font-bold tracking-wider uppercase border text-[11px] px-1.5 py-0.2 rounded shadow-2xs shrink-0 select-none ${typeInfo.badgeColorClass}`}>
               {typeInfo.shortBadge}
             </span>
             <span className="hidden sm:inline font-medium text-slate-600 truncate text-[11px]">
@@ -351,7 +351,7 @@ export const ExamHeader: React.FC<ExamHeaderProps> = ({
           {/* Right: Direct Mini Language Toggle + Palette Trigger (Zero popover required!) */}
           <div className="flex items-center gap-1 shrink-0">
             {/* Inline Mini Language Switcher on Mobile */}
-            <div className="flex items-center bg-slate-100 p-0.5 rounded-md border border-slate-200 font-semibold text-[10px]">
+            <div className="flex items-center bg-slate-100 p-0.5 rounded-md border border-slate-200 font-semibold text-[11px]">
               {(['dual', 'en', 'hi'] as const).map((mode) => (
                 <button
                   key={mode}
@@ -373,7 +373,7 @@ export const ExamHeader: React.FC<ExamHeaderProps> = ({
               <button
                 type="button"
                 onClick={() => setExamViewMode(examViewMode === 'single' ? 'all' : 'single')}
-                className="px-1.5 py-0.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium text-[10px] flex items-center gap-0.5 cursor-pointer shrink-0"
+                className="px-1.5 py-0.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium text-[11px] flex items-center gap-0.5 cursor-pointer shrink-0"
                 title={examViewMode === 'single' ? 'Switch to All Questions View' : 'Switch to Single Question View'}
               >
                 <Layers className="w-2.5 h-2.5 text-slate-500" />

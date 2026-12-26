@@ -164,13 +164,13 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
       return (
         <div className="space-y-4">
           <div className="text-sm sm:text-base font-semibold text-slate-900 leading-relaxed">
-            <span className="text-[10px] font-mono font-bold text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded mr-2 align-middle">
+            <span className="text-[11px] font-mono font-bold text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded mr-2 align-middle">
               ENGLISH
             </span>
             <FormattedQuestionStem text={englishQ} />
           </div>
           <div className="text-sm sm:text-base font-medium text-slate-800 leading-relaxed pt-3 border-t border-slate-100">
-            <span className="text-[10px] font-mono font-bold text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded mr-2 align-middle">
+            <span className="text-[11px] font-mono font-bold text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded mr-2 align-middle">
               हिन्दी
             </span>
             <FormattedQuestionStem text={hindiQ || 'हिन्दी रूपान्तरण लोड हो रहा है...'} />

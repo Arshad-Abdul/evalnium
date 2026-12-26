@@ -269,7 +269,7 @@ export const ExamResultView: React.FC<ExamResultViewProps> = ({
         </div>
         <button
           onClick={onGoHome}
-          className="px-6 py-2 rounded bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs transition-colors"
+          className="px-6 py-2 rounded bg-blue-700 hover:bg-blue-800 text-white font-semibold text-xs transition-colors"
         >
           Return to Exam Catalog
         </button>
@@ -301,11 +301,11 @@ export const ExamResultView: React.FC<ExamResultViewProps> = ({
       return (
         <div className="space-y-3">
           <div className="text-sm sm:text-base font-semibold text-slate-900 leading-relaxed">
-            <span className="text-[10px] font-mono font-bold text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded mr-2">EN</span>
+            <span className="text-[11px] font-mono font-bold text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded mr-2">EN</span>
             <FormattedQuestionStem text={englishQ} />
           </div>
           <div className="text-sm sm:text-base font-medium text-slate-800 leading-relaxed pt-2 border-t border-slate-100">
-            <span className="text-[10px] font-mono font-bold text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded mr-2">HI</span>
+            <span className="text-[11px] font-mono font-bold text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded mr-2">HI</span>
             <FormattedQuestionStem text={hindiQ || 'हिन्दी रूपान्तरण उपलब्ध हो रहा है...'} />
           </div>
         </div>
@@ -335,14 +335,14 @@ export const ExamResultView: React.FC<ExamResultViewProps> = ({
             const typeInfo = getQuizTypeDescriptor(quiz);
             return (
               <div>
-                <span className="text-[10px] font-mono uppercase tracking-wider text-slate-500 block">
+                <span className="text-[11px] font-mono uppercase tracking-wider text-slate-500 block">
                   Assessment Scorecard
                 </span>
                 <h1 className="text-xl sm:text-2xl font-bold text-slate-900 mt-0.5">
                   {result.quizTitle}
                 </h1>
                 <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500 mt-1">
-                  <span className={`inline-flex items-center font-mono font-bold tracking-wider uppercase border text-[10px] px-1.5 py-0.2 rounded shadow-2xs shrink-0 select-none ${typeInfo.badgeColorClass}`}>
+                  <span className={`inline-flex items-center font-mono font-bold tracking-wider uppercase border text-[11px] px-1.5 py-0.2 rounded shadow-2xs shrink-0 select-none ${typeInfo.badgeColorClass}`}>
                     {typeInfo.shortBadge}
                   </span>
                   <span className="font-semibold text-slate-700 text-[11px]">{typeInfo.label}</span>
@@ -467,7 +467,7 @@ export const ExamResultView: React.FC<ExamResultViewProps> = ({
           {quiz.enableCertificate !== false && Number(quiz.passingPercentage) > 0 && result.passed && (
             <button
               onClick={() => setShowCertModal(true)}
-              className="px-4 py-2 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs flex items-center space-x-1.5 transition-all shadow-md cursor-pointer"
+              className="px-4 py-2 rounded bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs flex items-center space-x-1.5 transition-all shadow-md cursor-pointer"
             >
               <Award className="w-4 h-4 text-amber-300" />
               <span>Verified QR Certificate</span>
@@ -531,7 +531,7 @@ export const ExamResultView: React.FC<ExamResultViewProps> = ({
 
           <button
             onClick={onGoHome}
-            className="px-4 py-2 rounded bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs flex items-center space-x-1.5 transition-colors shadow-xs cursor-pointer"
+            className="px-4 py-2 rounded bg-blue-700 hover:bg-blue-800 text-white font-semibold text-xs flex items-center space-x-1.5 transition-colors shadow-xs cursor-pointer"
           >
             <Home className="w-3.5 h-3.5" />
             <span>Return to Catalog</span>
@@ -954,7 +954,7 @@ export const ExamResultView: React.FC<ExamResultViewProps> = ({
                             </div>
 
                             {isCandidateChoice && (
-                              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white border border-slate-300 text-slate-700 flex-shrink-0">
+                              <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-white border border-slate-300 text-slate-700 flex-shrink-0">
                                 Candidate Choice
                               </span>
                             )}
@@ -994,7 +994,7 @@ export const ExamResultView: React.FC<ExamResultViewProps> = ({
                           <p>{rawExp}</p>
                           {hindiExp && hindiExp !== rawExp && (
                             <p className="text-slate-600 pt-1 border-t border-slate-200">
-                              <span className="text-[10px] font-mono font-bold text-amber-800 bg-amber-50 border border-amber-200 px-1 py-0.2 rounded mr-1">HI</span>
+                              <span className="text-[11px] font-mono font-bold text-amber-800 bg-amber-50 border border-amber-200 px-1 py-0.2 rounded mr-1">HI</span>
                               {hindiExp}
                             </p>
                           )}

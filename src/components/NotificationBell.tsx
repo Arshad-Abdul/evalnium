@@ -147,7 +147,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ onNavigateTa
       >
         <Bell className="w-[18px] h-[18px]" />
         {unreadCount > 0 && (
-          <span className="absolute top-0.5 right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-600 text-white text-[9.5px] font-bold font-mono flex items-center justify-center leading-none ring-2 ring-white">
+          <span className="absolute top-0.5 right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-600 text-white text-[11px] font-bold font-mono flex items-center justify-center leading-none ring-2 ring-white">
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
         )}
@@ -159,7 +159,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ onNavigateTa
             <div className="flex items-center gap-1.5">
               <span className="text-xs font-bold text-slate-900">Notifications</span>
               {unreadCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full bg-rose-50 text-rose-700 text-[10px] font-bold font-mono">
+                <span className="px-1.5 py-0.5 rounded-full bg-rose-50 text-rose-700 text-[11px] font-bold font-mono">
                   {unreadCount} new
                 </span>
               )}
@@ -216,12 +216,12 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ onNavigateTa
                       <span className={`text-xs leading-snug line-clamp-2 ${!item.isRead ? 'font-bold text-slate-900' : 'font-medium text-slate-700'}`}>
                         {item.title}
                       </span>
-                      {!item.isRead && <span className="w-2 h-2 rounded-full bg-indigo-600 shrink-0 mt-1" />}
+                      {!item.isRead && <span className="w-2 h-2 rounded-full bg-blue-700 shrink-0 mt-1" />}
                     </div>
                     {item.subtitle && (
                       <p className="text-[11px] text-slate-500 truncate">{item.subtitle}</p>
                     )}
-                    <div className="text-[10px] font-mono text-slate-400">{formatRelative(item.createdAt)}</div>
+                    <div className="text-[11px] font-mono text-slate-400">{formatRelative(item.createdAt)}</div>
                   </div>
                 </button>
               ))

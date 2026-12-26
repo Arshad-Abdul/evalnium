@@ -174,7 +174,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({ isOpen, onCl
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 sm:backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto">
-      <div className="bg-white max-w-lg w-full max-h-[88dvh] sm:max-h-[90dvh] overflow-y-auto p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-2xl space-y-4 sm:space-y-5 my-auto">
+      <div className="bg-white max-w-lg w-full max-h-[88dvh] sm:max-h-[90dvh] overflow-y-auto p-4 sm:p-6 rounded-xl border border-slate-200 shadow-2xl space-y-4 sm:space-y-5 my-auto">
         <div className="flex items-center justify-between gap-2.5 border-b border-slate-100 pb-3 sm:pb-4">
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <div className="p-2 rounded-lg bg-blue-50 text-blue-600 border border-blue-200 shrink-0">
@@ -217,17 +217,17 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({ isOpen, onCl
 
         <form onSubmit={handleSubmit} className="space-y-3.5 text-xs">
           {/* Candidate Avatar & Photo Selector */}
-          <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
             <div className="flex items-center gap-3.5">
               <div className="relative shrink-0">
                 {avatarUrl ? (
                   <img
                     src={avatarUrl}
                     alt="Candidate Avatar"
-                    className="w-14 h-14 rounded-2xl object-cover border-2 border-white shadow-sm"
+                    className="w-14 h-14 rounded-xl object-cover border-2 border-white shadow-sm"
                   />
                 ) : (
-                  <div className="w-14 h-14 rounded-2xl bg-slate-900 text-white font-bold text-lg flex items-center justify-center border-2 border-white shadow-sm">
+                  <div className="w-14 h-14 rounded-xl bg-slate-900 text-white font-bold text-lg flex items-center justify-center border-2 border-white shadow-sm">
                     {name ? name.charAt(0).toUpperCase() : 'U'}
                   </div>
                 )}
@@ -268,7 +268,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({ isOpen, onCl
 
             {/* Preset Avatars Row */}
             <div className="pt-1 border-t border-slate-200/60">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
                 Or choose an avatar:
               </span>
               <div className="flex items-center gap-2 overflow-x-auto pb-0.5 no-scrollbar">

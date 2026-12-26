@@ -174,7 +174,7 @@ export const RevisionHubView: React.FC<RevisionHubViewProps> = ({
           <button
             type="button"
             onClick={onRequireAuth}
-            className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md transition-all flex items-center gap-2 cursor-pointer"
+            className="px-5 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs shadow-md transition-all flex items-center gap-2 cursor-pointer"
           >
             <LogIn className="w-4 h-4" />
             <span>Sign In to Your Account</span>
@@ -336,7 +336,7 @@ export const RevisionHubView: React.FC<RevisionHubViewProps> = ({
           <button
             type="button"
             onClick={onNavigateToCatalog}
-            className="mt-2 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-xs cursor-pointer inline-flex items-center gap-1.5"
+            className="mt-2 px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold transition-all shadow-xs cursor-pointer inline-flex items-center gap-1.5"
           >
             <span>Explore Exam Catalog</span>
             <ExternalLink className="w-3.5 h-3.5" />
@@ -395,7 +395,7 @@ export const RevisionHubView: React.FC<RevisionHubViewProps> = ({
                       {q.topic || 'Library and Information Science'}
                     </span>
                     {entry.bookmarkedAt && (
-                      <span className="text-[10px] font-mono text-slate-400">
+                      <span className="text-[11px] font-mono text-slate-400">
                         Saved {new Date(entry.bookmarkedAt).toLocaleDateString([], { month: 'short', day: 'numeric' })}
                       </span>
                     )}
@@ -434,7 +434,7 @@ export const RevisionHubView: React.FC<RevisionHubViewProps> = ({
                   />
                   {q.questionHindi && (
                     <div className="text-slate-600 pt-1.5 border-t border-slate-100 font-normal text-xs leading-relaxed">
-                      <span className="text-[10px] font-mono font-bold text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.2 rounded mr-1">HI</span>
+                      <span className="text-[11px] font-mono font-bold text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.2 rounded mr-1">HI</span>
                       {q.questionHindi}
                     </div>
                   )}
@@ -454,7 +454,7 @@ export const RevisionHubView: React.FC<RevisionHubViewProps> = ({
                         }`}
                       >
                         <span
-                          className={`w-5 h-5 rounded text-[10px] font-mono font-bold flex items-center justify-center shrink-0 ${
+                          className={`w-5 h-5 rounded text-[11px] font-mono font-bold flex items-center justify-center shrink-0 ${
                             isCorrect
                               ? 'bg-emerald-600 text-white'
                               : 'bg-slate-200 text-slate-700'

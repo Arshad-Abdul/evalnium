@@ -548,10 +548,13 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
       {/* 365-Day Study Consistency Heatmap */}
       <ExamCountdownWidget />
 
+      {/* Mobile Grouped Hairline Analytics Card (LinkedIn/iOS style: 1 crisp container with divide-y on mobile, separate cards on desktop) */}
+      <div className="bg-white border border-slate-200 rounded-xl divide-y divide-slate-100 overflow-hidden sm:bg-transparent sm:border-0 sm:rounded-none sm:divide-y-0 sm:overflow-visible sm:space-y-6">
       <MobileCollapsibleSection
         title="Study Consistency Heatmap"
         subtitle="365-day daily streak & activity calendar"
         badge="365d"
+        grouped
       >
         <StudyConsistencyHeatmap />
       </MobileCollapsibleSection>
@@ -561,6 +564,7 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
         title="Syllabus Mastery Tracker"
         subtitle="Strongest & weakest official exam syllabus units"
         badge="Units"
+        grouped
       >
         <SyllabusMasteryTracker
           subtopicTimeStats={timeAnalytics?.subtopicTimeStats || []}
@@ -639,6 +643,7 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
             title="Subtopic Mastery"
             subtitle="Search most weak, strong & mastered subtopics"
             badge={`${allMergedSubs.length} topics`}
+            grouped
           >
           <div className="portal-card p-5 sm:p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-100 pb-3">
@@ -773,6 +778,7 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
         title="Score History"
         subtitle="Test-by-test score progression chart"
         badge={`${chronologicalAttempts.length} tests`}
+        grouped
       >
       <div className="portal-card p-5 sm:p-6 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
@@ -823,13 +829,13 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
               <div className="relative h-52 w-full border border-slate-200 bg-slate-50/70 rounded-lg overflow-hidden">
                 <div className="absolute inset-x-3 top-6 bottom-8 flex flex-col justify-between pointer-events-none opacity-45 z-0">
                   <div className="border-b border-dashed border-slate-300 w-full flex justify-end">
-                    <span className="text-[9px] font-mono text-slate-500 -mt-2 mr-1">100%</span>
+                    <span className="text-[11px] font-mono text-slate-500 -mt-2 mr-1">100%</span>
                   </div>
                   <div className="border-b border-dashed border-slate-300 w-full flex justify-end">
-                    <span className="text-[9px] font-mono text-slate-500 -mt-2 mr-1">60% Pass</span>
+                    <span className="text-[11px] font-mono text-slate-500 -mt-2 mr-1">60% Pass</span>
                   </div>
                   <div className="border-b border-dashed border-slate-300 w-full flex justify-end">
-                    <span className="text-[9px] font-mono text-slate-500 -mt-2 mr-1">0%</span>
+                    <span className="text-[11px] font-mono text-slate-500 -mt-2 mr-1">0%</span>
                   </div>
                 </div>
 
@@ -847,11 +853,11 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
 
                       return (
                         <div key={attempt.id || idx} className="h-full flex-1 min-w-[44px] flex flex-col items-center justify-end group relative z-10">
-                          <div className="absolute top-0 bg-slate-900 text-white text-[10px] font-mono px-2 py-0.5 rounded opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap z-30 shadow">
+                          <div className="absolute top-0 bg-slate-900 text-white text-[11px] font-mono px-2 py-0.5 rounded opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap z-30 shadow">
                             <span>{attempt.quizTitle} ({shortDate}): <strong>{pct}%</strong>{isNoCutoff ? ' · Practice' : ''}</span>
                           </div>
 
-                          <span className="text-[10px] font-mono font-semibold mb-1 text-slate-700 tabular-nums">
+                          <span className="text-[11px] font-mono font-semibold mb-1 text-slate-700 tabular-nums">
                             {pct}%
                           </span>
 
@@ -864,7 +870,7 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
                             />
                           </div>
 
-                          <span className="text-[10px] font-mono text-slate-500 mt-1">
+                          <span className="text-[11px] font-mono text-slate-500 mt-1">
                             #{attemptNumber}
                           </span>
                         </div>
@@ -901,6 +907,7 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
         title="Subject Breakdown"
         subtitle="Average score by subject & top subtopics"
         badge={`${topicMasteryList.length} ${topicMasteryList.length === 1 ? 'subject' : 'subjects'}`}
+        grouped
       >
       <div className="portal-card p-5 sm:p-6 space-y-4">
           <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
@@ -1053,6 +1060,7 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
           )}
       </div>
       </MobileCollapsibleSection>
+      </div>
 
       {/* Sleek Horizontal Quick Practice Strip (Balanced Full-Width Row) */}
       {quizzes.length > 0 && (
@@ -1187,7 +1195,7 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         <span className="font-mono font-bold text-slate-800">{st.avgSeconds}s/Q</span>
-                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
+                        <span className={`px-1.5 py-0.5 rounded text-[11px] font-bold uppercase ${
                           st.speedTag === 'Slow'
                             ? 'bg-rose-50 text-rose-700 border border-rose-200'
                             : st.speedTag === 'Optimal'
@@ -1475,7 +1483,7 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => setReviewAttempt(attempt)}
-                                    className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs flex items-center gap-1 transition-colors cursor-pointer"
+                                    className="px-2.5 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-semibold text-xs flex items-center gap-1 transition-colors cursor-pointer"
                                   >
                                     <Eye className="w-3.5 h-3.5" />
                                     <span>Review</span>
@@ -1519,7 +1527,7 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
                             onClick={() => setAttemptPage(p)}
                             className={`w-7 h-7 rounded-md font-mono text-xs font-semibold cursor-pointer ${
                               p === safeAttemptPage
-                                ? 'bg-slate-900 text-white'
+                                ? 'bg-blue-700 text-white'
                                 : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
                             }`}
                           >

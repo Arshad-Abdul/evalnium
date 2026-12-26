@@ -180,7 +180,7 @@ export const RevisionHubModal: React.FC<RevisionHubModalProps> = ({ isOpen, onCl
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 sm:backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto">
-      <div className="bg-white max-w-3xl w-full p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-2xl space-y-4 sm:space-y-6 my-auto max-h-[88dvh] sm:max-h-[90dvh] flex flex-col">
+      <div className="bg-white max-w-3xl w-full p-4 sm:p-6 rounded-xl border border-slate-200 shadow-2xl space-y-4 sm:space-y-6 my-auto max-h-[88dvh] sm:max-h-[90dvh] flex flex-col">
         
         <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3 sm:pb-4">
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -226,7 +226,7 @@ export const RevisionHubModal: React.FC<RevisionHubModalProps> = ({ isOpen, onCl
                     <span className="text-[11px] font-bold text-slate-900 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
                       📚 {entry.quizTitle || 'Practice Exam'}
                     </span>
-                    <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-100">
+                    <span className="text-[11px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-100">
                       {q.topic || 'General Topic'}
                     </span>
                   </div>
@@ -328,7 +328,7 @@ export const RevisionHubModal: React.FC<RevisionHubModalProps> = ({ isOpen, onCl
                           : 'bg-slate-50 border-slate-200 text-slate-700'
                       }`}
                     >
-                      <span className={`w-5 h-5 rounded text-[10px] font-mono font-bold flex items-center justify-center ${
+                      <span className={`w-5 h-5 rounded text-[11px] font-mono font-bold flex items-center justify-center ${
                         isCorrectOptionId(q, opt.id) ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-700'
                       }`}>
                         {opt.id}

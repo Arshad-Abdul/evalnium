@@ -115,7 +115,7 @@ export const QuickSearchPalette: React.FC<QuickSearchPaletteProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-xl bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[78vh]"
+        className="w-full max-w-xl bg-white border border-slate-200 rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[78vh]"
       >
         {/* Search Input */}
         <div className="flex items-center gap-2.5 px-4 py-3 border-b border-slate-200">
@@ -128,7 +128,7 @@ export const QuickSearchPalette: React.FC<QuickSearchPaletteProps> = ({
             placeholder="Jump to any Mock Test, LIS Job, Subtopic, or Resource..."
             className="flex-1 bg-transparent border-none text-sm text-slate-900 placeholder-slate-400 focus:outline-none"
           />
-          <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-mono text-slate-500">
+          <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[11px] font-mono text-slate-500">
             ESC
           </kbd>
           <button
@@ -200,7 +200,7 @@ export const QuickSearchPalette: React.FC<QuickSearchPaletteProps> = ({
                   >
                     <Tag className="w-3 h-3 text-slate-400" />
                     <span>{st.subtopic}</span>
-                    <span className="font-mono text-[10px] text-slate-400">{st.count}</span>
+                    <span className="font-mono text-[11px] text-slate-400">{st.count}</span>
                   </button>
                 ))}
               </div>

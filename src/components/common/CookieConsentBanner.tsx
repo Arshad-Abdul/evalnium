@@ -41,7 +41,7 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
       aria-label="Cookie consent banner"
       className="fixed bottom-3 sm:bottom-4 left-3 right-3 sm:left-auto sm:right-4 sm:max-w-md z-[100] animate-in slide-in-from-bottom-5 duration-300"
     >
-      <div className="bg-slate-900/95 backdrop-blur-md text-white p-4 rounded-2xl border border-slate-700/80 shadow-2xl flex flex-col gap-3">
+      <div className="bg-slate-900/95 backdrop-blur-md text-white p-4 rounded-xl border border-slate-700/80 shadow-2xl flex flex-col gap-3">
         <div className="flex items-start gap-3">
           <div className="w-8 h-8 rounded-xl bg-indigo-500/20 border border-indigo-400/30 text-indigo-400 flex items-center justify-center shrink-0">
             <Cookie className="w-4 h-4" />
@@ -87,7 +87,7 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
           <button
             type="button"
             onClick={handleAccept}
-            className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs transition-colors cursor-pointer shadow-xs"
+            className="px-3.5 py-1.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs transition-colors cursor-pointer shadow-xs"
           >
             Got it, Accept
           </button>

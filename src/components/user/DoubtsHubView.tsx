@@ -572,12 +572,12 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
                       </span>
                     )}
                     {thread.hasAdminReply ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
                         <CheckCircle2 className="w-3 h-3 text-emerald-600" />
                         <span>Admin Replied</span>
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
                         <Clock className="w-3 h-3 text-amber-600" />
                         <span>Pending Admin Reply</span>
                       </span>
@@ -707,28 +707,28 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
                             </span>
 
                             {isOfficialAdmin ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
                                 <ShieldCheck className="w-3 h-3 text-emerald-400" />
                                 <span>Verified Admin Solution</span>
                               </span>
                             ) : isOriginal ? (
-                              <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[9px] font-bold bg-indigo-100 text-indigo-800 border border-indigo-200">
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[11px] font-bold bg-indigo-100 text-indigo-800 border border-indigo-200">
                                 <span>❓ Question Author</span>
                               </span>
                             ) : (
-                              <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                              <span className="px-1.5 py-0.2 rounded text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
                                 Student Reply
                               </span>
                             )}
 
                             {isMyComment && !isOfficialAdmin && (
-                              <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-blue-100 text-blue-800 border border-blue-200">
+                              <span className="px-1.5 py-0.2 rounded text-[11px] font-bold bg-blue-100 text-blue-800 border border-blue-200">
                                 You
                               </span>
                             )}
 
                             {item.isPinned && (
-                              <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[11px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
                                 <Pin className="w-2.5 h-2.5" />
                                 <span>Pinned</span>
                               </span>
@@ -736,7 +736,7 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
                           </div>
 
                           <div className="flex items-center gap-2">
-                            <span className={`text-[10px] font-mono ${isOfficialAdmin ? 'text-slate-400' : 'text-slate-400'}`}>
+                            <span className={`text-[11px] font-mono ${isOfficialAdmin ? 'text-slate-400' : 'text-slate-400'}`}>
                               {new Date(item.createdAt).toLocaleDateString([], {
                                 month: 'short',
                                 day: 'numeric',
@@ -744,7 +744,7 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
                                 minute: '2-digit',
                               })}
                               {item.updatedAt && (
-                                <span className={`ml-1 text-[9px] italic ${isOfficialAdmin ? 'text-emerald-400 font-sans' : 'text-indigo-500 font-sans'}`}>
+                                <span className={`ml-1 text-[11px] italic ${isOfficialAdmin ? 'text-emerald-400 font-sans' : 'text-indigo-500 font-sans'}`}>
                                   (edited)
                                 </span>
                               )}
@@ -795,7 +795,7 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
                                 <Edit3 className="w-3 h-3" />
                                 Edit Comment
                               </span>
-                              <span className="text-[10px] text-slate-400 font-normal">Ctrl+Enter to save</span>
+                              <span className="text-[11px] text-slate-400 font-normal">Ctrl+Enter to save</span>
                             </div>
                             <textarea
                               value={editCommentText}
@@ -825,7 +825,7 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
                                 type="button"
                                 onClick={() => handleSaveEditComment(item.id)}
                                 disabled={savingCommentEdit || !editCommentText.trim()}
-                                className="px-2.5 py-0.5 text-xs font-semibold rounded bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer flex items-center gap-1 disabled:opacity-50"
+                                className="px-2.5 py-0.5 text-xs font-semibold rounded bg-blue-700 hover:bg-blue-800 text-white cursor-pointer flex items-center gap-1 disabled:opacity-50"
                               >
                                 {savingCommentEdit ? (
                                   <>
@@ -945,7 +945,7 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
                       <button
                         type="button"
                         onClick={onRequireAuth}
-                        className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition-colors cursor-pointer shrink-0 shadow-2xs"
+                        className="px-3.5 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs transition-colors cursor-pointer shrink-0 shadow-2xs"
                       >
                         Sign In to Reply
                       </button>
@@ -969,7 +969,7 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
                               return updated;
                             });
                           }}
-                          className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-slate-900 text-white flex items-center justify-center text-[10px] hover:bg-rose-600 transition-colors cursor-pointer"
+                          className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-slate-900 text-white flex items-center justify-center text-[11px] hover:bg-rose-600 transition-colors cursor-pointer"
                         >
                           <X className="w-2.5 h-2.5" />
                         </button>
@@ -1014,7 +1014,7 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
                           submittingThreadKey === thread.key ||
                           (!attachedImageForThread && !(replyInputMap[thread.key] || '').trim())
                         }
-                        className="px-3 sm:px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white rounded-lg text-xs font-bold flex items-center gap-1 whitespace-nowrap transition-all cursor-pointer shrink-0 shadow-2xs"
+                        className="px-3 sm:px-3.5 py-1.5 bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white rounded-lg text-xs font-bold flex items-center gap-1 whitespace-nowrap transition-all cursor-pointer shrink-0 shadow-2xs"
                       >
                         <Send className="w-3 h-3 shrink-0" />
                         <span>{submittingThreadKey === thread.key ? 'Posting...' : 'Reply'}</span>
@@ -1031,7 +1031,7 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
       {/* Ask a New Doubt Modal */}
       {showNewDoubtModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto">
-          <div className="bg-white max-w-lg w-full rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 my-auto max-h-[88dvh] sm:max-h-[90dvh] overflow-y-auto">
+          <div className="bg-white max-w-lg w-full rounded-xl border border-slate-200 p-4 sm:p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 my-auto max-h-[88dvh] sm:max-h-[90dvh] overflow-y-auto">
             <div className="flex items-center justify-between gap-2.5 pb-2 border-b border-slate-100">
               <div className="flex items-center gap-2 min-w-0 flex-1">
                 <MessageSquare className="w-5 h-5 text-indigo-600 shrink-0" />
@@ -1121,7 +1121,7 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setNewDoubtImage(null)}
-                        className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-slate-900 text-white flex items-center justify-center text-[10px] hover:bg-rose-600 transition-colors cursor-pointer"
+                        className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-slate-900 text-white flex items-center justify-center text-[11px] hover:bg-rose-600 transition-colors cursor-pointer"
                       >
                         <X className="w-2.5 h-2.5" />
                       </button>
@@ -1141,7 +1141,7 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
                 <button
                   type="submit"
                   disabled={submittingNewDoubt || (!newDoubtComment.trim() && !newDoubtImage)}
-                  className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold flex items-center gap-1.5 cursor-pointer shadow-xs"
+                  className="px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white font-bold flex items-center gap-1.5 cursor-pointer shadow-xs"
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>{submittingNewDoubt ? 'Posting...' : 'Post Doubt'}</span>

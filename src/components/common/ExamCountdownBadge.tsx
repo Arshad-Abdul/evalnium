@@ -64,7 +64,7 @@ const ExamCountdownBadgeInner: React.FC<{ quiz: Quiz; compact?: boolean }> = ({ 
           <span>LIVE NOW</span>
         </div>
         <div className="flex items-center gap-1 text-[11px] font-semibold text-rose-800 shrink-0">
-          <span className="font-sans text-[10px] text-rose-600">Ends in:</span>
+          <span className="font-sans text-[11px] text-rose-600">Ends in:</span>
           <span className="font-bold tracking-tight tabular-nums text-rose-950 bg-rose-100/80 px-1.5 py-0.5 rounded border border-rose-300/60">
             {endCountdown.formatted}
           </span>

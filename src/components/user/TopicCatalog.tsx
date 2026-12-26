@@ -645,7 +645,7 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
             <div className="w-full sm:w-56 h-1.5 rounded-full bg-slate-100 overflow-hidden">
               <div
                 className={`h-full rounded-full transition-all duration-300 ${
-                  folderProgressPct === 100 ? 'bg-emerald-500' : 'bg-indigo-600'
+                  folderProgressPct === 100 ? 'bg-emerald-500' : 'bg-blue-700'
                 }`}
                 style={{ width: `${folderProgressPct}%` }}
               />
@@ -705,7 +705,7 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
                     <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800">
                       {displaySettings.liveContestsHeading}
                     </h2>
-                    <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 font-mono text-[10px] font-semibold">
+                    <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 font-mono text-[11px] font-semibold">
                       {liveAndUpcomingContests.length}
                     </span>
                   </div>
@@ -721,7 +721,7 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
                       >
                         <div className="space-y-1.5 min-w-0">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide border ${
+                            <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-bold uppercase tracking-wide border ${
                               isLive
                                 ? 'bg-rose-50 text-rose-700 border-rose-200'
                                 : 'bg-indigo-50 text-indigo-700 border-indigo-200'
@@ -782,7 +782,7 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
                     <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700">
                       {displaySettings.recentQuizzesHeading}
                     </h2>
-                    <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 font-mono text-[10px] font-semibold">
+                    <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 font-mono text-[11px] font-semibold">
                       {recentlyAddedQuizzes.length}
                     </span>
                   </div>
@@ -807,7 +807,7 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
                         <div className="space-y-1.5 min-w-0">
                           <div className="flex items-center justify-between gap-2 text-[10.5px]">
                             <div className="flex items-center gap-1.5 min-w-0">
-                              <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold uppercase tracking-wide text-[9.5px] shrink-0">
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold uppercase tracking-wide text-[11px] shrink-0">
                                 New
                               </span>
                               <span className="text-slate-500 font-medium truncate">{catName}</span>
@@ -955,10 +955,10 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
               <div className={`portal-card relative overflow-hidden border-l-4 ${fAccent.leftStripClass} bg-gradient-to-r from-indigo-50/45 via-white to-white p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4`}>
                 <div className="min-w-0 flex-1 space-y-2">
                   <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md font-bold uppercase tracking-wider text-[10px] border ${
+                    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md font-bold uppercase tracking-wider text-[11px] border ${
                       isLiveNow
                         ? 'bg-rose-50 text-rose-700 border-rose-200'
-                        : 'bg-indigo-600 text-white border-indigo-600'
+                        : 'bg-blue-700 text-white border-indigo-600'
                     }`}>
                       {isLiveNow ? 'Live Now' : 'Latest Release'}
                     </span>
@@ -1211,7 +1211,7 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
                             {bestAttempt.percentage}%
                           </span>
                         ) : currentUser ? (
-                          <span className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded border border-slate-200/80 bg-slate-50 text-[10px] font-medium text-slate-500">
+                          <span className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded border border-slate-200/80 bg-slate-50 text-[11px] font-medium text-slate-500">
                             Not Attempted
                           </span>
                         ) : null}
@@ -1275,7 +1275,7 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
                         {Number(quiz.passingPercentage) > 0 ? (
                           <span>Pass {quiz.passingPercentage}%</span>
                         ) : (
-                          <span className="text-emerald-700 bg-emerald-50 border border-emerald-200/60 font-semibold px-1.5 py-0.5 rounded text-[10px]">
+                          <span className="text-emerald-700 bg-emerald-50 border border-emerald-200/60 font-semibold px-1.5 py-0.5 rounded text-[11px]">
                             No Cutoff
                           </span>
                         )}
@@ -1503,7 +1503,7 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
               <button
                 type="button"
                 onClick={() => setShowHistoryModal(false)}
-                className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs transition-colors cursor-pointer"
+                className="px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-semibold text-xs transition-colors cursor-pointer"
               >
                 Close
               </button>

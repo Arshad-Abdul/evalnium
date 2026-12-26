@@ -1047,7 +1047,7 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
 
       {/* Anti-Cheating Tab Switch Warning Banner */}
       {showAntiCheatWarning && (
-        <div className="bg-rose-600 text-white p-3 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 text-xs font-bold shadow-lg animate-bounce">
+        <div className="bg-rose-600 text-white p-3 rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 text-xs font-bold shadow-lg animate-bounce">
           <div className="flex items-center space-x-2 min-w-0 flex-1">
             <AlertTriangle className="w-5 h-5 text-yellow-300 flex-shrink-0" />
             <span className="break-words">
@@ -1065,7 +1065,7 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
 
       {/* Section Transition Toast — shown when a section auto-expires and moves to next */}
       {sectionTransitionMsg && (
-        <div className="bg-indigo-700 text-white p-3 rounded-2xl flex items-center space-x-2 text-xs font-bold shadow-xl border border-indigo-500 animate-pulse">
+        <div className="bg-blue-800 text-white p-3 rounded-xl flex items-center space-x-2 text-xs font-bold shadow-xl border border-indigo-500 animate-pulse">
           <Clock className="w-4 h-4 text-yellow-300 flex-shrink-0" />
           <span>{sectionTransitionMsg}</span>
         </div>
@@ -1073,7 +1073,7 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
 
       {/* Section Tabs Bar */}
       {quiz.timingMode === 'sectional' && quiz.sectionalConfig && quiz.sectionalConfig.length > 0 && (
-        <div className="flex items-center space-x-2 bg-slate-900 text-white p-2.5 rounded-2xl border border-slate-800 overflow-x-auto">
+        <div className="flex items-center space-x-2 bg-slate-900 text-white p-2.5 rounded-xl border border-slate-800 overflow-x-auto">
           <span className="text-xs font-bold text-slate-400 px-2 uppercase font-mono flex-shrink-0">Paper Sections:</span>
           {quiz.sectionalConfig!.map((sec, idx) => {
             const boundary = sectionBoundaries[idx];
@@ -1110,7 +1110,7 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
       {examViewMode === 'single' ? (
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 items-start">
           {/* Question Box */}
-          <div className="lg:col-span-3 bg-white p-5 sm:p-8 rounded-2xl border border-slate-200 shadow-xs flex flex-col space-y-6 relative overflow-hidden">
+          <div className="lg:col-span-3 bg-white p-5 sm:p-8 rounded-xl border border-slate-200 shadow-xs flex flex-col space-y-6 relative overflow-hidden">
             {/* Dynamic Anti-Leak Forensic Watermark (z-20 above card background) */}
             {quiz.enableWatermark !== false && (
               <ForensicWatermark
@@ -1122,7 +1122,7 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
 
             {/* Snipping Tool / Window Blur Privacy Shield */}
             {isWindowBlurred && quiz.preventScreenshot !== false && (
-              <div className="absolute inset-0 z-40 bg-slate-950/80 backdrop-blur-md rounded-2xl flex flex-col items-center justify-center p-6 text-center text-white space-y-3">
+              <div className="absolute inset-0 z-40 bg-slate-950/80 backdrop-blur-md rounded-xl flex flex-col items-center justify-center p-6 text-center text-white space-y-3">
                 <div className="w-12 h-12 rounded-full bg-amber-500/20 border border-amber-400/40 flex items-center justify-center">
                   <ShieldAlert className="w-6 h-6 text-amber-400 animate-pulse" />
                 </div>
@@ -1271,7 +1271,7 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
         /* All Questions Per Screen View */
         <div className="space-y-6">
           {activeQuestions.map((q, idx) => (
-            <div key={q.id} className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-xs">
+            <div key={q.id} className="bg-white p-6 sm:p-8 rounded-xl border border-slate-200 shadow-xs">
               <QuestionCard
                 question={q}
                 questionIndex={idx}
@@ -1303,7 +1303,7 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
       {/* Confirmation Submit Modal */}
       {showSubmitModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 sm:backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto">
-          <div className="bg-white max-w-md w-full p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-2xl space-y-4 sm:space-y-5 my-auto max-h-[88dvh] sm:max-h-[90dvh] overflow-y-auto">
+          <div className="bg-white max-w-md w-full p-4 sm:p-6 rounded-xl border border-slate-200 shadow-2xl space-y-4 sm:space-y-5 my-auto max-h-[88dvh] sm:max-h-[90dvh] overflow-y-auto">
             <div className="flex items-center space-x-3 text-amber-600">
               <AlertTriangle className="w-6 h-6 shrink-0" />
               <h3 className="text-base sm:text-lg font-bold text-slate-900">Confirm Exam Submission?</h3>
@@ -1356,8 +1356,8 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
       {/* Full-Screen Submitting & Grading Overlay — prevents accidental double-submit */}
       {isSubmitting && (
         <div className="fixed inset-0 z-[80] bg-slate-900/70 sm:backdrop-blur-xs flex items-center justify-center p-4" role="alertdialog" aria-live="assertive">
-          <div className="bg-white max-w-sm w-full p-6 rounded-2xl border border-slate-200 shadow-2xl text-center space-y-3">
-            <div className="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center mx-auto">
+          <div className="bg-white max-w-sm w-full p-6 rounded-xl border border-slate-200 shadow-2xl text-center space-y-3">
+            <div className="w-12 h-12 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center mx-auto">
               <Loader2 className="w-6 h-6 text-emerald-600 animate-spin" />
             </div>
             <h3 className="text-base font-bold text-slate-900">Submitting Your Exam...</h3>
@@ -1371,7 +1371,7 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
       {/* Back Button / Exit Examination Confirmation Modal */}
       {showExitPromptModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 sm:backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-          <div className="bg-white max-w-md w-full p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-2xl space-y-4 my-auto animate-in fade-in duration-150">
+          <div className="bg-white max-w-md w-full p-5 sm:p-6 rounded-xl border border-slate-200 shadow-2xl space-y-4 my-auto animate-in fade-in duration-150">
             <div className="w-11 h-11 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 mx-auto">
               <ShieldAlert className="w-5 h-5 shrink-0" />
             </div>
@@ -1410,7 +1410,7 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
                 type="button"
                 disabled={isSubmitting}
                 onClick={() => setShowExitPromptModal(false)}
-                className="w-full sm:w-1/2 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-semibold text-xs shadow-xs transition-colors cursor-pointer"
+                className="w-full sm:w-1/2 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white font-semibold text-xs shadow-xs transition-colors cursor-pointer"
               >
                 Return to Examination
               </button>

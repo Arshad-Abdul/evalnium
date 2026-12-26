@@ -223,7 +223,7 @@ export const StudyConsistencyHeatmap: React.FC = () => {
               type="button"
               onClick={() => { setSelectedRange('last365'); setSelectedDay(null); }}
               className={`px-2 py-0.5 rounded text-[11px] font-semibold cursor-pointer ${
-                selectedRange === 'last365' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
+                selectedRange === 'last365' ? 'bg-blue-700 text-white' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               Last 12m
@@ -234,7 +234,7 @@ export const StudyConsistencyHeatmap: React.FC = () => {
                 type="button"
                 onClick={() => { setSelectedRange(yr); setSelectedDay(null); }}
                 className={`px-2 py-0.5 rounded text-[11px] font-semibold cursor-pointer ${
-                  selectedRange === yr ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
+                  selectedRange === yr ? 'bg-blue-700 text-white' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 {yr}
@@ -272,7 +272,7 @@ export const StudyConsistencyHeatmap: React.FC = () => {
 
           {/* Weekday Labels + 53-Column Square Matrix */}
           <div className="flex items-stretch">
-            <div className="w-8 shrink-0 grid grid-rows-7 gap-[3px] text-[10px] text-slate-500 pr-1.5 select-none">
+            <div className="w-8 shrink-0 grid grid-rows-7 gap-[3px] text-[11px] text-slate-500 pr-1.5 select-none">
               <span />
               <span className="flex items-center">Mon</span>
               <span />

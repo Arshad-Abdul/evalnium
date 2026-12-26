@@ -428,7 +428,7 @@ export const DailyQuestionCard: React.FC<DailyQuestionCardProps> = ({ placement,
                     onClick={() => setActiveIndex(idx)}
                     className={`w-6 h-6 rounded-md font-mono text-[10.5px] font-bold border transition-colors cursor-pointer ${
                       isCur
-                        ? 'bg-slate-900 text-white border-slate-900'
+                        ? 'bg-blue-700 text-white border-blue-700'
                         : ans
                           ? ans.isCorrect
                             ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
@@ -516,7 +516,7 @@ export const DailyQuestionCard: React.FC<DailyQuestionCardProps> = ({ placement,
 
               <div className="flex items-center gap-1.5 shrink-0">
                 {optPct !== null && (
-                  <span className="font-mono text-[10px] text-slate-500">{optPct}%</span>
+                  <span className="font-mono text-[11px] text-slate-500">{optPct}%</span>
                 )}
                 {isCorrectOpt && <CheckCircle2 className="w-4 h-4 text-emerald-600" />}
                 {isWrongSelected && <XCircle className="w-4 h-4 text-rose-600" />}
@@ -556,7 +556,7 @@ export const DailyQuestionCard: React.FC<DailyQuestionCardProps> = ({ placement,
                   <button
                     type="button"
                     onClick={handleDismissToday}
-                    className="px-2.5 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold cursor-pointer"
+                    className="px-2.5 py-0.5 rounded bg-blue-700 hover:bg-blue-800 text-white text-[11px] font-semibold cursor-pointer"
                   >
                     Done &amp; Hide
                   </button>
@@ -575,7 +575,7 @@ export const DailyQuestionCard: React.FC<DailyQuestionCardProps> = ({ placement,
               <button
                 type="button"
                 onClick={onRequireAuth}
-                className="px-2.5 py-1 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold transition-colors cursor-pointer shrink-0"
+                className="px-2.5 py-1 rounded-md bg-blue-700 hover:bg-blue-800 text-white text-[11px] font-bold transition-colors cursor-pointer shrink-0"
               >
                 Sign In Free
               </button>
@@ -652,7 +652,7 @@ export const DailyQuestionCard: React.FC<DailyQuestionCardProps> = ({ placement,
                 type="button"
                 disabled={activeIndex >= items.length - 1}
                 onClick={() => setActiveIndex((i) => Math.min(items.length - 1, i + 1))}
-                className="px-2 py-1 rounded-md bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-semibold inline-flex items-center gap-0.5 cursor-pointer"
+                className="px-2 py-1 rounded-md bg-blue-700 hover:bg-blue-800 disabled:opacity-40 text-white font-semibold inline-flex items-center gap-0.5 cursor-pointer"
               >
                 <span>Next</span>
                 <ChevronRight className="w-3.5 h-3.5" />

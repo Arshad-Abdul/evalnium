@@ -247,7 +247,7 @@ export const LegalPolicyModal: React.FC<LegalPolicyModalProps> = ({ docType, onC
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs transition-colors cursor-pointer"
+            className="px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-semibold text-xs transition-colors cursor-pointer"
           >
             Close
           </button>

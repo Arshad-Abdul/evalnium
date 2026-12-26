@@ -128,7 +128,7 @@ export const QuestionPalette: React.FC<QuestionPaletteProps> = ({
               return (
                 <div key={boundary.section.id || sIdx} className="space-y-1.5">
                   {/* Section Title Header */}
-                  <div className={`flex items-center justify-between px-1 py-0.5 rounded text-[10px] font-mono font-semibold uppercase tracking-wider ${isCurrentSec
+                  <div className={`flex items-center justify-between px-1 py-0.5 rounded text-[11px] font-mono font-semibold uppercase tracking-wider ${isCurrentSec
                       ? 'text-blue-700 bg-blue-50 border border-blue-200'
                       : 'text-slate-500 bg-slate-50 border border-slate-200'
                     }`}>
@@ -142,7 +142,7 @@ export const QuestionPalette: React.FC<QuestionPaletteProps> = ({
                       )}
                       <span className="truncate max-w-[120px]">{boundary.section.sectionName}</span>
                     </div>
-                    <span className="text-[9px] text-slate-400">
+                    <span className="text-[11px] text-slate-400">
                       Q{boundary.start + 1}–Q{boundary.end}
                     </span>
                   </div>
@@ -169,12 +169,12 @@ export const QuestionPalette: React.FC<QuestionPaletteProps> = ({
       <div className="pt-3 border-t border-slate-100 space-y-2">
         <button
           onClick={onOpenSubmitModal}
-          className="w-full py-2 rounded bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs shadow-xs flex items-center justify-center space-x-1.5 transition-colors"
+          className="w-full py-2 rounded bg-blue-700 hover:bg-blue-800 text-white font-semibold text-xs shadow-xs flex items-center justify-center space-x-1.5 transition-colors"
         >
           <Send className="w-3.5 h-3.5 text-blue-400" />
           <span>Submit Examination Paper</span>
         </button>
-        <p className="text-[10px] text-slate-400 text-center font-mono">
+        <p className="text-[11px] text-slate-400 text-center font-mono">
           Keyboard: [1-4 / A-D] Choice • [➔] Next • [M] Review
         </p>
       </div>

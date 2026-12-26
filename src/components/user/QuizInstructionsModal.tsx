@@ -123,7 +123,7 @@ export const QuizInstructionsModal: React.FC<QuizInstructionsModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 sm:backdrop-blur-[2px] flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto">
-      <div className="bg-white max-w-3xl w-full p-4 sm:p-6 rounded-2xl border border-slate-200 space-y-3 sm:space-y-5 shadow-2xl my-auto max-h-[88dvh] sm:max-h-[90dvh] flex flex-col">
+      <div className="bg-white max-w-3xl w-full p-4 sm:p-6 rounded-xl border border-slate-200 space-y-3 sm:space-y-5 shadow-2xl my-auto max-h-[88dvh] sm:max-h-[90dvh] flex flex-col">
         
         {/* Header - 100% Mobile Responsive Layout */}
         <div className="border-b border-slate-100 pb-3 sm:pb-4 space-y-2.5 sm:space-y-3 shrink-0">
@@ -152,7 +152,7 @@ export const QuizInstructionsModal: React.FC<QuizInstructionsModalProps> = ({
                   {quiz.title}
                 </h2>
                 <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500 mt-1">
-                  <span className={`inline-flex items-center font-mono font-bold tracking-wider uppercase border text-[10px] px-1.5 py-0.2 rounded shadow-2xs shrink-0 select-none ${typeInfo.badgeColorClass}`}>
+                  <span className={`inline-flex items-center font-mono font-bold tracking-wider uppercase border text-[11px] px-1.5 py-0.2 rounded shadow-2xs shrink-0 select-none ${typeInfo.badgeColorClass}`}>
                     {typeInfo.shortBadge}
                   </span>
                   <span className="font-semibold text-slate-700 text-[11px]">{typeInfo.label}</span>
@@ -207,7 +207,7 @@ export const QuizInstructionsModal: React.FC<QuizInstructionsModalProps> = ({
               <button
                 type="button"
                 onClick={() => onRequireAuth?.()}
-                className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shrink-0 transition-colors cursor-pointer whitespace-nowrap"
+                className="px-3 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs shrink-0 transition-colors cursor-pointer whitespace-nowrap"
               >
                 Sign In
               </button>
@@ -513,7 +513,7 @@ export const QuizInstructionsModal: React.FC<QuizInstructionsModalProps> = ({
                     <span className="text-sm font-bold text-slate-900 truncate">
                       {currentUser.name}
                     </span>
-                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/80 px-2 py-0.5 rounded-full">
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/80 px-2 py-0.5 rounded-full">
                       <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Verified Candidate Profile
                     </span>
                   </div>
@@ -526,10 +526,10 @@ export const QuizInstructionsModal: React.FC<QuizInstructionsModalProps> = ({
                 </div>
               </div>
               <div className="text-right shrink-0 hidden sm:block">
-                <span className="text-[10px] font-semibold text-indigo-700 bg-white border border-indigo-200 px-2 py-0.5 rounded-md shadow-2xs inline-block">
+                <span className="text-[11px] font-semibold text-indigo-700 bg-white border border-indigo-200 px-2 py-0.5 rounded-md shadow-2xs inline-block">
                   Account Linked
                 </span>
-                <p className="text-[10px] text-slate-400 mt-0.5">Scorecard & Rank Saved</p>
+                <p className="text-[11px] text-slate-400 mt-0.5">Scorecard & Rank Saved</p>
               </div>
             </div>
           ) : (
@@ -543,7 +543,7 @@ export const QuizInstructionsModal: React.FC<QuizInstructionsModalProps> = ({
                 onClick={() => {
                   onRequireAuth?.();
                 }}
-                className="w-full sm:w-auto px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shrink-0 transition-colors cursor-pointer text-center"
+                className="w-full sm:w-auto px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs shrink-0 transition-colors cursor-pointer text-center"
               >
                 Sign In Now
               </button>
@@ -573,7 +573,7 @@ export const QuizInstructionsModal: React.FC<QuizInstructionsModalProps> = ({
             type="button"
             disabled={isStarting || (Boolean(currentUser) && (isLockedBeforeStart || isContestEnded || isAttemptLimitReached))}
             onClick={handlePrimaryAction}
-            className="flex-[2] min-h-[42px] py-2.5 px-3 sm:px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer text-center"
+            className="flex-[2] min-h-[42px] py-2.5 px-3 sm:px-4 rounded-xl bg-blue-700 hover:bg-blue-800 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer text-center"
           >
             {isStarting ? (
               <>

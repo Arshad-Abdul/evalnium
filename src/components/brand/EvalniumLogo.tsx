@@ -37,8 +37,8 @@ export const EvalniumLogo: React.FC<EvalniumLogoProps> = ({
   }[size];
 
   const subtextSizes = {
-    sm: 'text-[9.5px]',
-    md: 'text-[10px]',
+    sm: 'text-[11px]',
+    md: 'text-[11px]',
     lg: 'text-xs',
     xl: 'text-xs',
   }[size];

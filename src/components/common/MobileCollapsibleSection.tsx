@@ -6,6 +6,7 @@ interface MobileCollapsibleSectionProps {
   subtitle?: string;
   badge?: string;
   defaultOpenMobile?: boolean;
+  grouped?: boolean;
   children: React.ReactNode;
 }
 
@@ -19,6 +20,7 @@ export const MobileCollapsibleSection: React.FC<MobileCollapsibleSectionProps> =
   subtitle,
   badge,
   defaultOpenMobile = false,
+  grouped = false,
   children,
 }) => {
   const [openMobile, setOpenMobile] = useState(defaultOpenMobile);
@@ -31,15 +33,21 @@ export const MobileCollapsibleSection: React.FC<MobileCollapsibleSectionProps> =
           type="button"
           onClick={() => setOpenMobile((v) => !v)}
           aria-expanded={openMobile}
-          className={`w-full bg-white border border-slate-200 px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-left active:bg-slate-50 cursor-pointer transition-colors ${
-            openMobile ? 'rounded-t-xl border-b-slate-100' : 'rounded-xl'
+          className={`w-full bg-white px-3.5 py-3 flex items-center justify-between gap-2.5 text-left active:bg-slate-50 cursor-pointer transition-colors ${
+            grouped
+              ? openMobile
+                ? 'border-b border-slate-100 bg-slate-50/50'
+                : ''
+              : openMobile
+                ? 'border border-slate-200 rounded-t-xl border-b-slate-100'
+                : 'border border-slate-200 rounded-xl'
           }`}
         >
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 min-w-0">
               <span className="text-[13.5px] font-semibold text-slate-900 truncate">{title}</span>
               {badge && (
-                <span className="px-1.5 py-0.5 rounded-md bg-slate-100 border border-slate-200/80 text-[10.5px] font-medium text-slate-600 shrink-0">
+                <span className="px-1.5 py-0.5 rounded-md bg-slate-100 border border-slate-200/80 text-[11px] font-medium text-slate-600 shrink-0">
                   {badge}
                 </span>
               )}
@@ -59,7 +67,9 @@ export const MobileCollapsibleSection: React.FC<MobileCollapsibleSectionProps> =
       <div
         className={
           openMobile
-            ? 'block [&>.portal-card]:rounded-t-none [&>.portal-card]:border-t-0 sm:[&>.portal-card]:rounded-xl sm:[&>.portal-card]:border-t'
+            ? grouped
+              ? 'block [&>.portal-card]:rounded-none [&>.portal-card]:border-0 sm:[&>.portal-card]:rounded-xl sm:[&>.portal-card]:border'
+              : 'block [&>.portal-card]:rounded-t-none [&>.portal-card]:border-t-0 sm:[&>.portal-card]:rounded-xl sm:[&>.portal-card]:border-t'
             : 'hidden sm:block'
         }
       >

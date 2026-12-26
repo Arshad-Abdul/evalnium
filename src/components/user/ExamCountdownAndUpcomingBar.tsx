@@ -144,7 +144,7 @@ export const ExamCountdownWidget: React.FC = () => {
           <button
             type="submit"
             disabled={saving}
-            className="px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+            className="px-4 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
           >
             {saving ? 'Saving...' : 'Save Target'}
           </button>
@@ -156,7 +156,7 @@ export const ExamCountdownWidget: React.FC = () => {
         {globals.map((g) => (
           <div key={g.id} className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-blue-700">{g.examCode || 'Official Exam'}</div>
+              <div className="text-[11px] font-bold uppercase tracking-wider text-blue-700">{g.examCode || 'Official Exam'}</div>
               <div className="text-xs font-bold text-slate-900 truncate" title={g.title}>{g.title}</div>
               <div className="text-[11px] font-mono text-slate-500 mt-0.5">{g.targetDate}</div>
             </div>
@@ -164,7 +164,7 @@ export const ExamCountdownWidget: React.FC = () => {
               <div className="text-lg font-extrabold font-mono text-slate-900 leading-none">
                 {g.daysLeft !== null ? (g.daysLeft >= 0 ? g.daysLeft : 0) : '—'}
               </div>
-              <div className="text-[10px] font-semibold uppercase text-slate-500 mt-0.5">
+              <div className="text-[11px] font-semibold uppercase text-slate-500 mt-0.5">
                 {g.daysLeft !== null && g.daysLeft < 0 ? 'Completed' : 'Days Left'}
               </div>
             </div>
@@ -175,9 +175,9 @@ export const ExamCountdownWidget: React.FC = () => {
           <div key={c.id} className="p-3.5 rounded-xl bg-blue-50/50 border border-blue-200 flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-700">My Target</span>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">My Target</span>
                 {!c.isApproved && (
-                  <span className="text-[9.5px] font-bold px-1.5 py-0.2 rounded bg-amber-100 text-amber-800">Pending</span>
+                  <span className="text-[11px] font-bold px-1.5 py-0.2 rounded bg-amber-100 text-amber-800">Pending</span>
                 )}
               </div>
               <div className="text-xs font-bold text-slate-900 truncate" title={c.title}>{c.title}</div>
@@ -188,7 +188,7 @@ export const ExamCountdownWidget: React.FC = () => {
                 <div className="text-lg font-extrabold font-mono text-blue-800 leading-none">
                   {c.daysLeft !== null ? (c.daysLeft >= 0 ? c.daysLeft : 0) : '—'}
                 </div>
-                <div className="text-[10px] font-semibold uppercase text-blue-700 mt-0.5">Days Left</div>
+                <div className="text-[11px] font-semibold uppercase text-blue-700 mt-0.5">Days Left</div>
               </div>
               <button
                 type="button"
@@ -308,13 +308,13 @@ export const UpcomingLiveTestsStrip: React.FC<{
               className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors ${
                 t.userReminded
                   ? 'bg-emerald-50 border border-emerald-200 text-emerald-800 hover:bg-emerald-100'
-                  : 'bg-slate-900 hover:bg-slate-800 text-white'
+                  : 'bg-blue-700 hover:bg-blue-800 text-white'
               }`}
             >
               {t.userReminded ? <Check className="w-3.5 h-3.5" /> : <BellRing className="w-3.5 h-3.5" />}
               <span>{t.userReminded ? 'Reminded' : 'Remind Me'}</span>
               {t.reminderCount > 0 && (
-                <span className="font-mono text-[10px] opacity-80">({t.reminderCount})</span>
+                <span className="font-mono text-[11px] opacity-80">({t.reminderCount})</span>
               )}
             </button>
           </div>

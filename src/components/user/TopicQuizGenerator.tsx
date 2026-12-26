@@ -684,7 +684,7 @@ export const TopicQuizGenerator: React.FC<{
             >
               <span>{item.topic}</span>
               {item.count > 0 && (
-                <span className="font-mono text-[10px] text-slate-400">{item.count}</span>
+                <span className="font-mono text-[11px] text-slate-400">{item.count}</span>
               )}
             </button>
           ))}
@@ -788,7 +788,7 @@ export const TopicQuizGenerator: React.FC<{
       {/* Topic Practice Runner Modal */}
       {quizData && (
         <div className="fixed inset-0 z-50 bg-slate-950/70 flex items-center justify-center p-2 sm:p-4">
-          <div className="bg-white w-full max-w-3xl max-h-[92dvh] rounded-2xl border border-slate-200 shadow-2xl flex flex-col overflow-hidden">
+          <div className="bg-white w-full max-w-3xl max-h-[92dvh] rounded-xl border border-slate-200 shadow-2xl flex flex-col overflow-hidden">
             {/* Header */}
             <div className="px-4 sm:px-6 py-3.5 border-b border-slate-200 flex items-center justify-between gap-2 bg-slate-50">
               <div className="min-w-0 flex-1">
@@ -811,7 +811,7 @@ export const TopicQuizGenerator: React.FC<{
                       key={l}
                       type="button"
                       onClick={() => setLang(l)}
-                      className={`px-2 py-1 cursor-pointer ${lang === l ? 'bg-slate-900 text-white' : 'text-slate-600'}`}
+                      className={`px-2 py-1 cursor-pointer ${lang === l ? 'bg-blue-700 text-white' : 'text-slate-600'}`}
                     >
                       {l === 'en' ? 'EN' : 'हिंदी'}
                     </button>
@@ -846,7 +846,7 @@ export const TopicQuizGenerator: React.FC<{
                       setShowCloseConfirm(false);
                       setQuizData(null);
                     }}
-                    className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold cursor-pointer"
+                    className="px-3 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-bold cursor-pointer"
                   >
                     Pause &amp; Save
                   </button>

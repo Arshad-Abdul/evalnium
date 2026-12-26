@@ -24,7 +24,7 @@ export const SmartQuizBadge: React.FC<SmartQuizBadgeProps> = ({
   return (
     <span
       className={`inline-flex items-center font-mono font-bold tracking-wider uppercase border select-none transition-colors shadow-2xs ${
-        compact ? 'text-[10px] px-1.5 py-0.2 rounded' : 'text-[10.5px] px-2 py-0.5 rounded-md'
+        compact ? 'text-[11px] px-1.5 py-0.2 rounded' : 'text-[10.5px] px-2 py-0.5 rounded-md'
       } ${badge.colorClass} ${className}`}
       title={badge.isAutoDetected ? `Auto-categorized: ${badge.text}` : `Badge: ${badge.text}`}
     >
