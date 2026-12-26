@@ -371,7 +371,7 @@ export const AiCareerCounselorView: React.FC<{
         )}
 
         {/* Row 1: Core Indian Govt Recruitment Profile */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 text-xs">
           <div>
             <label className="block font-semibold text-slate-700 mb-1">Base LIS Degree</label>
             <select
@@ -447,7 +447,7 @@ export const AiCareerCounselorView: React.FC<{
         </div>
 
         {/* Row 2: Experience, PhD Status (Separate), Sector, Location */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 text-xs">
           <div>
             <label className="block font-semibold text-slate-700 mb-1">Library Experience</label>
             <select
@@ -592,7 +592,7 @@ export const AiCareerCounselorView: React.FC<{
             onChange={(e) => setQuestion(e.target.value)}
             disabled={isLocked}
             placeholder="Describe your situation, confusion, target exam, or skill goals..."
-            className="w-full px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-blue-600 disabled:opacity-60"
+            className="w-full px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[13px] sm:text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-blue-600 disabled:opacity-60"
           />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -623,7 +623,7 @@ export const AiCareerCounselorView: React.FC<{
             type="button"
             onClick={() => handleAskCounselor()}
             disabled={submitting || isLocked || isLimitReached}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold disabled:opacity-45 cursor-pointer disabled:cursor-not-allowed"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold disabled:opacity-45 cursor-pointer disabled:cursor-not-allowed"
           >
             <Compass className={`w-4 h-4 ${submitting ? 'animate-spin' : ''}`} />
             <span>{submitting ? 'Preparing Career Roadmap...' : 'Get Personalized Career Guidance'}</span>
@@ -893,7 +893,7 @@ export const AiCareerCounselorView: React.FC<{
                       ? `Follow-up limit reached (${maxFollowups}/${maxFollowups}) for this report.`
                       : 'Ask a follow-up (e.g. Is NOC required? Does contractual experience count?)...'
                   }
-                  className="flex-1 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-blue-600 disabled:opacity-60"
+                  className="flex-1 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[13px] sm:text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-blue-600 disabled:opacity-60"
                 />
                 <button
                   type="button"

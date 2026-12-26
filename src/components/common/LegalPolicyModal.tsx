@@ -142,7 +142,7 @@ export const LegalPolicyPage: React.FC<LegalPolicyPageProps> = ({
 
   return (
     <div className="space-y-5">
-      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
@@ -187,7 +187,7 @@ export const LegalPolicyPage: React.FC<LegalPolicyPageProps> = ({
         </div>
       </div>
 
-      <article className="bg-white border border-slate-200 rounded-xl p-5 sm:p-7 space-y-5 text-xs sm:text-[13.5px] text-slate-600 leading-relaxed">
+      <article className="bg-white border border-slate-200 rounded-xl p-4 sm:p-7 space-y-5 text-[13.5px] text-slate-700 leading-relaxed">
         <LegalPolicyBody isTerms={isTerms} />
 
         <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">

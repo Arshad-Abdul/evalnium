@@ -421,50 +421,50 @@ export const MistakeNotebookSection: React.FC<MistakeNotebookSectionProps> = ({
       {settings.preventScreenshot && <ScreenshotBlurShield visible={isWindowBlurred} />}
 
       {/* KPI Summary Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="bg-white rounded-xl border border-slate-200 p-4">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
+        <div className="bg-white rounded-xl border border-slate-200 p-3.5 sm:p-4">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Needs Practice</div>
-          <div className="text-2xl font-bold text-rose-600 mt-1">{stats.activeCount}</div>
-          <div className="text-[11px] text-slate-400 mt-0.5">Active wrong questions</div>
+          <div className="text-xl sm:text-2xl font-bold text-rose-600 mt-1 tabular-nums">{stats.activeCount}</div>
+          <div className="hidden sm:block text-[11px] text-slate-400 mt-0.5">Active wrong questions</div>
         </div>
-        <div className="bg-white rounded-xl border border-slate-200 p-4">
+        <div className="bg-white rounded-xl border border-slate-200 p-3.5 sm:p-4">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Mastered</div>
-          <div className="text-2xl font-bold text-emerald-600 mt-1">{stats.masteredCount}</div>
-          <div className="text-[11px] text-slate-400 mt-0.5">
+          <div className="text-xl sm:text-2xl font-bold text-emerald-600 mt-1 tabular-nums">{stats.masteredCount}</div>
+          <div className="hidden sm:block text-[11px] text-slate-400 mt-0.5">
             {settings.masteryThreshold}× correct in re-test
           </div>
         </div>
-        <div className="bg-white rounded-xl border border-slate-200 p-4">
+        <div className="bg-white rounded-xl border border-slate-200 p-3.5 sm:p-4">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Recovery Rate</div>
-          <div className="text-2xl font-bold text-indigo-600 mt-1">{stats.recoveryRate}%</div>
-          <div className="text-[11px] text-slate-400 mt-0.5">Mistakes converted to mastery</div>
+          <div className="text-xl sm:text-2xl font-bold text-indigo-600 mt-1 tabular-nums">{stats.recoveryRate}%</div>
+          <div className="hidden sm:block text-[11px] text-slate-400 mt-0.5">Mistakes converted to mastery</div>
         </div>
-        <div className="bg-white rounded-xl border border-slate-200 p-4">
+        <div className="bg-white rounded-xl border border-slate-200 p-3.5 sm:p-4">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Re-Tests Done</div>
-          <div className="text-2xl font-bold text-slate-900 mt-1">{stats.retestCount}</div>
-          <div className="text-[11px] text-slate-400 mt-0.5">
-            Avg accuracy: {stats.avgRetestAccuracy}%
+          <div className="text-xl sm:text-2xl font-bold text-slate-900 mt-1 tabular-nums">{stats.retestCount}</div>
+          <div className="text-[11px] text-slate-500 mt-0.5">
+            Avg: {stats.avgRetestAccuracy}%
           </div>
         </div>
       </div>
 
       {/* 1-Click Re-Test Launch Bar */}
-      <div className="bg-slate-900 text-white rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-slate-900 text-white rounded-xl sm:rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-3.5 sm:gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-indigo-300">Auto Mistake Re-Practice</span>
+            <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-indigo-300">Auto Mistake Re-Practice</span>
             {settings.timerMode !== 'off' && (
-              <span className="text-[11px] bg-slate-800 border border-slate-700 px-2 py-0.5 rounded text-slate-300">
+              <span className="text-[10.5px] sm:text-[11px] bg-slate-800 border border-slate-700 px-2 py-0.5 rounded text-slate-300">
                 Timed ({settings.secondsPerQuestion}s/Q)
               </span>
             )}
           </div>
-          <h3 className="text-base sm:text-lg font-bold mt-1">
+          <h3 className="text-[15px] sm:text-lg font-bold mt-1 text-white">
             {stats.activeCount > 0
               ? `Turn your ${stats.activeCount} past mistake${stats.activeCount > 1 ? 's' : ''} into exam-day strengths`
               : 'All caught up — zero pending mistakes!'}
           </h3>
-          <p className="text-xs text-slate-300 mt-0.5">
+          <p className="hidden sm:block text-xs text-slate-300 mt-0.5">
             Answer a question right {settings.masteryThreshold} time{settings.masteryThreshold > 1 ? 's' : ''} in a row to mark it Mastered. Does not affect official exam leaderboards.
           </p>
         </div>
@@ -547,23 +547,24 @@ export const MistakeNotebookSection: React.FC<MistakeNotebookSectionProps> = ({
       )}
 
       {/* Filter & Search Bar */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-3.5 flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
-        <div className="flex flex-wrap items-center gap-1.5">
+      <div className="bg-white rounded-xl sm:rounded-2xl border border-slate-200 p-3 sm:p-3.5 flex flex-col lg:flex-row gap-2.5 sm:gap-3 items-stretch lg:items-center justify-between">
+        <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-1.5">
           {([
-            { id: 'active', label: `Needs Practice (${stats.activeCount})` },
-            { id: 'mastered', label: `Mastered (${stats.masteredCount})` },
-            { id: 'all', label: `All (${stats.activeCount + stats.masteredCount})` },
+            { id: 'active', label: `Needs Practice (${stats.activeCount})`, shortLabel: `Active (${stats.activeCount})` },
+            { id: 'mastered', label: `Mastered (${stats.masteredCount})`, shortLabel: `Mastered (${stats.masteredCount})` },
+            { id: 'all', label: `All (${stats.activeCount + stats.masteredCount})`, shortLabel: `All (${stats.activeCount + stats.masteredCount})` },
           ] as const).map((tab) => (
             <button
               key={tab.id}
               onClick={() => setStatusFilter(tab.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+              className={`px-2 sm:px-3 py-2 sm:py-1.5 rounded-lg text-[11.5px] sm:text-xs font-semibold transition-colors text-center truncate cursor-pointer ${
                 statusFilter === tab.id
                   ? 'bg-slate-900 text-white'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
-              {tab.label}
+              <span className="sm:hidden">{tab.shortLabel}</span>
+              <span className="hidden sm:inline">{tab.label}</span>
             </button>
           ))}
         </div>
@@ -576,7 +577,7 @@ export const MistakeNotebookSection: React.FC<MistakeNotebookSectionProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search wrong questions..."
-              className="w-full pl-8 pr-3 py-2 sm:py-1.5 text-base sm:text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-400"
+              className="w-full pl-8 pr-3 py-2 sm:py-1.5 text-[13px] sm:text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:border-indigo-400"
             />
           </div>
 
@@ -586,7 +587,7 @@ export const MistakeNotebookSection: React.FC<MistakeNotebookSectionProps> = ({
               <select
                 value={quizFilter}
                 onChange={(e) => setQuizFilter(e.target.value)}
-                className="w-full sm:w-auto text-base sm:text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 sm:py-1.5 text-slate-700 sm:max-w-[200px] min-w-0"
+                className="w-full sm:w-auto text-[13px] sm:text-xs font-medium bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 sm:py-1.5 text-slate-700 sm:max-w-[200px] min-w-0"
               >
                 <option value="all">All Exams</option>
                 {quizOptions.map((q) => (
@@ -600,7 +601,7 @@ export const MistakeNotebookSection: React.FC<MistakeNotebookSectionProps> = ({
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as 'most_missed' | 'recent')}
-              className="w-full sm:w-auto text-base sm:text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 sm:py-1.5 text-slate-700 min-w-0"
+              className="w-full sm:w-auto text-[13px] sm:text-xs font-medium bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 sm:py-1.5 text-slate-700 min-w-0"
             >
               <option value="most_missed">Most Missed First</option>
               <option value="recent">Recent First</option>

@@ -216,7 +216,7 @@ export const RevisionHubView: React.FC<RevisionHubViewProps> = ({
                 {entries.length} Saved Question{entries.length === 1 ? '' : 's'}
               </span>
             </div>
-            <p className="text-xs text-slate-500 font-medium">
+            <p className="hidden sm:block text-xs text-slate-500 font-medium mt-0.5">
               Review, listen to, and practice all your bookmarked questions across mock tests and past papers.
             </p>
           </div>
@@ -317,7 +317,7 @@ export const RevisionHubView: React.FC<RevisionHubViewProps> = ({
             placeholder="Search saved questions by keywords, topic, or paper..."
             value={searchQuery}
             onChange={(e) => { setSearchQuery(e.target.value); setVisibleLimit(15); }}
-            className="w-full pl-8 pr-8 py-2 text-base sm:text-xs rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-blue-600 font-medium text-slate-900"
+            className="w-full pl-8 pr-8 py-2 text-[13px] sm:text-xs rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-blue-600 font-medium text-slate-900"
           />
           {searchQuery && (
             <button
@@ -338,7 +338,7 @@ export const RevisionHubView: React.FC<RevisionHubViewProps> = ({
               value={selectedQuizFilter}
               onChange={(e) => { setSelectedQuizFilter(e.target.value); setVisibleLimit(15); }}
               aria-label="Filter saved questions by paper"
-              className="flex-1 lg:flex-initial lg:max-w-[260px] px-3 py-2 text-base sm:text-xs font-semibold rounded-lg border border-slate-200 bg-slate-50 hover:bg-white text-slate-800 focus:outline-none focus:border-blue-600 cursor-pointer truncate"
+              className="flex-1 lg:flex-initial lg:max-w-[260px] px-3 py-2 text-[13px] sm:text-xs font-semibold rounded-lg border border-slate-200 bg-slate-50 hover:bg-white text-slate-800 focus:outline-none focus:border-blue-600 cursor-pointer truncate"
             >
               <option value="all">All Papers ({entries.length})</option>
               {quizFilterOptions.map((opt) => (

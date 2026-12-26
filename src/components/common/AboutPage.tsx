@@ -41,7 +41,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigateToCatalog }) => 
             <h1 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight truncate">
               About Evalnium
             </h1>
-            <p className="text-xs text-slate-500">
+            <p className="hidden sm:block text-xs text-slate-500">
               Free Mock Test &amp; Study Portal for Library &amp; Information Science
             </p>
           </div>
@@ -92,7 +92,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigateToCatalog }) => 
       {/* Overview, Exam Scope & Built By */}
       <section className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-6">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">
-          <div className="lg:col-span-8 space-y-3.5 text-xs sm:text-[13.5px] text-slate-600 leading-relaxed">
+          <div className="lg:col-span-8 space-y-3.5 text-[13.5px] text-slate-700 leading-relaxed">
             <h2 className="text-sm sm:text-base font-bold text-slate-900 tracking-tight">
               Why Evalnium exists
             </h2>

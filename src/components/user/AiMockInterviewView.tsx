@@ -429,7 +429,7 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
                       setTargetPost(val);
                     }
                   }}
-                  className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-900"
+                  className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[13px] sm:text-xs text-slate-900"
                 >
                   {initialTargetPost && !TARGET_POSTS.includes(initialTargetPost) && !selectedJobId && (
                     <option value={initialTargetPost}>{initialTargetPost}</option>
@@ -456,7 +456,7 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
                     value={customPostInput}
                     onChange={(e) => setCustomPostInput(e.target.value)}
                     placeholder="e.g. ISRO Library Assistant, DRDO STA-B LIS..."
-                    className="mt-1.5 w-full px-3 py-2 rounded-lg bg-white border border-blue-300 text-base sm:text-xs text-slate-900 focus:outline-none focus:border-blue-600"
+                    className="mt-1.5 w-full px-3 py-2 rounded-lg bg-white border border-blue-300 text-[13px] sm:text-xs text-slate-900 focus:outline-none focus:border-blue-600"
                   />
                 )}
               </div>
@@ -469,7 +469,7 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
                     if (e.target.value === '__custom__') setIsCustomMode(true);
                     else { setIsCustomMode(false); setInterviewMode(e.target.value); }
                   }}
-                  className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-900"
+                  className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[13px] sm:text-xs text-slate-900"
                 >
                   {INTERVIEW_MODES.map((m) => (
                     <option key={m} value={m}>{m}</option>
@@ -482,7 +482,7 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
                     value={customModeInput}
                     onChange={(e) => setCustomModeInput(e.target.value)}
                     placeholder="e.g. Practical DDC 23rd Ed + MARC21"
-                    className="mt-1.5 w-full px-3 py-2 rounded-lg bg-white border border-blue-300 text-base sm:text-xs text-slate-900 focus:outline-none focus:border-blue-600"
+                    className="mt-1.5 w-full px-3 py-2 rounded-lg bg-white border border-blue-300 text-[13px] sm:text-xs text-slate-900 focus:outline-none focus:border-blue-600"
                   />
                 )}
               </div>
@@ -495,7 +495,7 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
                     if (e.target.value === '__custom__') setIsCustomQual(true);
                     else { setIsCustomQual(false); setQualification(e.target.value); }
                   }}
-                  className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-900"
+                  className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[13px] sm:text-xs text-slate-900"
                 >
                   <option value="MLIS + UGC NET">MLIS + UGC NET</option>
                   <option value="MLIS">MLIS</option>
@@ -510,7 +510,7 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
                     value={customQualInput}
                     onChange={(e) => setCustomQualInput(e.target.value)}
                     placeholder="e.g. BLIS + PGDLAN, MLIS Final Sem..."
-                    className="mt-1.5 w-full px-3 py-2 rounded-lg bg-white border border-blue-300 text-base sm:text-xs text-slate-900 focus:outline-none focus:border-blue-600"
+                    className="mt-1.5 w-full px-3 py-2 rounded-lg bg-white border border-blue-300 text-[13px] sm:text-xs text-slate-900 focus:outline-none focus:border-blue-600"
                   />
                 )}
               </div>
@@ -523,7 +523,7 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
                     if (e.target.value === '__custom__') setIsCustomExp(true);
                     else { setIsCustomExp(false); setExperience(e.target.value); }
                   }}
-                  className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-900"
+                  className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[13px] sm:text-xs text-slate-900"
                 >
                   <option value="Fresher / 0-1 yr">Fresher / Trainee (0–1 yr)</option>
                   <option value="1-3 years">1–3 Years</option>
@@ -537,7 +537,7 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
                     value={customExpInput}
                     onChange={(e) => setCustomExpInput(e.target.value)}
                     placeholder="e.g. 6m IIT Trainee, 2y Contractual..."
-                    className="mt-1.5 w-full px-3 py-2 rounded-lg bg-white border border-blue-300 text-base sm:text-xs text-slate-900 focus:outline-none focus:border-blue-600"
+                    className="mt-1.5 w-full px-3 py-2 rounded-lg bg-white border border-blue-300 text-[13px] sm:text-xs text-slate-900 focus:outline-none focus:border-blue-600"
                   />
                 )}
               </div>
@@ -652,7 +652,7 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
                   onChange={(e) => setExtraSkills(e.target.value)}
                   maxLength={300}
                   placeholder="e.g. EPrints, Greenstone, BibTeX, Python, 6m IIT Library Trainee..."
-                  className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-blue-600"
+                  className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[13px] sm:text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-blue-600"
                 />
               </div>
             </div>

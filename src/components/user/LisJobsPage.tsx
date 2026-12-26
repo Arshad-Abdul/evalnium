@@ -1448,7 +1448,7 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
                 <select
                   value={selectedState}
                   onChange={(e) => setSelectedState(e.target.value)}
-                  className="px-2.5 py-2 rounded-md bg-slate-50 border border-slate-200 text-base sm:text-xs font-medium text-slate-700"
+                  className="px-2.5 py-2 rounded-md bg-slate-50 border border-slate-200 text-[13px] sm:text-xs font-medium text-slate-700"
                 >
                   <option value="All">All Regions</option>
                   {availableStates.map((st) => (
@@ -1458,7 +1458,7 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
                 <select
                   value={selectedQualification}
                   onChange={(e) => setSelectedQualification(e.target.value)}
-                  className="px-2.5 py-2 rounded-md bg-slate-50 border border-slate-200 text-base sm:text-xs font-medium text-slate-700"
+                  className="px-2.5 py-2 rounded-md bg-slate-50 border border-slate-200 text-[13px] sm:text-xs font-medium text-slate-700"
                 >
                   <option value="All">Qualification</option>
                   {QUALIFICATION_OPTIONS.map((q) => (
@@ -1468,7 +1468,7 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
                 <select
                   value={selectedMode}
                   onChange={(e) => setSelectedMode(e.target.value)}
-                  className="px-2.5 py-2 rounded-md bg-slate-50 border border-slate-200 text-base sm:text-xs font-medium text-slate-700"
+                  className="px-2.5 py-2 rounded-md bg-slate-50 border border-slate-200 text-[13px] sm:text-xs font-medium text-slate-700"
                 >
                   <option value="All">Apply Mode</option>
                   {availableModes.map((m) => (
@@ -1478,7 +1478,7 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
                 <select
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as 'newest' | 'closing_soon')}
-                  className="px-2.5 py-2 rounded-md bg-slate-50 border border-slate-200 text-base sm:text-xs font-medium text-slate-700"
+                  className="px-2.5 py-2 rounded-md bg-slate-50 border border-slate-200 text-[13px] sm:text-xs font-medium text-slate-700"
                 >
                   <option value="newest">Newest First</option>
                   <option value="closing_soon">Closing Soonest</option>
