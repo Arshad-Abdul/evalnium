@@ -536,7 +536,7 @@ export const SyllabusMasteryTracker: React.FC<{
           value={presetKey || 'dynamic'}
           onChange={(e) => setPresetKey(e.target.value)}
           aria-label="Select exam syllabus"
-          className="px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-800 cursor-pointer shrink-0"
+          className="w-full sm:w-auto px-3 py-2 sm:py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-800 cursor-pointer shrink-0"
         >
           {presets.map((p) => (
             <option key={p.id} value={p.id}>{p.label}</option>

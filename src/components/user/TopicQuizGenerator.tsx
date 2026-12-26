@@ -547,7 +547,7 @@ export const TopicQuizGenerator: React.FC<{
               }}
               disabled={isLockedByMinExams}
               placeholder="Search any LIS topic (e.g. DDC, MARC 21, Five Laws...)"
-              className="flex-1 px-3.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-900 focus:outline-none focus:bg-white focus:border-blue-600 disabled:opacity-60"
+              className="flex-1 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[13px] sm:text-xs text-slate-900 focus:outline-none focus:bg-white focus:border-blue-600 disabled:opacity-60"
             />
           )}
 
@@ -562,7 +562,7 @@ export const TopicQuizGenerator: React.FC<{
                   setSelectedSyllabusUnitId(nextEx?.units[0]?.id || '');
                 }}
                 disabled={isLockedByMinExams}
-                className="sm:w-56 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs font-semibold text-slate-800 disabled:opacity-60"
+                className="sm:w-56 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[13px] sm:text-xs font-semibold text-slate-800 disabled:opacity-60"
               >
                 {meta.syllabusPresets.map((p) => (
                   <option key={p.id} value={p.id}>{p.label}</option>
@@ -572,7 +572,7 @@ export const TopicQuizGenerator: React.FC<{
                 value={selectedSyllabusUnitId}
                 onChange={(e) => setSelectedSyllabusUnitId(e.target.value)}
                 disabled={isLockedByMinExams}
-                className="flex-1 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs font-semibold text-slate-800 disabled:opacity-60"
+                className="flex-1 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[13px] sm:text-xs font-semibold text-slate-800 disabled:opacity-60"
               >
                 {(meta.syllabusPresets.find((p) => p.id === selectedSyllabusExamId)?.units || []).map((u) => (
                   <option key={u.id} value={u.id}>{u.code}: {u.title}</option>
@@ -586,7 +586,7 @@ export const TopicQuizGenerator: React.FC<{
               value={selectedSubject}
               onChange={(e) => setSelectedSubject(e.target.value)}
               disabled={isLockedByMinExams}
-              className="flex-1 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs font-semibold text-slate-800 disabled:opacity-60"
+              className="flex-1 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[13px] sm:text-xs font-semibold text-slate-800 disabled:opacity-60"
             >
               {meta.majorSubjects.map((s) => (
                 <option key={s.subject} value={s.subject}>
@@ -596,25 +596,27 @@ export const TopicQuizGenerator: React.FC<{
             </select>
           )}
 
-          <select
-            value={count}
-            onChange={(e) => setCount(Number(e.target.value))}
-            disabled={isLockedByMinExams}
-            className="px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs font-semibold text-slate-700 disabled:opacity-60"
-          >
-            {allowedCounts.map((n) => (
-              <option key={n} value={n}>{n} MCQs</option>
-            ))}
-          </select>
-          <button
-            type="button"
-            onClick={() => launchTopicQuiz()}
-            disabled={loading || isLockedByMinExams || isDailyLimitHit}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-50 cursor-pointer shrink-0"
-          >
-            <Play className="w-3.5 h-3.5 fill-current" />
-            <span>{loading ? 'Preparing...' : 'Start Practice'}</span>
-          </button>
+          <div className="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
+            <select
+              value={count}
+              onChange={(e) => setCount(Number(e.target.value))}
+              disabled={isLockedByMinExams}
+              className="px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[13px] sm:text-xs font-semibold text-slate-700 disabled:opacity-60"
+            >
+              {allowedCounts.map((n) => (
+                <option key={n} value={n}>{n} MCQs</option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => launchTopicQuiz()}
+              disabled={loading || isLockedByMinExams || isDailyLimitHit}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[13px] sm:text-xs font-bold disabled:opacity-50 cursor-pointer shrink-0"
+            >
+              <Play className="w-3.5 h-3.5 fill-current" />
+              <span>{loading ? 'Preparing...' : 'Start Practice'}</span>
+            </button>
+          </div>
         </div>
 
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">

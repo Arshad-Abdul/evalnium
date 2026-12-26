@@ -182,6 +182,21 @@
   }
 }
 
+/* Mobile (< 640px) Visual Polish: Balanced padding, zero horizontal overflow, consistent typography */
+@media (max-width: 639px) {
+  html, body {
+    overflow-x: hidden;
+  }
+  .portal-card {
+    padding: 0.875rem !important;
+    border-radius: 0.75rem !important;
+  }
+  .portal-card h2 {
+    font-size: 0.9375rem !important;
+    line-height: 1.3 !important;
+  }
+}
+
 /* =========================================================================
    EYE-COMFORT READING THEMES (Sepia Warm Paper & Dark Night Mode)
    Carefully scoped so colored buttons, badges, and certificates retain crisp contrast

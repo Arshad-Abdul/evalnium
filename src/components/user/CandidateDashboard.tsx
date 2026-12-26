@@ -444,7 +444,7 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
         </div>
       )}
 
-      <div className={hubTab === 'overview' ? 'space-y-6' : 'hidden'}>
+      <div className={hubTab === 'overview' ? 'space-y-4 sm:space-y-6' : 'hidden'}>
       {/* Unified 4-Cell Ledger Metric Strip (Clean 2x2 grid on mobile, 4-col bar on desktop) */}
       <div className="portal-card overflow-hidden grid grid-cols-2 lg:grid-cols-4 border-collapse">
         <div className="p-3.5 sm:p-5 space-y-1 border-b border-r lg:border-b-0 border-slate-200">
@@ -628,22 +628,22 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
                     : 'Complete subtopic breakdown across all your practiced LIS questions & mistakes (100% coverage)'}
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="relative">
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
+                <div className="relative col-span-1">
                   <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
                     value={subtopicSearch}
                     onChange={(e) => setSubtopicSearch(e.target.value)}
-                    placeholder="Search subtopic..."
-                    className="pl-7 pr-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-900 w-40 focus:outline-none focus:bg-white focus:border-blue-600"
+                    placeholder="Search..."
+                    className="pl-7 pr-2.5 py-1.5 sm:py-1 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-900 w-full sm:w-40 focus:outline-none focus:bg-white focus:border-blue-600"
                   />
                 </div>
                 <select
                   value={subtopicSort}
                   onChange={(e) => setSubtopicSort(e.target.value as 'weak' | 'strong' | 'mastered')}
                   aria-label="Sort subtopics"
-                  className="px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-xs font-medium text-slate-700 cursor-pointer"
+                  className="px-2.5 py-1.5 sm:py-1 rounded-lg bg-slate-50 border border-slate-200 text-xs font-medium text-slate-700 cursor-pointer w-full sm:w-auto"
                 >
                   <option value="weak">Most Weak</option>
                   <option value="strong">Most Strong</option>
@@ -652,7 +652,7 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
                 <button
                   type="button"
                   onClick={() => handleSelectHubTab('mistakes')}
-                  className="text-xs font-semibold text-blue-600 hover:text-blue-800 inline-flex items-center gap-1 cursor-pointer"
+                  className="col-span-2 sm:col-span-1 text-xs font-semibold text-blue-600 hover:text-blue-800 inline-flex items-center justify-end sm:justify-start gap-1 cursor-pointer"
                 >
                   <span>Mistake Notebook</span>
                   <ArrowRight className="w-3.5 h-3.5" />

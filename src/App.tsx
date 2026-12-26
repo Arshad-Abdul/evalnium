@@ -1276,7 +1276,7 @@ function MainAppContent() {
         />
       )}
 
-      <main id="main-content" className={`flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 ${isExamRunning ? 'pt-0 pb-8' : 'pt-3 sm:pt-6 pb-24 md:pb-10 space-y-5 sm:space-y-6'}`}>
+      <main id="main-content" className={`flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 ${isExamRunning ? 'pt-0 pb-8' : 'pt-3 sm:pt-6 pb-6 sm:pb-10 space-y-4 sm:space-y-6'}`}>
         {portalNotice && (
           <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-900 flex items-center justify-between gap-3">
             <span>{portalNotice}</span>
@@ -1589,7 +1589,7 @@ function MainAppContent() {
       )}
 
       {!isExamRunning && (
-        <footer className="bg-white border-t border-slate-200 pt-7 pb-20 sm:pt-8 sm:pb-12 text-slate-500">
+        <footer className="bg-white border-t border-slate-200 pt-6 pb-24 md:pt-8 md:pb-12 text-slate-500">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
             <div className="grid grid-cols-2 lg:grid-cols-12 gap-x-6 gap-y-6 lg:gap-8">
               {/* Column 1: Brand, Live Status & Community Actions */}
