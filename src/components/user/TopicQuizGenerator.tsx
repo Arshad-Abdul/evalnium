@@ -332,37 +332,32 @@ export const TopicQuizGenerator: React.FC<{
 
   return (
     <>
-      <section className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3.5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div>
-            <div className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
-              <h2 className="text-sm sm:text-base font-bold text-slate-900">
-                Custom Topic Practice Quiz (Bank + AI)
-              </h2>
-            </div>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Searches Evalnium&apos;s uploaded LIS question bank first, and fills any remaining slots with fresh bilingual AI MCQs.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-3 shrink-0">
+      <section className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm sm:text-[15px] font-bold text-slate-900 tracking-tight">
+            Topic Practice
+          </h2>
+          <div className="flex items-center gap-3 shrink-0">
             {currentUser && meta && (
               <span className={`px-2 py-0.5 rounded-md border text-[11px] font-mono font-semibold ${
                 isDailyLimitHit
                   ? 'bg-rose-50 border-rose-200 text-rose-700'
                   : 'bg-slate-50 border-slate-200 text-slate-600'
               }`}>
-                {meta.remainingToday}/{meta.dailyLimit} left today
+                {meta.remainingToday}/{meta.dailyLimit} left
               </span>
             )}
-            <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 cursor-pointer shrink-0">
+            <label
+              title="Practice using only Evalnium's uploaded question bank"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 cursor-pointer shrink-0"
+            >
               <input
                 type="checkbox"
                 checked={bankOnly}
                 onChange={(e) => setBankOnly(e.target.checked)}
-                className="rounded border-slate-300 text-indigo-600"
+                className="rounded border-slate-300 text-blue-600"
               />
-              <span>Uploaded Bank Only</span>
+              <span>Bank Only</span>
             </label>
           </div>
         </div>
@@ -371,34 +366,33 @@ export const TopicQuizGenerator: React.FC<{
           <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900 flex items-center gap-2">
             <Lock className="w-3.5 h-3.5 text-amber-700 shrink-0" />
             <span>
-              Complete <strong>{meta.minFullExamsRequired - meta.completedFullExams}</strong> more full mock exam{meta.minFullExamsRequired - meta.completedFullExams === 1 ? '' : 's'} below to unlock Custom Topic Practice ({meta.completedFullExams}/{meta.minFullExamsRequired} done).
+              Complete <strong>{meta.minFullExamsRequired - meta.completedFullExams}</strong> more full exam{meta.minFullExamsRequired - meta.completedFullExams === 1 ? '' : 's'} to unlock Topic Practice ({meta.completedFullExams}/{meta.minFullExamsRequired}).
             </span>
           </div>
         )}
 
         {savedDraft && !quizData && (
-          <div className="rounded-lg bg-blue-50 border border-blue-200 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-            <div className="text-blue-950">
-              <strong className="font-bold">Unfinished Drill Saved:</strong>{' '}
+          <div className="rounded-lg bg-blue-50/80 border border-blue-200 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="text-blue-950 min-w-0 truncate">
+              <span className="font-semibold">Resume:</span>{' '}
               <span>{savedDraft.quizData.topic}</span>{' '}
               <span className="font-mono text-[11px] text-blue-700">
-                ({Object.keys(savedDraft.answers || {}).length}/{savedDraft.quizData.questions.length} answered)
+                ({Object.keys(savedDraft.answers || {}).length}/{savedDraft.quizData.questions.length})
               </span>
-              <span className="hidden sm:inline text-blue-700"> · Resuming uses 0 extra attempts</span>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={handleResumeDraft}
-                className="px-3 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                className="px-2.5 py-1 rounded-md bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
               >
                 <Play className="w-3 h-3 fill-current" />
-                <span>Resume Drill</span>
+                <span>Resume</span>
               </button>
               <button
                 type="button"
                 onClick={handleDiscardDraft}
-                className="px-2.5 py-1.5 rounded-lg border border-blue-200 bg-white hover:bg-blue-100 text-blue-800 text-xs font-semibold cursor-pointer"
+                className="px-2.5 py-1 rounded-md border border-blue-200 bg-white hover:bg-blue-100 text-blue-800 text-xs font-medium cursor-pointer"
               >
                 Discard
               </button>
@@ -415,8 +409,8 @@ export const TopicQuizGenerator: React.FC<{
               if (e.key === 'Enter' && !isLockedByMinExams && !isDailyLimitHit) launchTopicQuiz();
             }}
             disabled={isLockedByMinExams}
-            placeholder="Enter topic: Colon Classification, MARC 21, DDC, UGC NET Paper 1..."
-            className="flex-1 px-3.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-900 focus:outline-none focus:bg-white focus:border-indigo-500 disabled:opacity-60"
+            placeholder="Search any LIS topic (e.g. DDC, MARC 21, Five Laws...)"
+            className="flex-1 px-3.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-900 focus:outline-none focus:bg-white focus:border-blue-600 disabled:opacity-60"
           />
           <select
             value={count}
@@ -439,30 +433,32 @@ export const TopicQuizGenerator: React.FC<{
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
           {currentUser && meta?.weakestTopic && !isLockedByMinExams && !isDailyLimitHit && (
             <button
               type="button"
               disabled={loading}
               onClick={() => launchTopicQuiz(meta.weakestTopic!.topic)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-rose-50 hover:bg-rose-100 border border-rose-200 text-[11px] font-bold text-rose-800 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-rose-50 hover:bg-rose-100 border border-rose-200 text-[11px] font-semibold text-rose-800 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
               title={`Your most missed topic (${meta.weakestTopic.wrongCount} mistakes)`}
             >
-              <Target className="w-3 h-3 text-rose-600" />
-              <span>Weak Area: {meta.weakestTopic.topic}</span>
+              <Target className="w-3 h-3 text-rose-600 shrink-0" />
+              <span>Weak: {meta.weakestTopic.topic}</span>
             </button>
           )}
-          <span className="text-[11px] font-semibold text-slate-400 mr-1">Top LIS topics:</span>
           {(meta?.popularTopics && meta.popularTopics.length > 0
             ? meta.popularTopics
             : PRESET_TOPICS.map((t) => ({ topic: t, count: 0 }))
-          ).map((item) => (
+          )
+            .filter((item) => !meta?.weakestTopic || item.topic.toLowerCase() !== meta.weakestTopic.topic.toLowerCase())
+            .slice(0, 6)
+            .map((item) => (
             <button
               key={item.topic}
               type="button"
               disabled={loading || isLockedByMinExams || isDailyLimitHit}
               onClick={() => launchTopicQuiz(item.topic)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-50 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-200 text-[11px] font-semibold text-slate-700 hover:text-indigo-700 transition-colors cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-50 hover:bg-slate-100 border border-slate-200 text-[11px] font-medium text-slate-700 whitespace-nowrap shrink-0 transition-colors cursor-pointer disabled:opacity-50"
             >
               <span>{item.topic}</span>
               {item.count > 0 && (
