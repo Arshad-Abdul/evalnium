@@ -8864,7 +8864,7 @@ app.get('/api/dashboard/activity-heatmap', async (req, res) => {
     const normEmail = String(candidate.email).toLowerCase().trim();
     const [[resRows], [qotdRows], [mpRows]] = await Promise.all([
       pool.query(
-        'SELECT LEFT(attempted_at, 10) AS d, quiz_id, quiz_title, score, total_questions, percentage FROM results WHERE LOWER(TRIM(COALESCE(candidate_email, ""))) = ? ORDER BY attempted_at DESC LIMIT 2000',
+        'SELECT LEFT(attempted_at, 10) AS d, quiz_id, quiz_title, score, max_score, percentage FROM results WHERE LOWER(TRIM(COALESCE(candidate_email, ""))) = ? ORDER BY attempted_at DESC LIMIT 2000',
         [normEmail]
       ),
       pool.query(
@@ -8905,7 +8905,7 @@ app.get('/api/dashboard/activity-heatmap', async (req, res) => {
         detailsMap[key].items.push({
           type: isTopicDrill ? 'topic_drill' : 'exam',
           title: String(r.quiz_title || (isTopicDrill ? 'Topic Practice Drill' : 'Mock Test')),
-          meta: `${Math.round(Number(r.percentage || 0))}% (${Number(r.score || 0)}/${Number(r.total_questions || 0)})`,
+          meta: `${Math.round(Number(r.percentage || 0))}% (${Number(r.score || 0)}/${Number(r.max_score || 0)})`,
         });
       }
     }

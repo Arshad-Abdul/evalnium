@@ -505,276 +505,506 @@ export const AiStudioManager: React.FC = () => {
           )}
         </div>
 
-        {/* Feature Switches & Quotas */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
-          <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
-            <Settings className="w-4 h-4 text-indigo-600" />
-            <h3 className="text-sm font-bold text-slate-900">Feature Controls &amp; Student Quotas</h3>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Gemini Model</label>
-              <select
-                value={form.model}
-                onChange={(e) => setForm((p) => ({ ...p, model: e.target.value as AiSuiteSettings['model'] }))}
-                className="w-full px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs font-mono text-slate-800"
-              >
-                <option value="gemini-3-flash-preview">gemini-3-flash-preview (Recommended)</option>
-                <option value="gemini-2.5-flash">gemini-2.5-flash</option>
-                <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Daily New AI Calls / Student</label>
-              <input
-                type="number"
-                min={1}
-                max={100}
-                value={form.dailyLimitPerStudent}
-                onChange={(e) => setForm((p) => ({ ...p, dailyLimitPerStudent: Number(e.target.value) || 10 }))}
-                className="w-full px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Daily Topic Practice / Student</label>
-              <input
-                type="number"
-                min={1}
-                max={50}
-                value={form.dailyTopicPracticeLimit ?? 2}
-                onChange={(e) => setForm((p) => ({ ...p, dailyTopicPracticeLimit: Math.max(1, Number(e.target.value) || 2) }))}
-                className="w-full px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Min Full Exams to Unlock Topic Practice (0 = Off)</label>
-              <input
-                type="number"
-                min={0}
-                max={100}
-                value={form.minFullExamsForTopicPractice ?? 1}
-                onChange={(e) => setForm((p) => ({ ...p, minFullExamsForTopicPractice: Math.max(0, Number(e.target.value) || 0) }))}
-                className="w-full px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Max Questions per Topic Practice</label>
-              <select
-                value={form.maxTopicPracticeQuestions ?? 15}
-                onChange={(e) => setForm((p) => ({ ...p, maxTopicPracticeQuestions: Number(e.target.value) as 5 | 10 | 15 | 20 }))}
-                className="w-full px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
-              >
-                <option value={5}>5 MCQs</option>
-                <option value={10}>10 MCQs</option>
-                <option value={15}>15 MCQs</option>
-                <option value={20}>20 MCQs</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Daily Mock Interviews / Student (Custom)</label>
-              <input
-                type="number"
-                min={1}
-                max={50}
-                value={form.dailyMockInterviewLimit ?? 2}
-                onChange={(e) => setForm((p) => ({ ...p, dailyMockInterviewLimit: Math.max(1, Math.min(50, Number(e.target.value) || 2)) }))}
-                className="w-full px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Questions per Mock Interview (Custom 1–15)</label>
-              <input
-                type="number"
-                min={1}
-                max={15}
-                value={form.mockInterviewQuestionCount ?? 5}
-                onChange={(e) => setForm((p) => ({ ...p, mockInterviewQuestionCount: Math.max(1, Math.min(15, Number(e.target.value) || 5)) }))}
-                className="w-full px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Mock Interview: Min Full Exams to Unlock (0–20)</label>
-              <input
-                type="number"
-                min={0}
-                max={20}
-                value={form.minExamsForMockInterview ?? 0}
-                onChange={(e) => setForm((p) => ({ ...p, minExamsForMockInterview: Math.max(0, Math.min(20, Number(e.target.value) || 0)) }))}
-                className="w-full px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Daily Career Counselor Sessions / Student (1–50)</label>
-              <input
-                type="number"
-                min={1}
-                max={50}
-                value={form.dailyCareerCounselorLimit ?? 3}
-                onChange={(e) => setForm((p) => ({ ...p, dailyCareerCounselorLimit: Math.max(1, Math.min(50, Number(e.target.value) || 3)) }))}
-                className="w-full px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Career Counselor: Follow-Ups / Report (1–20)</label>
-              <input
-                type="number"
-                min={1}
-                max={20}
-                value={form.careerFollowupLimitPerSession ?? 5}
-                onChange={(e) => setForm((p) => ({ ...p, careerFollowupLimitPerSession: Math.max(1, Math.min(20, Number(e.target.value) || 5)) }))}
-                className="w-full px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Career Counselor: Min Full Exams to Unlock (0–20)</label>
-              <input
-                type="number"
-                min={0}
-                max={20}
-                value={form.minExamsForCareerCounselor ?? 0}
-                onChange={(e) => setForm((p) => ({ ...p, minExamsForCareerCounselor: Math.max(0, Math.min(20, Number(e.target.value) || 0)) }))}
-                className="w-full px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Study Plan: Min Full Exams to Unlock (0–20)</label>
-              <input
-                type="number"
-                min={0}
-                max={20}
-                value={form.minExamsForStudyPlan ?? 2}
-                onChange={(e) => setForm((p) => ({ ...p, minExamsForStudyPlan: Math.max(0, Math.min(20, Number(e.target.value) || 0)) }))}
-                className="w-full px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Study Plan: Refresh Cooldown Hours (0–168h)</label>
-              <input
-                type="number"
-                min={0}
-                max={168}
-                value={form.studyPlanCooldownHours ?? 24}
-                onChange={(e) => setForm((p) => ({ ...p, studyPlanCooldownHours: Math.max(0, Math.min(168, Number(e.target.value) || 0)) }))}
-                className="w-full px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Study Plan: Min New Exams Before Refresh (0–10)</label>
-              <input
-                type="number"
-                min={0}
-                max={10}
-                value={form.studyPlanMinNewExamsForRefresh ?? 1}
-                onChange={(e) => setForm((p) => ({ ...p, studyPlanMinNewExamsForRefresh: Math.max(0, Math.min(10, Number(e.target.value) || 0)) }))}
-                className="w-full px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Study Plan: Max Days Student Can Choose (7–30)</label>
-              <input
-                type="number"
-                min={7}
-                max={30}
-                value={form.maxStudyPlanDays ?? 30}
-                onChange={(e) => setForm((p) => ({ ...p, maxStudyPlanDays: Math.max(7, Math.min(30, Number(e.target.value) || 30)) }))}
-                className="w-full px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Study Plan: Max Weak Subtopics Analyzed (5–30)</label>
-              <input
-                type="number"
-                min={5}
-                max={30}
-                value={form.maxStudyPlanSubtopics ?? 20}
-                onChange={(e) => setForm((p) => ({ ...p, maxStudyPlanSubtopics: Math.max(5, Math.min(30, Number(e.target.value) || 20)) }))}
-                className="w-full px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Dashboard Subject Card: Subtopic Preview Count (5–30)</label>
-              <input
-                type="number"
-                min={5}
-                max={30}
-                value={form.dashboardSubtopicPreviewCount ?? 10}
-                onChange={(e) => setForm((p) => ({ ...p, dashboardSubtopicPreviewCount: Math.max(5, Math.min(30, Number(e.target.value) || 10)) }))}
-                className="w-full px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Flashcards: Daily AI Decks / Student (1–20)</label>
-              <input
-                type="number"
-                min={1}
-                max={20}
-                value={form.dailyFlashcardsLimit ?? 2}
-                onChange={(e) => setForm((p) => ({ ...p, dailyFlashcardsLimit: Math.max(1, Math.min(20, Number(e.target.value) || 2)) }))}
-                className="w-full px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Flashcards: Cards per AI Deck (5–20)</label>
-              <input
-                type="number"
-                min={5}
-                max={20}
-                value={form.flashcardsPerDeck ?? 10}
-                onChange={(e) => setForm((p) => ({ ...p, flashcardsPerDeck: Math.max(5, Math.min(20, Number(e.target.value) || 10)) }))}
-                className="w-full px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Flashcards: Min Active Mistakes to Unlock (1–20)</label>
-              <input
-                type="number"
-                min={1}
-                max={20}
-                value={form.minMistakesForFlashcards ?? 3}
-                onChange={(e) => setForm((p) => ({ ...p, minMistakesForFlashcards: Math.max(1, Math.min(20, Number(e.target.value) || 3)) }))}
-                className="w-full px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-2.5 pt-1">
-            {([
-              { key: 'enabled', label: 'Master Switch: Enable Evalnium AI Suite' },
-              { key: 'topicPracticeBankOnlyDefault', label: 'Topic Practice: Default to "Uploaded Bank Only" (₹0 Cost)' },
-              { key: 'exemptBankOnlyPyqFromLimit', label: 'PYQ Weightage Drills: Exempt Bank-Only PYQ drills from Daily Topic Limit (₹0 AI Cost)' },
-              { key: 'enableMockInterview', label: 'Student: AI Mock Interview Simulator' },
-              { key: 'allowMockInterviewReEval', label: 'Mock Interview: Allow Answer Re-Evaluation (Off saves AI credits)' },
-              { key: 'enableMockInterviewWebSearch', label: 'Mock Interview: Live Google Search Grounding (Authentic Institute Info)' },
-              { key: 'enableCareerCounselor', label: 'Student: AI Career Counselor (Dashboard)' },
-              { key: 'enableCareerWebSearch', label: 'Career Advisor & Eligibility: Live Google Search Grounding' },
-              { key: 'enableQuestionTutor', label: 'Student: AI "Explain My Mistake" Question Tutor' },
-              { key: 'enableFlashcards', label: 'Student: AI Exam-Night Revision Flashcards' },
-              { key: 'enableWeaknessPlan', label: 'Student: AI Weakness Diagnosis & Study Plan' },
-              { key: 'enableJobEligibility', label: 'Student: AI Job Eligibility & Interview Prep Helper' },
-              { key: 'enableAdminJobAutofill', label: 'Admin: AI Job Notification Auto-Fill Parser' },
-              { key: 'enableAdminExplanationGen', label: 'Admin: AI MCQ Explanation & Hindi Translator' },
-            ] as const).map((item) => (
-              <label key={item.key} className="flex items-center justify-between gap-3 cursor-pointer">
-                <span className="text-xs font-semibold text-slate-800">{item.label}</span>
+        {/* Global AI Engine & Master Switch (Balanced Right Card) */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 flex flex-col justify-between">
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <Settings className="w-4 h-4 text-indigo-600" />
+                <h3 className="text-sm font-bold text-slate-900">Global AI Engine &amp; Master Quota</h3>
+              </div>
+              <label className="inline-flex items-center gap-2 cursor-pointer">
+                <span className="text-[11px] font-bold text-slate-700">{form.enabled ? 'AI Suite ON' : 'AI Suite OFF'}</span>
                 <input
                   type="checkbox"
-                  checked={Boolean(form[item.key])}
-                  onChange={(e) => setForm((p) => ({ ...p, [item.key]: e.target.checked }))}
+                  checked={Boolean(form.enabled)}
+                  onChange={(e) => setForm((p) => ({ ...p, enabled: e.target.checked }))}
                   className="h-4 w-4 rounded border-slate-300 text-indigo-600"
                 />
               </label>
-            ))}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Gemini Model</label>
+                <select
+                  value={form.model}
+                  onChange={(e) => setForm((p) => ({ ...p, model: e.target.value as AiSuiteSettings['model'] }))}
+                  className="w-full px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs font-mono text-slate-800"
+                >
+                  <option value="gemini-3-flash-preview">gemini-3-flash-preview (Recommended)</option>
+                  <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+                  <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite</option>
+                </select>
+                <p className="text-[10.5px] text-slate-500 mt-1">Default model used across all student &amp; admin AI tools.</p>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Global Daily New AI Calls / Student</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={form.dailyLimitPerStudent}
+                  onChange={(e) => setForm((p) => ({ ...p, dailyLimitPerStudent: Number(e.target.value) || 10 }))}
+                  className="w-full px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
+                />
+                <p className="text-[10.5px] text-slate-500 mt-1">Overall daily cap for fresh Gemini calls (cached answers are always free).</p>
+              </div>
+            </div>
           </div>
 
+          <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+            <span className="text-[11px] text-slate-500">Admin accounts always bypass student daily limits for testing.</span>
+            <button
+              onClick={() => handleSave(false)}
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-50 cursor-pointer shrink-0"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              {saving ? 'Saving...' : 'Save All Controls'}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Organized Per-Feature Controls (6 Dedicated Cards — Zero Clutter) */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900">Per-Feature Quotas, Unlock Gates &amp; Toggles</h3>
+            <p className="text-xs text-slate-500">Each AI feature has its own dedicated card with its ON/OFF switch, limits, and cost controls.</p>
+          </div>
           <button
             onClick={() => handleSave(false)}
             disabled={saving}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
           >
             <CheckCircle2 className="w-3.5 h-3.5" />
-            {saving ? 'Saving...' : 'Save Feature Controls'}
+            {saving ? 'Saving...' : 'Save All Controls'}
           </button>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {/* Card 1: Topic Practice & PYQ Weightage */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3.5">
+            <div className="border-b border-slate-100 pb-2.5">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900">1. Topic Practice &amp; PYQ Weightage</h4>
+              <p className="text-[11px] text-slate-500 mt-0.5">Controls custom topic drills and PYQ subtopic practice on the Exams page.</p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Daily Drills / Student</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={50}
+                  value={form.dailyTopicPracticeLimit ?? 2}
+                  onChange={(e) => setForm((p) => ({ ...p, dailyTopicPracticeLimit: Math.max(1, Number(e.target.value) || 2) }))}
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Min Full Exams (0=Off)</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={form.minFullExamsForTopicPractice ?? 1}
+                  onChange={(e) => setForm((p) => ({ ...p, minFullExamsForTopicPractice: Math.max(0, Number(e.target.value) || 0) }))}
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Max MCQs / Drill</label>
+                <select
+                  value={form.maxTopicPracticeQuestions ?? 15}
+                  onChange={(e) => setForm((p) => ({ ...p, maxTopicPracticeQuestions: Number(e.target.value) as 5 | 10 | 15 | 20 }))}
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800"
+                >
+                  <option value={5}>5 MCQs</option>
+                  <option value={10}>10 MCQs</option>
+                  <option value={15}>15 MCQs</option>
+                  <option value={20}>20 MCQs</option>
+                </select>
+              </div>
+            </div>
+            <div className="space-y-2 pt-1 border-t border-slate-100">
+              <label className="flex items-start justify-between gap-3 cursor-pointer">
+                <div>
+                  <div className="text-xs font-semibold text-slate-800">Default to &quot;Uploaded Bank Only&quot; (₹0 AI Cost)</div>
+                  <div className="text-[10.5px] text-slate-500">Pulls questions from your uploaded bank first without spending Gemini credits.</div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.topicPracticeBankOnlyDefault)}
+                  onChange={(e) => setForm((p) => ({ ...p, topicPracticeBankOnlyDefault: e.target.checked }))}
+                  className="h-4 w-4 mt-0.5 rounded border-slate-300 text-indigo-600 shrink-0"
+                />
+              </label>
+              <label className="flex items-start justify-between gap-3 cursor-pointer">
+                <div>
+                  <div className="text-xs font-semibold text-slate-800">Exempt Bank-Only PYQ Weightage Drills from Daily Limit</div>
+                  <div className="text-[10.5px] text-slate-500">When ON, clicking a subtopic in PYQ Weightage won&apos;t consume the daily Topic Practice cap.</div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.exemptBankOnlyPyqFromLimit)}
+                  onChange={(e) => setForm((p) => ({ ...p, exemptBankOnlyPyqFromLimit: e.target.checked }))}
+                  className="h-4 w-4 mt-0.5 rounded border-slate-300 text-indigo-600 shrink-0"
+                />
+              </label>
+            </div>
+          </div>
+
+          {/* Card 2: AI Study Plan & Dashboard Analytics */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3.5">
+            <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-2.5">
+              <div>
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900">2. AI Study Plan &amp; Dashboard Analytics</h4>
+                <p className="text-[11px] text-slate-500 mt-0.5">Weakness diagnosis, flexible-day study plan, and Dashboard subtopic preview.</p>
+              </div>
+              <label className="inline-flex items-center gap-1.5 cursor-pointer shrink-0">
+                <span className="text-[11px] font-bold text-slate-700">{form.enableWeaknessPlan ? 'ON' : 'OFF'}</span>
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.enableWeaknessPlan)}
+                  onChange={(e) => setForm((p) => ({ ...p, enableWeaknessPlan: e.target.checked }))}
+                  className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                />
+              </label>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Min Exams to Unlock</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={20}
+                  value={form.minExamsForStudyPlan ?? 2}
+                  onChange={(e) => setForm((p) => ({ ...p, minExamsForStudyPlan: Math.max(0, Math.min(20, Number(e.target.value) || 0)) }))}
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Refresh Cooldown (hrs)</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={168}
+                  value={form.studyPlanCooldownHours ?? 24}
+                  onChange={(e) => setForm((p) => ({ ...p, studyPlanCooldownHours: Math.max(0, Math.min(168, Number(e.target.value) || 0)) }))}
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Min New Exams / Refresh</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={10}
+                  value={form.studyPlanMinNewExamsForRefresh ?? 1}
+                  onChange={(e) => setForm((p) => ({ ...p, studyPlanMinNewExamsForRefresh: Math.max(0, Math.min(10, Number(e.target.value) || 0)) }))}
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Max Plan Days (7–30)</label>
+                <input
+                  type="number"
+                  min={7}
+                  max={30}
+                  value={form.maxStudyPlanDays ?? 30}
+                  onChange={(e) => setForm((p) => ({ ...p, maxStudyPlanDays: Math.max(7, Math.min(30, Number(e.target.value) || 30)) }))}
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Max Weak Subtopics</label>
+                <input
+                  type="number"
+                  min={5}
+                  max={30}
+                  value={form.maxStudyPlanSubtopics ?? 20}
+                  onChange={(e) => setForm((p) => ({ ...p, maxStudyPlanSubtopics: Math.max(5, Math.min(30, Number(e.target.value) || 20)) }))}
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Subject Preview Rows</label>
+                <input
+                  type="number"
+                  min={5}
+                  max={30}
+                  value={form.dashboardSubtopicPreviewCount ?? 10}
+                  onChange={(e) => setForm((p) => ({ ...p, dashboardSubtopicPreviewCount: Math.max(5, Math.min(30, Number(e.target.value) || 10)) }))}
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Card 3: AI Mock Interview & Viva Panel */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3.5">
+            <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-2.5">
+              <div>
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900">3. AI Mock Interview &amp; Viva Panel</h4>
+                <p className="text-[11px] text-slate-500 mt-0.5">Voice/text LIS viva simulator for IIT, NIT, AIIMS, KVS &amp; listed jobs.</p>
+              </div>
+              <label className="inline-flex items-center gap-1.5 cursor-pointer shrink-0">
+                <span className="text-[11px] font-bold text-slate-700">{form.enableMockInterview ? 'ON' : 'OFF'}</span>
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.enableMockInterview)}
+                  onChange={(e) => setForm((p) => ({ ...p, enableMockInterview: e.target.checked }))}
+                  className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                />
+              </label>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Daily Interviews</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={50}
+                  value={form.dailyMockInterviewLimit ?? 2}
+                  onChange={(e) => setForm((p) => ({ ...p, dailyMockInterviewLimit: Math.max(1, Math.min(50, Number(e.target.value) || 2)) }))}
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Questions / Viva (1–15)</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={15}
+                  value={form.mockInterviewQuestionCount ?? 5}
+                  onChange={(e) => setForm((p) => ({ ...p, mockInterviewQuestionCount: Math.max(1, Math.min(15, Number(e.target.value) || 5)) }))}
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Min Exams (0=Off)</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={20}
+                  value={form.minExamsForMockInterview ?? 0}
+                  onChange={(e) => setForm((p) => ({ ...p, minExamsForMockInterview: Math.max(0, Math.min(20, Number(e.target.value) || 0)) }))}
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800"
+                />
+              </div>
+            </div>
+            <div className="space-y-2 pt-1 border-t border-slate-100">
+              <label className="flex items-start justify-between gap-3 cursor-pointer">
+                <div>
+                  <div className="text-xs font-semibold text-slate-800">Allow Answer Re-Evaluation</div>
+                  <div className="text-[10.5px] text-slate-500">Keep OFF to prevent students from repeatedly re-scoring the same answer.</div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.allowMockInterviewReEval)}
+                  onChange={(e) => setForm((p) => ({ ...p, allowMockInterviewReEval: e.target.checked }))}
+                  className="h-4 w-4 mt-0.5 rounded border-slate-300 text-indigo-600 shrink-0"
+                />
+              </label>
+              <label className="flex items-start justify-between gap-3 cursor-pointer">
+                <div>
+                  <div className="text-xs font-semibold text-slate-800">Live Google Search Grounding</div>
+                  <div className="text-[10.5px] text-slate-500">Lets AI verify live institute/post details from Google Search (slightly slower).</div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.enableMockInterviewWebSearch)}
+                  onChange={(e) => setForm((p) => ({ ...p, enableMockInterviewWebSearch: e.target.checked }))}
+                  className="h-4 w-4 mt-0.5 rounded border-slate-300 text-indigo-600 shrink-0"
+                />
+              </label>
+            </div>
+          </div>
+
+          {/* Card 4: AI Career Counselor & Job Eligibility */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3.5">
+            <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-2.5">
+              <div>
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900">4. AI Career Counselor &amp; Job Eligibility</h4>
+                <p className="text-[11px] text-slate-500 mt-0.5">Dashboard career roadmap advisor and per-job clause-by-clause eligibility checker.</p>
+              </div>
+              <label className="inline-flex items-center gap-1.5 cursor-pointer shrink-0">
+                <span className="text-[11px] font-bold text-slate-700">{form.enableCareerCounselor ? 'ON' : 'OFF'}</span>
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.enableCareerCounselor)}
+                  onChange={(e) => setForm((p) => ({ ...p, enableCareerCounselor: e.target.checked }))}
+                  className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                />
+              </label>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Daily Sessions</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={50}
+                  value={form.dailyCareerCounselorLimit ?? 3}
+                  onChange={(e) => setForm((p) => ({ ...p, dailyCareerCounselorLimit: Math.max(1, Math.min(50, Number(e.target.value) || 3)) }))}
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Follow-Ups / Report</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={form.careerFollowupLimitPerSession ?? 5}
+                  onChange={(e) => setForm((p) => ({ ...p, careerFollowupLimitPerSession: Math.max(1, Math.min(20, Number(e.target.value) || 5)) }))}
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Min Exams (0=Off)</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={20}
+                  value={form.minExamsForCareerCounselor ?? 0}
+                  onChange={(e) => setForm((p) => ({ ...p, minExamsForCareerCounselor: Math.max(0, Math.min(20, Number(e.target.value) || 0)) }))}
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800"
+                />
+              </div>
+            </div>
+            <div className="space-y-2 pt-1 border-t border-slate-100">
+              <label className="flex items-start justify-between gap-3 cursor-pointer">
+                <div>
+                  <div className="text-xs font-semibold text-slate-800">Enable Job Page Eligibility Checker</div>
+                  <div className="text-[10.5px] text-slate-500">Shows the personalized eligibility &amp; documents checklist on every LIS Job card.</div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.enableJobEligibility)}
+                  onChange={(e) => setForm((p) => ({ ...p, enableJobEligibility: e.target.checked }))}
+                  className="h-4 w-4 mt-0.5 rounded border-slate-300 text-indigo-600 shrink-0"
+                />
+              </label>
+              <label className="flex items-start justify-between gap-3 cursor-pointer">
+                <div>
+                  <div className="text-xs font-semibold text-slate-800">Live Google Search Grounding</div>
+                  <div className="text-[10.5px] text-slate-500">Checks latest govt pay scales &amp; recruitment rules via live web search.</div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.enableCareerWebSearch)}
+                  onChange={(e) => setForm((p) => ({ ...p, enableCareerWebSearch: e.target.checked }))}
+                  className="h-4 w-4 mt-0.5 rounded border-slate-300 text-indigo-600 shrink-0"
+                />
+              </label>
+            </div>
+          </div>
+
+          {/* Card 5: Exam-Night Revision Flashcards */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3.5">
+            <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-2.5">
+              <div>
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900">5. Exam-Night Revision Flashcards</h4>
+                <p className="text-[11px] text-slate-500 mt-0.5">Interactive recall decks built from each student&apos;s Mistake Notebook &amp; Bookmarks.</p>
+              </div>
+              <label className="inline-flex items-center gap-1.5 cursor-pointer shrink-0">
+                <span className="text-[11px] font-bold text-slate-700">{form.enableFlashcards ? 'ON' : 'OFF'}</span>
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.enableFlashcards)}
+                  onChange={(e) => setForm((p) => ({ ...p, enableFlashcards: e.target.checked }))}
+                  className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                />
+              </label>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Daily AI Decks</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={form.dailyFlashcardsLimit ?? 2}
+                  onChange={(e) => setForm((p) => ({ ...p, dailyFlashcardsLimit: Math.max(1, Math.min(20, Number(e.target.value) || 2)) }))}
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Cards / AI Deck</label>
+                <input
+                  type="number"
+                  min={5}
+                  max={20}
+                  value={form.flashcardsPerDeck ?? 10}
+                  onChange={(e) => setForm((p) => ({ ...p, flashcardsPerDeck: Math.max(5, Math.min(20, Number(e.target.value) || 10)) }))}
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Min Active Mistakes</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={form.minMistakesForFlashcards ?? 3}
+                  onChange={(e) => setForm((p) => ({ ...p, minMistakesForFlashcards: Math.max(1, Math.min(20, Number(e.target.value) || 3)) }))}
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800"
+                />
+              </div>
+            </div>
+            <p className="text-[10.5px] text-slate-500 pt-1 border-t border-slate-100">
+              Note: &quot;Instant Bank Mode&quot; flashcards are always ₹0 AI cost and do not use daily AI deck limits.
+            </p>
+          </div>
+
+          {/* Card 6: Question Tutor & Admin AI Helpers */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3.5">
+            <div className="border-b border-slate-100 pb-2.5">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900">6. Question Tutor &amp; Admin AI Helpers</h4>
+              <p className="text-[11px] text-slate-500 mt-0.5">Per-question AI explanations for students and authoring tools for Admin.</p>
+            </div>
+            <div className="space-y-2.5">
+              <label className="flex items-start justify-between gap-3 cursor-pointer">
+                <div>
+                  <div className="text-xs font-semibold text-slate-800">Student: &quot;Explain My Mistake&quot; Question Tutor</div>
+                  <div className="text-[10.5px] text-slate-500">Adds AI explanation + memory trick button inside Exam Result &amp; Mistake Notebook.</div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.enableQuestionTutor)}
+                  onChange={(e) => setForm((p) => ({ ...p, enableQuestionTutor: e.target.checked }))}
+                  className="h-4 w-4 mt-0.5 rounded border-slate-300 text-indigo-600 shrink-0"
+                />
+              </label>
+              <label className="flex items-start justify-between gap-3 cursor-pointer">
+                <div>
+                  <div className="text-xs font-semibold text-slate-800">Admin: Job Notification Auto-Fill Parser</div>
+                  <div className="text-[10.5px] text-slate-500">Extracts structured job fields from pasted recruitment notices in Jobs Manager.</div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.enableAdminJobAutofill)}
+                  onChange={(e) => setForm((p) => ({ ...p, enableAdminJobAutofill: e.target.checked }))}
+                  className="h-4 w-4 mt-0.5 rounded border-slate-300 text-indigo-600 shrink-0"
+                />
+              </label>
+              <label className="flex items-start justify-between gap-3 cursor-pointer">
+                <div>
+                  <div className="text-xs font-semibold text-slate-800">Admin: MCQ Explanation &amp; Hindi Translator</div>
+                  <div className="text-[10.5px] text-slate-500">Powers Bulk Quiz Auditor &amp; single-question explanation generator in Exam Editor.</div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.enableAdminExplanationGen)}
+                  onChange={(e) => setForm((p) => ({ ...p, enableAdminExplanationGen: e.target.checked }))}
+                  className="h-4 w-4 mt-0.5 rounded border-slate-300 text-indigo-600 shrink-0"
+                />
+              </label>
+            </div>
+          </div>
         </div>
       </div>
 

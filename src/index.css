@@ -540,13 +540,14 @@ html[data-theme="dark"] textarea::placeholder {
 }
 
 /* =========================================================================
-   RETRO '95 CLASSIC WEB MODE (Authentic 1995 Pure-Text & Blue-Links HTML)
-   Single flat #ffffff page, zero card boxes, zero decorative SVG icons,
-   classic #0000ee underlined blue links & native 1995 beveled grey buttons.
+   RETRO '95 CLASSIC WEB MODE (Pure 1991–1995 Text & Blue-Links HTML Only)
+   NO images, NO buttons, NO icons, NO card boxes — pure white document with
+   black Times New Roman text and classic #0000ee underlined blue links.
    ========================================================================= */
 html[data-theme="retro"] {
   color-scheme: light;
 }
+html[data-theme="retro"],
 html[data-theme="retro"] body,
 html[data-theme="retro"] #root,
 html[data-theme="retro"] main,
@@ -555,45 +556,32 @@ html[data-theme="retro"] article,
 html[data-theme="retro"] header,
 html[data-theme="retro"] nav,
 html[data-theme="retro"] footer,
-html[data-theme="retro"] .bg-\[\#f5f6f8\],
-html[data-theme="retro"] [class*="bg-[#f5f6f8]"],
-html[data-theme="retro"] .bg-white,
-html[data-theme="retro"] .portal-card,
-html[data-theme="retro"] .portal-card-interactive,
-html[data-theme="retro"] [class*="bg-slate-"],
-html[data-theme="retro"] [class*="bg-blue-"],
-html[data-theme="retro"] [class*="bg-indigo-"],
-html[data-theme="retro"] [class*="bg-amber-"],
-html[data-theme="retro"] [class*="bg-emerald-"],
-html[data-theme="retro"] [class*="bg-rose-"],
-html[data-theme="retro"] [class*="bg-violet-"],
-html[data-theme="retro"] [class*="bg-gray-"] {
+html[data-theme="retro"] div,
+html[data-theme="retro"] span,
+html[data-theme="retro"] p,
+html[data-theme="retro"] li,
+html[data-theme="retro"] ul,
+html[data-theme="retro"] ol {
   background-color: #ffffff !important;
   color: #000000 !important;
   font-family: 'Times New Roman', Times, Georgia, serif !important;
-}
-html[data-theme="retro"] * {
   border-radius: 0px !important;
   box-shadow: none !important;
   background-image: none !important;
   transition: none !important;
 }
-/* Remove modern card boxes — pure document flow with clean <hr>-style rules */
+/* Strip all card borders & decorative chrome — only clean <hr>-style lines remain */
 html[data-theme="retro"] .portal-card,
 html[data-theme="retro"] .portal-card-interactive,
-html[data-theme="retro"] [class*="border-slate-"],
-html[data-theme="retro"] [class*="border-blue-"],
-html[data-theme="retro"] [class*="border-indigo-"],
-html[data-theme="retro"] [class*="border-amber-"],
-html[data-theme="retro"] [class*="border-emerald-"],
-html[data-theme="retro"] [class*="border-rose-"] {
+html[data-theme="retro"] [class*="border-"] {
   border-color: transparent !important;
+  border-width: 0px !important;
 }
 html[data-theme="retro"] header {
-  border-bottom: 2px solid #000000 !important;
+  border-bottom: 1px solid #000000 !important;
 }
 html[data-theme="retro"] footer {
-  border-top: 2px solid #000000 !important;
+  border-top: 1px solid #000000 !important;
 }
 html[data-theme="retro"] section,
 html[data-theme="retro"] .portal-card {
@@ -601,95 +589,87 @@ html[data-theme="retro"] .portal-card {
   padding-left: 0 !important;
   padding-right: 0 !important;
 }
-/* Hide all decorative icons so the site reads like pure 1995 HTML text + links */
-html[data-theme="retro"] svg:not(.retro-keep) {
-  display: none !important;
-}
+/* Hide ALL images, logos, icons, videos, canvases — 100% pure text & links */
+html[data-theme="retro"] img,
+html[data-theme="retro"] picture,
+html[data-theme="retro"] video,
+html[data-theme="retro"] canvas,
+html[data-theme="retro"] svg,
 html[data-theme="retro"] .retro-hide {
   display: none !important;
 }
-/* Keep tables crisp like classic HTML <table border="1"> */
+/* Classic HTML tables */
 html[data-theme="retro"] table {
   border-collapse: collapse !important;
-  border: 1px solid #888888 !important;
+  border: 1px solid #000000 !important;
 }
 html[data-theme="retro"] th,
 html[data-theme="retro"] td {
-  border: 1px solid #bbbbbb !important;
-}
-/* Keep CBT exam options clearly clickable & highlighted when selected */
-html[data-theme="retro"] .exam-option-box {
   border: 1px solid #888888 !important;
-  background-color: #ffffff !important;
+  padding: 4px 8px !important;
+}
+/* NO buttons — EVERY clickable link & button renders as pure classic #0000ee underlined text link */
+html[data-theme="retro"] a,
+html[data-theme="retro"] button:not([data-heatmap-cell]) {
+  background: transparent !important;
+  background-color: transparent !important;
+  border: none !important;
+  padding: 0 2px !important;
+  color: #0000ee !important;
+  text-decoration: underline !important;
+  font-family: 'Times New Roman', Times, Georgia, serif !important;
+  font-weight: normal !important;
+  cursor: pointer !important;
+  display: inline !important;
+}
+html[data-theme="retro"] a:visited {
+  color: #551a8b !important;
+}
+html[data-theme="retro"] a:active,
+html[data-theme="retro"] button:not([data-heatmap-cell]):active {
+  color: #ff0000 !important;
+}
+/* Keep CBT exam options cleanly readable & selected state clear */
+html[data-theme="retro"] .exam-option-box {
+  display: block !important;
+  text-align: left !important;
+  padding: 4px 6px !important;
+  border-bottom: 1px dotted #999999 !important;
 }
 html[data-theme="retro"] .exam-option-box.selected {
   background-color: #ffffcc !important;
-  border: 2px solid #000000 !important;
+  font-weight: bold !important;
+  color: #000000 !important;
+  text-decoration: none !important;
 }
-/* Keep GitHub Heatmap cells colored */
+/* Keep GitHub Heatmap squares visible with simple classic colors */
 html[data-theme="retro"] [data-heatmap-cell="0"] { background-color: #eeeeee !important; border: 1px solid #cccccc !important; }
 html[data-theme="retro"] [data-heatmap-cell="1"] { background-color: #9be9a8 !important; border: 1px solid #80c98e !important; }
 html[data-theme="retro"] [data-heatmap-cell="2"] { background-color: #40c463 !important; border: 1px solid #2ea34d !important; }
 html[data-theme="retro"] [data-heatmap-cell="3"] { background-color: #30a14e !important; border: 1px solid #227a39 !important; }
 html[data-theme="retro"] [data-heatmap-cell="4"] { background-color: #216e39 !important; border: 1px solid #164f28 !important; }
-
-/* Classic 1995 Blue Underlined Links */
-html[data-theme="retro"] a,
-html[data-theme="retro"] nav button,
-html[data-theme="retro"] header button {
-  color: #0000ee !important;
-  text-decoration: underline !important;
-  background-color: transparent !important;
-  border: none !important;
-}
-html[data-theme="retro"] a:visited {
-  color: #551a8b !important;
-}
-html[data-theme="retro"] a:active {
-  color: #ff0000 !important;
-}
-/* Classic 1995 Native Browser Grey Beveled Buttons (for action buttons outside nav) */
-html[data-theme="retro"] main button:not([data-heatmap-cell]),
-html[data-theme="retro"] [role="dialog"] button {
-  background-color: #efefef !important;
-  color: #000000 !important;
-  border: 2px outset #cccccc !important;
-  font-family: Arial, Helvetica, sans-serif !important;
-  font-size: 13px !important;
-  text-decoration: none !important;
-  padding-top: 3px !important;
-  padding-bottom: 3px !important;
-}
-html[data-theme="retro"] main button:not([data-heatmap-cell]):active,
-html[data-theme="retro"] [role="dialog"] button:active {
-  border-style: inset !important;
-}
-html[data-theme="retro"] input,
+/* Minimal plain HTML inputs so search/forms stay functional */
+html[data-theme="retro"] input:not([type="checkbox"]):not([type="radio"]),
 html[data-theme="retro"] select,
 html[data-theme="retro"] textarea {
   background-color: #ffffff !important;
   color: #000000 !important;
-  border: 1px solid #666666 !important;
+  border: 1px solid #000000 !important;
+  padding: 2px 5px !important;
   font-family: 'Courier New', Courier, monospace !important;
 }
 html[data-theme="retro"] h1,
 html[data-theme="retro"] h2,
 html[data-theme="retro"] h3,
-html[data-theme="retro"] h4,
-html[data-theme="retro"] .text-slate-900,
-html[data-theme="retro"] .text-slate-800 {
+html[data-theme="retro"] h4 {
   color: #000000 !important;
+  font-weight: bold !important;
 }
-html[data-theme="retro"] .text-slate-700,
-html[data-theme="retro"] .text-slate-600,
-html[data-theme="retro"] .text-slate-500,
-html[data-theme="retro"] .text-slate-400 {
-  color: #222222 !important;
-}
-/* Keep modal overlays crisp white with classic 2px black dialog border */
+/* Keep modal overlays readable with simple black outline */
 html[data-theme="retro"] [class*="fixed inset-0"] > div {
   background-color: #ffffff !important;
-  border: 2px solid #000000 !important;
+  border: 1px solid #000000 !important;
+  padding: 16px !important;
 }
 
 /* =========================================================================
