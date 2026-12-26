@@ -594,6 +594,17 @@ export const AiStudioManager: React.FC = () => {
               />
             </div>
             <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Mock Interview: Min Full Exams to Unlock (0–20)</label>
+              <input
+                type="number"
+                min={0}
+                max={20}
+                value={form.minExamsForMockInterview ?? 0}
+                onChange={(e) => setForm((p) => ({ ...p, minExamsForMockInterview: Math.max(0, Math.min(20, Number(e.target.value) || 0)) }))}
+                className="w-full px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
+              />
+            </div>
+            <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Daily Career Counselor Sessions / Student (1–50)</label>
               <input
                 type="number"
@@ -732,6 +743,7 @@ export const AiStudioManager: React.FC = () => {
               { key: 'enabled', label: 'Master Switch: Enable Evalnium AI Suite' },
               { key: 'topicPracticeBankOnlyDefault', label: 'Topic Practice: Default to "Uploaded Bank Only" (₹0 Cost)' },
               { key: 'enableMockInterview', label: 'Student: AI Mock Interview Simulator' },
+              { key: 'allowMockInterviewReEval', label: 'Mock Interview: Allow Answer Re-Evaluation (Off saves AI credits)' },
               { key: 'enableMockInterviewWebSearch', label: 'Mock Interview: Live Google Search Grounding (Authentic Institute Info)' },
               { key: 'enableCareerCounselor', label: 'Student: AI Career Counselor (Dashboard)' },
               { key: 'enableCareerWebSearch', label: 'Career Advisor & Eligibility: Live Google Search Grounding' },

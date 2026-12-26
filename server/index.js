@@ -7808,6 +7808,8 @@ const DEFAULT_AI_SETTINGS = {
   enableMockInterview: true,
   dailyMockInterviewLimit: 2,
   mockInterviewQuestionCount: 5,
+  minExamsForMockInterview: 0,
+  allowMockInterviewReEval: false,
   enableMockInterviewWebSearch: false,
   enableCareerCounselor: true,
   dailyCareerCounselorLimit: 3,
@@ -7841,6 +7843,7 @@ function sanitizeAiSettings(raw) {
   const maxQNum = Number(src.maxTopicPracticeQuestions);
   const mockLimitNum = Number(src.dailyMockInterviewLimit);
   const mockQCountNum = Number(src.mockInterviewQuestionCount);
+  const mockMinExamsNum = Number(src.minExamsForMockInterview);
   const careerLimitNum = Number(src.dailyCareerCounselorLimit);
   const careerFollowupNum = Number(src.careerFollowupLimitPerSession);
   const careerMinExamsNum = Number(src.minExamsForCareerCounselor);
@@ -7864,6 +7867,8 @@ function sanitizeAiSettings(raw) {
     enableMockInterview: src.enableMockInterview !== false,
     dailyMockInterviewLimit: Number.isFinite(mockLimitNum) ? Math.min(50, Math.max(1, Math.round(mockLimitNum))) : 2,
     mockInterviewQuestionCount: Number.isFinite(mockQCountNum) ? Math.min(15, Math.max(1, Math.round(mockQCountNum))) : 5,
+    minExamsForMockInterview: Number.isFinite(mockMinExamsNum) ? Math.min(20, Math.max(0, Math.round(mockMinExamsNum))) : 0,
+    allowMockInterviewReEval: src.allowMockInterviewReEval === true,
     enableMockInterviewWebSearch: src.enableMockInterviewWebSearch === true,
     enableCareerCounselor: src.enableCareerCounselor !== false,
     dailyCareerCounselorLimit: Number.isFinite(careerLimitNum) ? Math.min(50, Math.max(1, Math.round(careerLimitNum))) : 3,
@@ -10818,13 +10823,26 @@ app.get("/api/ai/mock-interview", async (req, res) => {
     const normEmail = String(candidate.email).toLowerCase().trim();
     const isAdmin = isAdminAuthenticatedRequest(req) || candidate.role === "admin";
     const todayPrefix = new Date().toISOString().slice(0, 10);
-    const [settings, [rows], [jobRows], [usedRows]] = await Promise.all([
+    const [settings, [rows], [jobRows], [usedRows], [examCntRows], [weakRows]] = await Promise.all([
       getAiSettings(),
-      pool.query("SELECT * FROM ai_mock_interviews WHERE user_email = ? ORDER BY id DESC LIMIT 10", [normEmail]),
+      pool.query("SELECT * FROM ai_mock_interviews WHERE user_email = ? ORDER BY id DESC LIMIT 15", [normEmail]),
       pool.query("SELECT id, title, organization, category, pay_scale FROM lis_jobs WHERE is_published = 1 ORDER BY created_at DESC LIMIT 30"),
       pool.query("SELECT COUNT(*) AS cnt FROM ai_mock_interviews WHERE user_email = ? AND created_at LIKE ?", [normEmail, `${todayPrefix}%`]),
+      pool.query("SELECT COUNT(*) AS cnt FROM results WHERE LOWER(TRIM(COALESCE(candidate_email, ''))) = ?", [normEmail]),
+      pool.query("SELECT q.subtopic_tags FROM user_mistakes m LEFT JOIN questions q ON q.id = m.question_id WHERE LOWER(TRIM(m.candidate_email)) = ? AND m.status = 'active' LIMIT 60", [normEmail]),
     ]);
     const usedToday = Number(usedRows[0]?.cnt || 0);
+    const completedExams = Number(examCntRows[0]?.cnt || 0);
+    const minExamsRequired = settings.minExamsForMockInterview || 0;
+    const genericSkip = new Set(["general", "library and information science", "library science", "lis", "ugc net", "ugc net lis", "general knowledge"]);
+    const weakCountMap = new Map();
+    for (const wr of weakRows) {
+      String(wr.subtopic_tags || "").split(",").map((t) => t.trim()).filter((t) => t.length >= 2 && !genericSkip.has(t.toLowerCase())).slice(0, 2).forEach((t) => {
+        weakCountMap.set(t, (weakCountMap.get(t) || 0) + 1);
+      });
+    }
+    const topWeakSubtopics = Array.from(weakCountMap.entries()).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([s]) => s);
+
     return res.json({
       sessions: rows.map(serializeMockInterviewRow),
       liveJobs: jobRows.map((j) => ({
@@ -10840,7 +10858,12 @@ app.get("/api/ai/mock-interview", async (req, res) => {
         usedToday,
         remainingToday: isAdmin ? 999 : Math.max(0, settings.dailyMockInterviewLimit - usedToday),
         questionCount: settings.mockInterviewQuestionCount,
+        minExamsRequired,
+        completedExams,
+        unlocked: isAdmin || completedExams >= minExamsRequired,
+        allowReEval: Boolean(isAdmin || settings.allowMockInterviewReEval),
         webSearchEnabled: Boolean(settings.enableMockInterviewWebSearch),
+        topWeakSubtopics,
         isAdminBypass: isAdmin,
       },
     });
@@ -10870,6 +10893,13 @@ app.post("/api/ai/mock-interview/start", aiStudentLimiter, async (req, res) => {
     if (!isAdmin && miUsedToday >= settings.dailyMockInterviewLimit) {
       return res.status(429).json({ error: `Daily Mock Interview limit reached (${settings.dailyMockInterviewLimit}/day). Review your past interviews below.` });
     }
+    if (!isAdmin && (settings.minExamsForMockInterview || 0) > 0) {
+      const [eCnt] = await pool.query("SELECT COUNT(*) AS cnt FROM results WHERE LOWER(TRIM(COALESCE(candidate_email, ''))) = ?", [normEmail]);
+      const doneCnt = Number(eCnt[0]?.cnt || 0);
+      if (doneCnt < settings.minExamsForMockInterview) {
+        return res.status(403).json({ error: `Complete at least ${settings.minExamsForMockInterview} mock tests to unlock AI Mock Interview (${doneCnt}/${settings.minExamsForMockInterview} completed).` });
+      }
+    }
     const quota = await checkStudentAiQuota(normEmail, settings.dailyLimitPerStudent, isAdmin);
     if (!quota.allowed) {
       return res.status(429).json({ error: `Daily AI limit reached (${settings.dailyLimitPerStudent}/day). Review your past interviews below.` });
@@ -10883,7 +10913,30 @@ app.post("/api/ai/mock-interview/start", aiStudentLimiter, async (req, res) => {
     const experience = String(req.body?.experience || "Fresher / 0-1 yr").trim().slice(0, 80);
     const skills = Array.isArray(req.body?.skills) ? req.body.skills.map((s) => String(s).trim()).filter(Boolean).slice(0, 12) : [];
     const extraSkills = String(req.body?.extraSkills || "").trim().slice(0, 300);
+    const rawStrict = String(req.body?.panelStrictness || "standard").toLowerCase();
+    const panelStrictness = ["supportive", "standard", "strict"].includes(rawStrict) ? rawStrict : "standard";
+    const includeWeakSubtopics = req.body?.includeWeakSubtopics === true;
     const language = req.body?.language === "hi" ? "hi" : "en";
+
+    let weakSubtopicsBlock = "";
+    let weakSubtopicsList = [];
+    if (includeWeakSubtopics) {
+      const [wRows] = await pool.query(
+        "SELECT q.subtopic_tags FROM user_mistakes m LEFT JOIN questions q ON q.id = m.question_id WHERE LOWER(TRIM(m.candidate_email)) = ? AND m.status = 'active' ORDER BY m.wrong_count DESC LIMIT 50",
+        [normEmail]
+      );
+      const genericSkip = new Set(["general", "library and information science", "library science", "lis", "ugc net", "ugc net lis", "general knowledge"]);
+      const wMap = new Map();
+      for (const wr of wRows) {
+        String(wr.subtopic_tags || "").split(",").map((t) => t.trim()).filter((t) => t.length >= 2 && !genericSkip.has(t.toLowerCase())).slice(0, 2).forEach((t) => {
+          wMap.set(t, (wMap.get(t) || 0) + 1);
+        });
+      }
+      weakSubtopicsList = Array.from(wMap.entries()).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([s]) => s);
+      if (weakSubtopicsList.length > 0) {
+        weakSubtopicsBlock = `\nCandidate Weak LIS Subtopics (From Evalnium Mistake Notebook — include 1-2 probing cross-questions specifically on these): ${weakSubtopicsList.join(", ")}`;
+      }
+    }
 
     // Pull full official job details from MySQL if a live Evalnium job was selected
     let officialJobBlock = "";
@@ -10907,22 +10960,28 @@ app.post("/api/ai/mock-interview/start", aiStudentLimiter, async (req, res) => {
       ? "Write all interview questions in clear Hindi (Devanagari) keeping standard LIS terms like Koha, MARC21, DDC, UDC, DSpace, RFID, OPAC in English."
       : "Write all interview questions in crisp, formal Indian academic interview-panel English.";
 
-    const skillsSig = [...skills].map((s) => s.toLowerCase()).sort().join(',') + '|' + extraSkills.toLowerCase();
+    const skillsSig = [...skills].map((s) => s.toLowerCase()).sort().join(',') + '|' + extraSkills.toLowerCase() + '|' + panelStrictness + '|' + weakSubtopicsList.join(',');
     const miQsetCacheKey = `mock_qset:${(jobId || targetPost).toLowerCase()}:${interviewMode.toLowerCase()}:${qualification.toLowerCase()}:${language}:${qCount}:${crypto.createHash('md5').update(skillsSig).digest('hex').slice(0, 8)}`;
     const cachedQset = await getAiCache(miQsetCacheKey, 7 * 24 * 60 * 60 * 1000);
+    const strictTone = panelStrictness === "strict"
+      ? "Adopt a rigorous IIT/NIT/Central University Senior Professor selection board tone with deep technical cross-questions."
+      : panelStrictness === "supportive"
+        ? "Adopt a supportive Library Trainee / fresher-friendly interview tone focusing on clear core concepts."
+        : "Adopt a balanced, authentic Indian Government Librarian selection board tone.";
     const parsed = cachedQset || await callGeminiJson({
       model: settings.model,
       useWebSearch: Boolean(settings.enableMockInterviewWebSearch),
-      systemInstruction: `You are the Chairperson of an Indian Library & Information Science (LIS) selection interview board (IIT/NIT/AIIMS/KVS/Central University/Research Institutes). ${langRule}
+      systemInstruction: `You are the Chairperson of an Indian Library & Information Science (LIS) selection interview board (IIT/NIT/AIIMS/KVS/Central University/Research Institutes). ${langRule} ${strictTone}
 Generate exactly ${qCount} sequential, authentic oral viva/interview questions tailored specifically to the target post, organization, and the candidate's listed LIS automation skills — progressing from foundational LIS concept -> practical automation/cataloguing cross-questions based on their skills -> institutional/situational scenario -> current trends (NEP 2020, ONOS, Open Access, AI in libraries).
 Return STRICT JSON:
 { "questions": [ { "question": "...", "focusArea": "Short 2-4 word tag e.g. Koha & MARC21" } ] }`,
       userPrompt: `Target Post: ${targetPost}
 Panel Focus: ${interviewMode}
+Panel Style: ${panelStrictness}
 Candidate Qualification: ${qualification}
 Experience: ${experience}
 Candidate LIS Automation Skills: ${skills.length > 0 ? skills.join(", ") : "Standard LIS"}
-Candidate Extra Skills / Resume Highlights: ${extraSkills || "None"}${officialJobBlock}`,
+Candidate Extra Skills / Resume Highlights: ${extraSkills || "None"}${weakSubtopicsBlock}${officialJobBlock}`,
     });
 
     const rawQs = Array.isArray(parsed.questions) ? parsed.questions.slice(0, qCount) : [];
@@ -10942,7 +11001,7 @@ Candidate Extra Skills / Resume Highlights: ${extraSkills || "None"}${officialJo
     }));
 
     const nowIso = new Date().toISOString();
-    const profileObj = { qualification, experience };
+    const profileObj = { qualification, experience, panelStrictness, includeWeakSubtopics };
     const [ins] = await pool.query(
       "INSERT INTO ai_mock_interviews (user_email, user_name, target_post, interview_mode, language, profile_json, questions_json, total_score, max_score, status, model, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)",
       [normEmail, candidate.name || "Student", targetPost, interviewMode, language, JSON.stringify(profileObj), JSON.stringify(questions), questions.length * 10, "in_progress", settings.model, nowIso, nowIso]
@@ -11021,11 +11080,23 @@ app.post("/api/ai/mock-interview/evaluate", aiStudentLimiter, async (req, res) =
     if (!questions[questionIndex]) {
       return res.status(400).json({ error: "Invalid question index." });
     }
+    if (typeof questions[questionIndex].score === "number" && !isAdmin && !settings.allowMockInterviewReEval) {
+      return res.status(403).json({ error: "This answer has already been evaluated. Move to the next question or start a new mock interview." });
+    }
 
     const quota = await checkStudentAiQuota(normEmail, settings.dailyLimitPerStudent, isAdmin);
     if (!quota.allowed) {
       return res.status(429).json({ error: `Daily AI limit reached (${settings.dailyLimitPerStudent}/day).` });
     }
+
+    let profObj = {};
+    try { profObj = JSON.parse(row.profile_json || "{}"); } catch {}
+    const evalStrictness = profObj.panelStrictness || "standard";
+    const evalToneRule = evalStrictness === "strict"
+      ? "Grade strictly like an IIT/NIT Professor panel — deduct marks for vague answers lacking LIS standards, MARC tags, or concrete workflows."
+      : evalStrictness === "supportive"
+        ? "Grade encouragingly for a fresher/trainee while clearly pointing out key terms to add."
+        : "Be fair, constructive, and specific.";
 
     const targetQ = questions[questionIndex];
     const langRule = row.language === "hi"
@@ -11035,7 +11106,7 @@ app.post("/api/ai/mock-interview/evaluate", aiStudentLimiter, async (req, res) =
     const parsed = await callGeminiJson({
       model: settings.model,
       systemInstruction: `You are evaluating a candidate answer in an Indian LIS Librarian selection interview for "${row.target_post}". ${langRule}
-Be fair, constructive, and specific. Score strictly 0 to 10 (integer).
+${evalToneRule} Score strictly 0 to 10 (integer).
 Return STRICT JSON:
 {
   "score": 7,
@@ -11116,6 +11187,23 @@ ${answer}`,
     });
   } catch (err) {
     return res.status(err.statusCode || 500).json({ error: err.message });
+  }
+});
+
+// Delete a student's own saved Mock Interview session
+app.delete("/api/ai/mock-interview/:id", async (req, res) => {
+  const candidate = getAuthenticatedCandidate(req);
+  if (!candidate || !candidate.email) {
+    return res.status(401).json({ error: "Authentication required." });
+  }
+  try {
+    const normEmail = String(candidate.email).toLowerCase().trim();
+    const sessionId = Number(req.params.id);
+    if (!sessionId) return res.status(400).json({ error: "Invalid session ID." });
+    await pool.query("DELETE FROM ai_mock_interviews WHERE id = ? AND user_email = ?", [sessionId, normEmail]);
+    return res.json({ success: true });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
   }
 });
 

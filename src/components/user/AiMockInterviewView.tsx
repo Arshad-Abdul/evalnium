@@ -1,6 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Mic,
+  MicOff,
+  Volume2,
   Send,
   CheckCircle2,
   Award,
@@ -10,6 +12,10 @@ import {
   Lightbulb,
   BookOpen,
   AlertCircle,
+  Copy,
+  Check,
+  Trash2,
+  Lock,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { AiDisclaimerNote } from './AiHelpers';
@@ -79,7 +85,12 @@ interface MockInterviewConfig {
   usedToday: number;
   remainingToday: number;
   questionCount: number;
+  minExamsRequired?: number;
+  completedExams?: number;
+  unlocked?: boolean;
+  allowReEval?: boolean;
   webSearchEnabled: boolean;
+  topWeakSubtopics?: string[];
   isAdminBypass: boolean;
 }
 
@@ -100,7 +111,14 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
   const [customExpInput, setCustomExpInput] = useState('');
   const [skills, setSkills] = useState<string[]>(['Koha', 'MARC 21']);
   const [extraSkills, setExtraSkills] = useState<string>('');
+  const [panelStrictness, setPanelStrictness] = useState<'supportive' | 'standard' | 'strict'>('standard');
+  const [includeWeakSubtopics, setIncludeWeakSubtopics] = useState<boolean>(true);
   const [language, setLanguage] = useState<'en' | 'hi'>('en');
+
+  const [isListening, setIsListening] = useState<boolean>(false);
+  const [qSeconds, setQSeconds] = useState<number>(0);
+  const [copiedTranscript, setCopiedTranscript] = useState<boolean>(false);
+  const recognitionRef = useRef<any>(null);
 
   const [liveJobs, setLiveJobs] = useState<LiveJobOption[]>([]);
   const [miConfig, setMiConfig] = useState<MockInterviewConfig | null>(null);
@@ -176,6 +194,8 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
           experience: resolvedExp,
           skills,
           extraSkills,
+          panelStrictness,
+          includeWeakSubtopics,
           language,
         }),
       });
@@ -243,6 +263,100 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
 
   const currentQ = activeSession?.questions[activeQIdx] || null;
   const isCurrentEvaluated = typeof currentQ?.score === 'number';
+  const isLocked = Boolean(miConfig && miConfig.unlocked === false);
+  const canReEval = Boolean(miConfig?.allowReEval);
+
+  useEffect(() => {
+    setQSeconds(0);
+    if (!activeSession || !currentQ || isCurrentEvaluated) return;
+    const id = window.setInterval(() => setQSeconds((s) => s + 1), 1000);
+    return () => window.clearInterval(id);
+  }, [activeSession?.id, activeQIdx, isCurrentEvaluated]);
+
+  useEffect(() => {
+    return () => {
+      try { recognitionRef.current?.stop(); } catch {}
+      try { window.speechSynthesis?.cancel(); } catch {}
+    };
+  }, [activeQIdx, activeSession?.id]);
+
+  const handleToggleVoiceDictation = () => {
+    if (isListening) {
+      try { recognitionRef.current?.stop(); } catch {}
+      setIsListening(false);
+      return;
+    }
+    const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRec) {
+      setError('Voice dictation is not supported in this browser. Please type your answer or use Chrome/Edge.');
+      return;
+    }
+    setError(null);
+    const rec = new SpeechRec();
+    rec.lang = activeSession?.language === 'hi' ? 'hi-IN' : 'en-IN';
+    rec.continuous = true;
+    rec.interimResults = false;
+    rec.onresult = (evt: any) => {
+      let chunk = '';
+      for (let i = evt.resultIndex; i < evt.results.length; i++) {
+        if (evt.results[i].isFinal) chunk += evt.results[i][0].transcript + ' ';
+      }
+      if (chunk.trim()) {
+        setAnswerInput((prev) => (prev ? `${prev.trim()} ${chunk.trim()}` : chunk.trim()));
+      }
+    };
+    rec.onerror = () => setIsListening(false);
+    rec.onend = () => setIsListening(false);
+    recognitionRef.current = rec;
+    try {
+      rec.start();
+      setIsListening(true);
+    } catch {
+      setIsListening(false);
+    }
+  };
+
+  const handleSpeakQuestion = (text: string) => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = activeSession?.language === 'hi' ? 'hi-IN' : 'en-IN';
+      u.rate = 0.98;
+      window.speechSynthesis.speak(u);
+    } catch {}
+  };
+
+  const handleCopyTranscript = async () => {
+    if (!activeSession) return;
+    const lines = [
+      `Evalnium LIS Mock Interview Transcript — ${activeSession.targetPost}`,
+      `Score: ${activeSession.totalScore}/${activeSession.maxScore} (${activeSession.summary?.percentage ?? Math.round((activeSession.totalScore / Math.max(1, activeSession.maxScore)) * 100)}%)`,
+      '',
+      ...activeSession.questions.flatMap((q, i) => [
+        `Q${i + 1} [${q.focusArea}]: ${q.question}`,
+        `Your Answer: ${q.userAnswer || '(Not answered)'}`,
+        typeof q.score === 'number' ? `Score: ${q.score}/10 (${q.verdict || ''})` : '',
+        q.modelAnswer ? `Model Answer: ${q.modelAnswer}` : '',
+        q.tips?.length ? `Tips: ${q.tips.join(' | ')}` : '',
+        '',
+      ]),
+    ].filter((l) => l !== undefined).join('\n');
+    try {
+      await navigator.clipboard.writeText(lines);
+      setCopiedTranscript(true);
+      setTimeout(() => setCopiedTranscript(false), 2000);
+    } catch {}
+  };
+
+  const handleDeleteSession = async (e: React.MouseEvent, sessionId: number) => {
+    e.stopPropagation();
+    setSessions((prev) => prev.filter((s) => s.id !== sessionId));
+    if (activeSession?.id === sessionId) setActiveSession(null);
+    fetch(`${getApiBase()}/ai/mock-interview/${sessionId}`, { method: 'DELETE', credentials: 'include' }).catch(() => {});
+  };
+
+  const fmtTimer = (secs: number) => `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`;
 
   const getScoreBadgeClass = (score: number) => {
     if (score >= 8) return 'bg-emerald-50 border-emerald-200 text-emerald-800';
@@ -429,6 +543,19 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
               </div>
 
               <div>
+                <label className="block font-semibold text-slate-700 mb-1">Panel Style</label>
+                <select
+                  value={panelStrictness}
+                  onChange={(e) => setPanelStrictness(e.target.value as 'supportive' | 'standard' | 'strict')}
+                  className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-slate-800 font-medium"
+                >
+                  <option value="standard">Standard Govt Board</option>
+                  <option value="supportive">Supportive / Trainee Friendly</option>
+                  <option value="strict">Strict IIT / NIT Professor Panel</option>
+                </select>
+              </div>
+
+              <div>
                 <label className="block font-semibold text-slate-700 mb-1">Interview Language</label>
                 <div className="grid grid-cols-2 gap-2">
                   <button
@@ -460,7 +587,7 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
                 <button
                   type="button"
                   onClick={handleStartInterview}
-                  disabled={starting || (miConfig ? !miConfig.enabled || (!miConfig.isAdminBypass && miConfig.remainingToday <= 0) : false)}
+                  disabled={starting || isLocked || (miConfig ? !miConfig.enabled || (!miConfig.isAdminBypass && miConfig.remainingToday <= 0) : false)}
                   className="w-full px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
                 >
                   {starting ? <RotateCcw className="w-3.5 h-3.5 animate-spin" /> : <Mic className="w-3.5 h-3.5" />}
@@ -468,6 +595,30 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
                 </button>
               </div>
             </div>
+
+            {isLocked && miConfig && (
+              <div className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 flex items-center gap-2">
+                <Lock className="w-4 h-4 text-amber-700 shrink-0" />
+                <span>
+                  Complete at least <strong>{miConfig.minExamsRequired}</strong> mock tests to unlock AI Mock Interview ({miConfig.completedExams || 0}/{miConfig.minExamsRequired} completed).
+                </span>
+              </div>
+            )}
+
+            {(miConfig?.topWeakSubtopics?.length || 0) > 0 && (
+              <label className="flex flex-wrap items-center gap-2 text-xs text-slate-700 cursor-pointer pt-1">
+                <input
+                  type="checkbox"
+                  checked={includeWeakSubtopics}
+                  onChange={(e) => setIncludeWeakSubtopics(e.target.checked)}
+                  className="rounded border-slate-300 text-blue-600"
+                />
+                <span className="font-semibold">Include cross-questions from my weak LIS subtopics</span>
+                <span className="text-[11px] text-slate-500">
+                  ({miConfig!.topWeakSubtopics!.slice(0, 3).join(', ')})
+                </span>
+              </label>
+            )}
 
             {/* Synced LIS Automation Skills + Extra Skills for Resume-Based Viva Cross-Questions */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-2 border-t border-slate-100 text-xs">
@@ -534,13 +685,23 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
                     </p>
                   )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => { setActiveSession(null); setError(null); }}
-                  className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer shrink-0"
-                >
-                  Start Another Viva
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleCopyTranscript}
+                    className="px-3 py-2 rounded-lg bg-white hover:bg-slate-50 border border-emerald-300 text-emerald-900 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    {copiedTranscript ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedTranscript ? 'Copied Q&A' : 'Copy Transcript'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setActiveSession(null); setError(null); }}
+                    className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+                  >
+                    Start Another Viva
+                  </button>
+                </div>
               </div>
             )}
 
@@ -580,41 +741,78 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
                 <span className="px-2.5 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-blue-700 text-[11px] font-bold uppercase tracking-wider">
                   {currentQ.focusArea}
                 </span>
-                <span className="text-[11px] font-mono text-slate-500">
-                  {activeSession.targetPost} · Question {activeQIdx + 1} of {activeSession.questions.length}
-                </span>
+                <div className="flex items-center gap-2">
+                  {!isCurrentEvaluated && (
+                    <span className="px-2 py-0.5 rounded bg-white border border-slate-200 font-mono text-[11px] text-slate-600 inline-flex items-center gap-1">
+                      <Clock className="w-3 h-3 text-slate-400" />
+                      {fmtTimer(qSeconds)}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleSpeakQuestion(currentQ.question)}
+                    className="px-2 py-0.5 rounded bg-white hover:bg-blue-50 border border-slate-200 text-[11px] font-semibold text-slate-700 inline-flex items-center gap-1 cursor-pointer"
+                    title="Listen to the panel question"
+                  >
+                    <Volume2 className="w-3 h-3 text-blue-600" />
+                    <span>Listen</span>
+                  </button>
+                  <span className="text-[11px] font-mono text-slate-500">
+                    Q{activeQIdx + 1}/{activeSession.questions.length}
+                  </span>
+                </div>
               </div>
               <p className="text-sm sm:text-base font-bold text-slate-900 leading-relaxed">
                 {currentQ.question}
               </p>
             </div>
 
-            {/* Answer Box */}
+            {/* Answer Box with Voice Dictation */}
             <div className="space-y-2.5">
-              <label className="block text-xs font-semibold text-slate-700">
-                Your Viva Response
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Your Viva Response
+                </label>
+                {(!isCurrentEvaluated || canReEval) && (
+                  <button
+                    type="button"
+                    onClick={handleToggleVoiceDictation}
+                    className={`px-2.5 py-1 rounded-md border text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                      isListening
+                        ? 'bg-rose-600 border-rose-600 text-white animate-pulse'
+                        : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
+                    }`}
+                  >
+                    {isListening ? <MicOff className="w-3 h-3" /> : <Mic className="w-3 h-3 text-blue-600" />}
+                    <span>{isListening ? 'Stop Speaking' : 'Speak Answer'}</span>
+                  </button>
+                )}
+              </div>
               <textarea
                 rows={4}
                 value={answerInput}
                 onChange={(e) => setAnswerInput(e.target.value)}
-                disabled={evaluating}
-                placeholder="Type your spoken-style answer as you would respond to the interview panel (3–6 sentences)..."
-                className="w-full p-3.5 rounded-xl bg-white border border-slate-200 text-base sm:text-sm text-slate-900 focus:outline-none focus:border-blue-600 resize-y"
+                disabled={evaluating || (isCurrentEvaluated && !canReEval)}
+                placeholder="Type or click 'Speak Answer' to respond as you would in an oral viva panel (3–6 sentences)..."
+                className="w-full p-3.5 rounded-xl bg-white border border-slate-200 text-base sm:text-sm text-slate-900 focus:outline-none focus:border-blue-600 resize-y disabled:opacity-75"
               />
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[11px] text-slate-500">
                   Tip: Mention concrete LIS standards, tools (Koha, MARC21, DDC/UDC, DSpace), or real workflows for higher scores.
                 </span>
-                <button
-                  type="button"
-                  onClick={handleEvaluateAnswer}
-                  disabled={evaluating || answerInput.trim().length < 3}
-                  className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>{evaluating ? 'Panel Evaluating...' : isCurrentEvaluated ? 'Re-Evaluate Answer' : 'Submit Answer'}</span>
-                </button>
+                {(!isCurrentEvaluated || canReEval) ? (
+                  <button
+                    type="button"
+                    onClick={handleEvaluateAnswer}
+                    disabled={evaluating || answerInput.trim().length < 3}
+                    className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>{evaluating ? 'Panel Evaluating...' : isCurrentEvaluated ? 'Re-Evaluate Answer' : 'Submit Answer'}</span>
+                  </button>
+                ) : (
+                  <span className="text-[11px] font-semibold text-emerald-700">Answer Evaluated ✓</span>
+                )}
               </div>
             </div>
 
@@ -716,6 +914,14 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
                     }`}>
                       {s.status === 'completed' ? `${s.totalScore}/${s.maxScore}` : `${answered}/${s.questions.length} Qs`}
                     </span>
+                    <button
+                      type="button"
+                      onClick={(e) => handleDeleteSession(e, s.id)}
+                      title="Delete session"
+                      className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                     <ChevronRight className="w-4 h-4 text-slate-400" />
                   </div>
                 </button>

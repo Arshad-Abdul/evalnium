@@ -9,6 +9,8 @@ export interface AiSuiteSettings {
   enableMockInterview: boolean;
   dailyMockInterviewLimit: number;
   mockInterviewQuestionCount: number;
+  minExamsForMockInterview: number;
+  allowMockInterviewReEval: boolean;
   enableMockInterviewWebSearch: boolean;
   enableCareerCounselor: boolean;
   dailyCareerCounselorLimit: number;
@@ -43,6 +45,8 @@ export const DEFAULT_AI_SETTINGS: AiSuiteSettings = {
   enableMockInterview: true,
   dailyMockInterviewLimit: 2,
   mockInterviewQuestionCount: 5,
+  minExamsForMockInterview: 0,
+  allowMockInterviewReEval: false,
   enableMockInterviewWebSearch: false,
   enableCareerCounselor: true,
   dailyCareerCounselorLimit: 3,
