@@ -452,17 +452,18 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
       <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3 shadow-2xs">
         
         {/* Category Tabs */}
-        <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 pb-3">
+        <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2 border-b border-slate-100 pb-3">
           <button
             type="button"
             onClick={() => setActiveTab('all')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+            className={`px-2 py-2 sm:px-3 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1 sm:gap-1.5 transition-colors cursor-pointer ${
               activeTab === 'all'
                 ? 'bg-slate-900 text-white'
                 : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
             }`}
           >
-            <span>All Question Doubts</span>
+            <span className="sm:hidden">All</span>
+            <span className="hidden sm:inline">All Question Doubts</span>
             <span className="font-mono text-[10px] bg-white/20 px-1.5 py-0.2 rounded">
               {threads.length}
             </span>
@@ -471,13 +472,14 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('my')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+            className={`px-2 py-2 sm:px-3 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1 sm:gap-1.5 transition-colors cursor-pointer ${
               activeTab === 'my'
                 ? 'bg-slate-900 text-white'
                 : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
             }`}
           >
-            <span>🙋‍♂️ My Asked Doubts</span>
+            <span className="sm:hidden">My Doubts</span>
+            <span className="hidden sm:inline">My Asked Doubts</span>
             <span className="font-mono text-[10px] bg-white/20 px-1.5 py-0.2 rounded">
               {myThreadsCount}
             </span>
@@ -486,13 +488,14 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('admin_answered')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+            className={`px-2 py-2 sm:px-3 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1 sm:gap-1.5 transition-colors cursor-pointer ${
               activeTab === 'admin_answered'
                 ? 'bg-slate-900 text-white'
                 : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
             }`}
           >
-            <span>🛡️ Admin Answered</span>
+            <span className="sm:hidden">Answered</span>
+            <span className="hidden sm:inline">Admin Answered</span>
             <span className="font-mono text-[10px] bg-white/20 px-1.5 py-0.2 rounded">
               {adminAnsweredCount}
             </span>

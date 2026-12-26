@@ -547,26 +547,26 @@ export const SyllabusMasteryTracker: React.FC<{
 
       {/* Strongest & Weakest Syllabus Unit Highlights */}
       {(strongestUnit || weakestUnit) && (
-        <div className="flex flex-wrap items-center gap-2 text-xs">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 text-xs">
           {strongestUnit && (
-            <div className="px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 inline-flex items-center gap-1.5">
-              <span className="font-semibold">Strongest:</span>
-              <span className="font-mono font-bold">{strongestUnit.code}</span>
-              <span className="truncate max-w-[200px]">{strongestUnit.title}</span>
-              <span className="font-mono font-bold text-emerald-700">({strongestUnit.accuracyPct}%)</span>
+            <div className="w-full sm:w-auto max-w-full px-3 py-2 sm:py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
+              <span className="font-semibold shrink-0">Strongest:</span>
+              <span className="font-mono font-bold shrink-0">{strongestUnit.code}</span>
+              <span className="truncate min-w-0 flex-1 sm:flex-initial sm:max-w-[200px]">{strongestUnit.title}</span>
+              <span className="font-mono font-bold text-emerald-700 shrink-0">({strongestUnit.accuracyPct}%)</span>
             </div>
           )}
           {weakestUnit && (!strongestUnit || weakestUnit.id !== strongestUnit.id) && (
-            <div className="px-3 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-900 inline-flex flex-wrap items-center gap-1.5">
-              <span className="font-semibold">Weakest:</span>
-              <span className="font-mono font-bold">{weakestUnit.code}</span>
-              <span className="truncate max-w-[200px]">{weakestUnit.title}</span>
-              <span className="font-mono font-bold text-rose-700">({weakestUnit.accuracyPct}%)</span>
+            <div className="w-full sm:w-auto max-w-full px-3 py-2 sm:py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-900 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
+              <span className="font-semibold shrink-0">Weakest:</span>
+              <span className="font-mono font-bold shrink-0">{weakestUnit.code}</span>
+              <span className="truncate min-w-0 flex-1 sm:flex-initial sm:max-w-[200px]">{weakestUnit.title}</span>
+              <span className="font-mono font-bold text-rose-700 shrink-0">({weakestUnit.accuracyPct}%)</span>
               {presetKey !== 'dynamic' && (
                 <button
                   type="button"
                   onClick={() => launchUnitPractice(weakestUnit.id, `${weakestUnit.code}: ${weakestUnit.title}`)}
-                  className="ml-1 text-[11px] font-bold text-rose-800 underline hover:text-rose-950 cursor-pointer"
+                  className="ml-auto sm:ml-1 text-[11px] font-bold text-rose-800 underline hover:text-rose-950 cursor-pointer shrink-0"
                 >
                   Practice →
                 </button>

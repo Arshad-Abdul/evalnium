@@ -522,7 +522,7 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
       );
     }
     return (
-      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200 text-[11px] font-medium text-slate-600 font-mono">
+      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200 text-[11px] font-medium text-slate-600 font-mono whitespace-nowrap shrink-0">
         {formatJobDateLabel(refDate)}
       </span>
     );
@@ -1267,7 +1267,7 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Search post, institute, city, or advt no..."
                 aria-label="Search LIS jobs"
-                className="w-full pl-10 pr-8 py-2.5 rounded-lg bg-white border border-slate-200 text-base sm:text-[13px] text-slate-900 placeholder-slate-400 focus:outline-none focus:border-slate-400"
+                className="w-full pl-10 pr-8 py-2.5 rounded-lg bg-white border border-slate-200 text-[13px] text-slate-900 placeholder-slate-400 focus:outline-none focus:border-slate-400"
               />
               {searchTerm && (
                 <button
