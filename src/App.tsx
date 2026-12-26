@@ -92,6 +92,17 @@ function MainAppContent() {
       return next;
     });
   }, [activeTab]);
+
+  // STRICT SESSION ISOLATION: Wipe cached visited tabs whenever the signed-in account changes (logout or user switch)
+  const prevUserKeyRef = useRef<string>(currentUser?.uid || currentUser?.email || 'guest');
+  useEffect(() => {
+    const nextUserKey = currentUser?.uid || currentUser?.email || 'guest';
+    if (prevUserKeyRef.current !== nextUserKey) {
+      prevUserKeyRef.current = nextUserKey;
+      setVisitedTabs(new Set([activeTab]));
+      setDashboardInterviewPost(null);
+    }
+  }, [currentUser?.uid, currentUser?.email, activeTab]);
   const [activeJobSlug, setActiveJobSlug] = useState<string | null>(null);
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [isLoadingQuizzes, setIsLoadingQuizzes] = useState<boolean>(true);
@@ -1318,10 +1329,11 @@ function MainAppContent() {
             </div>
           )}
 
-          {/* Keep visited student tabs mounted with `hidden` so switching Home <-> Rankings <-> Doubts <-> Resources <-> Jobs is 0ms instant with zero reload */}
+          {/* Keep visited student tabs mounted with `hidden` for 0ms instant switching — strictly keyed per user to prevent cross-account state leaks */}
           {visitedTabs.has('dashboard') && (
             <div className={activeTab === 'dashboard' ? '' : 'hidden'}>
               <CandidateDashboard
+                key={currentUser?.uid || currentUser?.email || 'guest'}
                 quizzes={candidateVisibleQuizzes}
                 attemptsHistory={attemptsHistory}
                 onSelectQuiz={handleSelectQuiz}
@@ -1648,6 +1660,14 @@ function MainAppContent() {
                       className="hover:text-indigo-600 transition-colors cursor-pointer"
                     >
                       Mock Test Catalog
+                    </a>
+                  </li>
+                  <li>
+                    <a
+                      href="/topics"
+                      className="hover:text-indigo-600 transition-colors cursor-pointer"
+                    >
+                      Topic-Wise LIS MCQs
                     </a>
                   </li>
                   <li>

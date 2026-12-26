@@ -3168,8 +3168,12 @@ app.post('/api/users/logout', (req, res) => {
         ipAddress: req.ip || '127.0.0.1'
       });
     }
+    const secureCookie = isHttpsRequest(req);
+    res.clearCookie('evalnium_session', { path: '/', httpOnly: true, sameSite: 'lax', secure: secureCookie });
     res.clearCookie('evalnium_session', { path: '/' });
+    res.clearCookie('evalnium_admin_session', { path: '/', httpOnly: true, sameSite: 'lax', secure: secureCookie });
     res.clearCookie('evalnium_admin_session', { path: '/' });
+    res.clearCookie('evalnium_unlocked_quizzes', { path: '/', httpOnly: true, sameSite: 'lax', secure: secureCookie });
     res.clearCookie('evalnium_unlocked_quizzes', { path: '/' });
     res.json({ success: true });
   } catch (err) {
@@ -16486,13 +16490,46 @@ app.get(['/', '/exams', '/rankings', '/doubts', '/about', '/resources', '/books'
           }))
         };
       }
+    } else if (reqPath === '/doubts') {
+      const [doubtRows] = await pool.query(
+        `SELECT d.id, d.quiz_id, d.question_id, d.user_name, d.role, d.comment, d.created_at,
+                z.title AS quiz_title, q.question_english, q.question_text
+         FROM question_discussions d
+         LEFT JOIN quizzes z ON z.id = d.quiz_id
+         LEFT JOIN questions q ON q.id = d.question_id
+         ORDER BY d.created_at DESC
+         LIMIT 25`
+      );
+      if (doubtRows.length > 0) {
+        examLinksHtml = `<h2>Recent Library &amp; Information Science Student Doubts &amp; Official Admin Solutions</h2><section>${doubtRows
+          .map((d) => {
+            const qStem = String(d.question_english || d.question_text || d.quiz_title || 'LIS Question Discussion').slice(0, 260);
+            const authorLabel = d.role === 'admin' ? 'Official Evalnium Admin Team' : (d.user_name || 'LIS Aspirant');
+            return `<article style="margin-bottom:16px;padding:12px;background:#fff;border:1px solid #e2e8f0;border-radius:8px;"><h3 style="font-size:15px;margin:0 0 6px;">${escapeHtmlMeta(qStem)}</h3><p style="font-size:13px;color:#334155;margin:0 0 4px;"><strong>${escapeHtmlMeta(authorLabel)}:</strong> ${escapeHtmlMeta(String(d.comment || '').slice(0, 600))}</p><small style="color:#64748b;">Paper: ${escapeHtmlMeta(d.quiz_title || 'LIS Mock Test')}</small></article>`;
+          })
+          .join('')}</section>`;
+        extraJsonLd = {
+          '@context': 'https://schema.org',
+          '@type': 'QAPage',
+          'mainEntity': {
+            '@type': 'Question',
+            'name': String(doubtRows[0].question_english || doubtRows[0].question_text || 'LIS Exam Question Doubt').slice(0, 200),
+            'answerCount': doubtRows.length,
+            'suggestedAnswer': doubtRows.slice(0, 5).map((d) => ({
+              '@type': 'Answer',
+              'text': String(d.comment || '').slice(0, 500),
+              'author': { '@type': 'Person', 'name': d.role === 'admin' ? 'Evalnium Admin Team' : (d.user_name || 'LIS Candidate') }
+            }))
+          }
+        };
+      }
     } else if (reqPath === '/terms') {
       examLinksHtml = `<h2>Terms &amp; Conditions</h2><p>Evalnium is an independent educational quiz and practice platform for Library &amp; Information Science (LIS) aspirants and is not affiliated with or endorsed by NTA, UGC, or any government examination authority. Accounts, mock tests, scorecards, rankings, and certificates are provided strictly for personal, non-commercial study and self-evaluation.</p>`;
     } else if (reqPath === '/privacy') {
       examLinksHtml = `<h2>Privacy Policy</h2><p>Evalnium collects learner profile details, practice attempt history, and essential security logs strictly to authenticate accounts, generate scorecards and rankings, and maintain platform reliability. Evalnium uses HTTP-only session cookies, hashes passwords with salt, never sells learner data to third parties, and never exposes private email or phone details on public leaderboards.</p>`;
     }
 
-    const seoBodyHtml = `<main style="max-width:960px;margin:0 auto;padding:24px;font-family:system-ui,-apple-system,sans-serif;color:#0f172a;background:#f8fafc;"><header style="padding-bottom:12px;border-bottom:1px solid #e2e8f0;margin-bottom:16px;"><strong style="font-size:16px;">Evalnium</strong><nav style="margin-top:8px;font-size:13px;"><a href="https://evalnium.com/">Home</a> · <a href="https://evalnium.com/exams">LIS Mock Tests</a> · <a href="https://evalnium.com/jobs">LIS Jobs &amp; Vacancies</a> · <a href="https://evalnium.com/resources">LIS Syllabus &amp; Books</a> · <a href="https://evalnium.com/rankings">Rankings</a> · <a href="https://evalnium.com/doubts">Doubts Hub</a> · <a href="https://evalnium.com/about">About</a></nav></header><h1 style="font-size:22px;margin:0 0 8px;">${escapeHtmlMeta(meta.title)}</h1><p style="font-size:14px;color:#475569;margin:0 0 16px;">${escapeHtmlMeta(meta.description)}</p>${examLinksHtml}</main>`;
+    const seoBodyHtml = `<main style="max-width:960px;margin:0 auto;padding:24px;font-family:system-ui,-apple-system,sans-serif;color:#0f172a;background:#f8fafc;"><header style="padding-bottom:12px;border-bottom:1px solid #e2e8f0;margin-bottom:16px;"><strong style="font-size:16px;">Evalnium</strong><nav style="margin-top:8px;font-size:13px;"><a href="https://evalnium.com/">Home</a> · <a href="https://evalnium.com/exams">LIS Mock Tests</a> · <a href="https://evalnium.com/topics">Topic-Wise LIS MCQs</a> · <a href="https://evalnium.com/jobs">LIS Jobs &amp; Vacancies</a> · <a href="https://evalnium.com/resources">LIS Syllabus &amp; Books</a> · <a href="https://evalnium.com/rankings">Rankings</a> · <a href="https://evalnium.com/doubts">Doubts Hub</a> · <a href="https://evalnium.com/about">About</a></nav></header><h1 style="font-size:22px;margin:0 0 8px;">${escapeHtmlMeta(meta.title)}</h1><p style="font-size:14px;color:#475569;margin:0 0 16px;">${escapeHtmlMeta(meta.description)}</p>${examLinksHtml}</main>`;
 
     const html = renderSeoHtml({
       title: meta.title,
@@ -16651,7 +16688,36 @@ app.get('/exam/:identifier', async (req, res, next) => {
       const examDesc = `${qCount} MCQs · ${durationStr} · Topic: ${quiz.topic || 'Library & Information Science'} · Official CBT Mock Assessment Practice on Evalnium`;
       const canonicalUrl = `https://evalnium.com/exam/${encodeURIComponent(quiz.slug || quiz.id)}`;
 
-      // Inject Schema.org Quiz + BreadcrumbList JSON-LD for Google Rich Results
+      // Pull top covered LIS subtopics + 3 non-spoiler sample preview questions so Googlebot sees 500-800+ substantive words (zero thin-content penalty!)
+      const [examQRows] = await pool.query(
+        'SELECT id, question_english, question_text, subtopic_tags FROM questions WHERE quiz_id = ? ORDER BY id ASC LIMIT 60',
+        [quiz.id]
+      );
+      const subCounts = new Map();
+      for (const r of examQRows) {
+        if (!r.subtopic_tags) continue;
+        for (const raw of String(r.subtopic_tags).split(',')) {
+          const t = raw.trim();
+          if (t.length >= 2) subCounts.set(t, (subCounts.get(t) || 0) + 1);
+        }
+      }
+      const topExamSubs = Array.from(subCounts.entries()).sort((a, b) => b[1] - a[1]).slice(0, 10);
+      const sampleQs = quiz.quiz_type === 'live_contest' ? [] : examQRows.slice(0, 3);
+      let sampleOptionsMap = new Map();
+      if (sampleQs.length > 0) {
+        const [optRows] = await pool.query(
+          'SELECT question_id, option_letter, option_text FROM options WHERE question_id IN (?) ORDER BY option_letter ASC',
+          [sampleQs.map((x) => x.id)]
+        );
+        for (const o of optRows) {
+          if (!sampleOptionsMap.has(o.question_id)) sampleOptionsMap.set(o.question_id, []);
+          sampleOptionsMap.get(o.question_id).push(o);
+        }
+      }
+      const passingText = Number(quiz.passing_percentage) > 0 ? `${quiz.passing_percentage}% qualifying cutoff` : 'Self-assessment practice mode (No cutoff)';
+      const negText = Number(quiz.negative_marks) > 0 ? `-${quiz.negative_marks} negative marking per wrong answer` : 'No negative marking';
+
+      // Inject Schema.org Quiz + FAQPage + BreadcrumbList JSON-LD for Google Rich Results & AI Citations
       const quizSchema = {
         '@context': 'https://schema.org',
         '@graph': [
@@ -16678,6 +16744,27 @@ app.get('/exam/:identifier', async (req, res, next) => {
             }
           },
           {
+            '@type': 'FAQPage',
+            'mainEntity': [
+              {
+                '@type': 'Question',
+                'name': `How many questions and how much time are in ${quiz.title}?`,
+                'acceptedAnswer': {
+                  '@type': 'Answer',
+                  'text': `${quiz.title} contains ${Number(qCount)} multiple-choice questions (${durationStr}, ${passingText}, ${negText}) in NTA-style Bilingual (English & Hindi) CBT mode on Evalnium.`
+                }
+              },
+              {
+                '@type': 'Question',
+                'name': `Is ${quiz.title} free to attempt with solutions and Mistake Notebook?`,
+                'acceptedAnswer': {
+                  '@type': 'Answer',
+                  'text': 'Yes. Every CBT mock test on Evalnium is 100% free with instant scorecard, detailed explanations, Mistake Notebook auto-tracking, and AI weakness analysis.'
+                }
+              }
+            ]
+          },
+          {
             '@type': 'BreadcrumbList',
             'itemListElement': [
               { '@type': 'ListItem', 'position': 1, 'name': 'Home', 'item': 'https://evalnium.com/' },
@@ -16688,7 +16775,17 @@ app.get('/exam/:identifier', async (req, res, next) => {
         ]
       };
 
-      const seoBodyHtml = `<main style="max-width:960px;margin:0 auto;padding:24px;font-family:system-ui,-apple-system,sans-serif;color:#0f172a;background:#f8fafc;"><h1>${escapeHtmlMeta(quiz.title)}</h1><p>${escapeHtmlMeta(examDesc)}</p><p>Subject: ${escapeHtmlMeta(quiz.topic || 'Library & Information Science')} · Questions: ${Number(qCount)} · Duration: ${escapeHtmlMeta(durationStr)}</p><p><a href="https://evalnium.com/exams">Browse all LIS Mock Tests</a> · <a href="https://evalnium.com/jobs">LIS Jobs &amp; Vacancies</a></p></main>`;
+      const subtopicsListHtml = topExamSubs.length > 0
+        ? `<h2>Key LIS Topics &amp; Subtopics Covered in This Paper</h2><ul>${topExamSubs.map(([t, c]) => `<li><a href="https://evalnium.com/topics/${encodeURIComponent(slugifySeoTopic(t))}">${escapeHtmlMeta(t)} MCQs</a> (${c} questions in this paper)</li>`).join('')}</ul>`
+        : '';
+      const sampleQsHtml = sampleQs.length > 0
+        ? `<h2>Sample Preview Questions from ${escapeHtmlMeta(quiz.title)}</h2><ol>${sampleQs.map((sq) => {
+            const opts = sampleOptionsMap.get(sq.id) || [];
+            return `<li style="margin-bottom:12px;"><strong>${escapeHtmlMeta(sq.question_english || sq.question_text || '')}</strong>${opts.length ? `<ul>${opts.map((o) => `<li>(${escapeHtmlMeta(o.option_letter)}) ${escapeHtmlMeta(o.option_text)}</li>`).join('')}</ul>` : ''}</li>`;
+          }).join('')}</ol>`
+        : '';
+
+      const seoBodyHtml = `<main style="max-width:960px;margin:0 auto;padding:24px;font-family:system-ui,-apple-system,sans-serif;color:#0f172a;background:#f8fafc;"><nav style="font-size:13px;margin-bottom:12px;"><a href="https://evalnium.com/">Home</a> › <a href="https://evalnium.com/exams">LIS Mock Tests</a> › ${escapeHtmlMeta(quiz.title)}</nav><h1>${escapeHtmlMeta(quiz.title)}</h1><p>${escapeHtmlMeta(quiz.description || examDesc)}</p><h2>Exam Pattern &amp; CBT Specifications</h2><table><tr><th>Subject / Exam Track</th><td>${escapeHtmlMeta(quiz.topic || 'Library & Information Science')}</td></tr><tr><th>Total Questions</th><td>${Number(qCount)} Objective MCQs</td></tr><tr><th>Duration</th><td>${escapeHtmlMeta(durationStr)}</td></tr><tr><th>Languages</th><td>Bilingual (English &amp; Hindi)</td></tr><tr><th>Passing Criteria</th><td>${escapeHtmlMeta(passingText)}</td></tr><tr><th>Marking Scheme</th><td>${escapeHtmlMeta(negText)}</td></tr></table>${subtopicsListHtml}${sampleQsHtml}<h2>About NTA-Style CBT Practice on Evalnium</h2><p>Evalnium mirrors the official National Testing Agency (NTA) UGC NET Computer-Based Test interface with question palette tracking, per-question time analytics, instant Mistake Notebook sync, and personalized LIS weakness diagnosis.</p><p><a href="https://evalnium.com/exams">Browse all LIS Mock Tests</a> · <a href="https://evalnium.com/topics">Browse 200+ Topic-Wise LIS MCQs</a> · <a href="https://evalnium.com/jobs">Latest LIS Jobs &amp; Vacancies</a></p></main>`;
 
       const html = renderSeoHtml({
         title: examTitle,
@@ -16710,6 +16807,357 @@ app.get('/exam/:identifier', async (req, res, next) => {
   }
 });
 
+// =========================================================================
+// PACK 2: PUBLIC SSR TOPIC-WISE LIS MCQ PAGES (/topics & /topics/:slug)
+// Turns 2,187 MySQL LIS MCQs into 200+ High-Intent Google / AI Search Pages
+// =========================================================================
+function slugifySeoTopic(raw) {
+  return String(raw || '')
+    .toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 90);
+}
+
+let seoSubtopicsCache = { fetchedAt: 0, items: [], bySlug: new Map() };
+async function getSeoSubtopicsIndex(force = false) {
+  if (!force && seoSubtopicsCache.items.length > 0 && Date.now() - seoSubtopicsCache.fetchedAt < 10 * 60 * 1000) {
+    return seoSubtopicsCache;
+  }
+  const [rows] = await pool.query(
+    `SELECT q.subtopic_tags
+     FROM questions q
+     INNER JOIN quizzes z ON z.id = q.quiz_id
+     WHERE z.is_published = 1
+       AND COALESCE(z.quiz_type, 'practice') != 'live_contest'
+       AND q.subtopic_tags IS NOT NULL AND q.subtopic_tags != ''`
+  );
+  const counts = new Map();
+  for (const r of rows) {
+    for (const part of String(r.subtopic_tags).split(',')) {
+      const label = part.trim();
+      if (label.length < 2 || label.length > 80) continue;
+      const slug = slugifySeoTopic(label);
+      if (!slug || slug.length < 2) continue;
+      const prev = counts.get(slug);
+      if (prev) {
+        prev.count += 1;
+        if (label.length > prev.label.length && label.length <= 48) prev.label = label;
+      } else {
+        counts.set(slug, { slug, label, count: 1 });
+      }
+    }
+  }
+  // Keep top 200 highest-value topics with at least 4 MCQs so every page is genuinely substantive (no thin content!)
+  const items = Array.from(counts.values())
+    .filter((x) => x.count >= 4)
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+    .slice(0, 200);
+  const bySlug = new Map(items.map((x) => [x.slug, x]));
+  seoSubtopicsCache = { fetchedAt: Date.now(), items, bySlug };
+  return seoSubtopicsCache;
+}
+
+const TOPIC_PAGE_STYLES = `
+  body{margin:0;background:#f5f6f8;color:#0f172a;font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;line-height:1.55;-webkit-font-smoothing:antialiased}
+  a{color:#1d4ed8;text-decoration:none}a:hover{text-decoration:underline}
+  .topbar{background:#fff;border-bottom:1px solid #e2e8f0;position:sticky;top:0;z-index:20}
+  .topbar-in{max-width:1024px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .brand{font-weight:800;font-size:17px;color:#0f172a;letter-spacing:-0.02em}
+  .nav{display:flex;gap:14px;font-size:13px;font-weight:600;flex-wrap:wrap}
+  .nav a{color:#475569}.nav a:hover{color:#1d4ed8}
+  .wrap{max-width:1024px;margin:0 auto;padding:20px 16px 56px}
+  .crumb{font-size:12.5px;color:#64748b;margin-bottom:10px}
+  .masthead{border-bottom:1px solid #e2e8f0;padding-bottom:16px;margin-bottom:20px}
+  h1{font-size:24px;line-height:1.25;margin:0 0 8px;letter-spacing:-0.02em;color:#0f172a}
+  .lead{font-size:14px;color:#475569;margin:0}
+  .cta-bar{background:#fff;border:1px solid #bfdbfe;border-left:4px solid #1d4ed8;border-radius:12px;padding:16px;margin:18px 0 22px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .btn{display:inline-flex;align-items:center;gap:6px;background:#1d4ed8;color:#fff !important;font-weight:600;font-size:13.5px;padding:10px 16px;border-radius:8px;text-decoration:none !important}
+  .btn:hover{background:#1e40af}
+  .q-card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px 18px;margin-bottom:14px}
+  .q-num{font-size:11.5px;font-weight:700;color:#1d4ed8;text-transform:uppercase;letter-spacing:0.04em;margin-bottom:6px}
+  .q-stem{font-size:15px;font-weight:600;color:#0f172a;margin:0 0 12px}
+  .opts{list-style:none;padding:0;margin:0 0 12px;display:grid;gap:7px}
+  .opts li{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:9px 12px;font-size:13.5px;color:#1e293b}
+  details{border-top:1px solid #f1f5f9;padding-top:10px}
+  summary{cursor:pointer;font-size:13px;font-weight:600;color:#1d4ed8;user-select:none}
+  .ans-box{margin-top:10px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:10px 12px;font-size:13.5px;color:#1e3a8a}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+  .chip{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:11px 14px;font-size:13.5px;font-weight:600;color:#0f172a}
+  .chip:hover{border-color:#1d4ed8;color:#1d4ed8;text-decoration:none}
+  .cnt{font-size:11.5px;font-family:ui-monospace,monospace;background:#f1f5f9;color:#475569;padding:2px 7px;border-radius:999px}
+  .search-box{width:100%;max-width:420px;padding:10px 14px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px;margin:14px 0 18px;background:#fff;box-sizing:border-box}
+  @media(max-width:640px){h1{font-size:20px}.q-card{padding:14px}}
+`;
+
+app.get('/topics', async (req, res, next) => {
+  try {
+    const idx = await getSeoSubtopicsIndex();
+    const items = idx.items;
+    const canonical = 'https://evalnium.com/topics';
+    const title = '200+ Library & Information Science (LIS) Topic-Wise MCQs & PYQs | Evalnium';
+    const desc = `Practice free topic-wise solved MCQs across ${items.length}+ LIS subtopics including S.R. Ranganathan, Five Laws, Colon Classification, DDC, MARC 21, Koha, DSpace, Research Methodology & UGC NET Paper 2 Code 59.`;
+    const jsonLd = {
+      '@context': 'https://schema.org',
+      '@type': 'ItemList',
+      'name': 'Evalnium LIS Topic-Wise MCQ Directory',
+      'numberOfItems': items.length,
+      'itemListElement': items.slice(0, 100).map((it, i) => ({
+        '@type': 'ListItem',
+        'position': i + 1,
+        'name': `${it.label} MCQs (${it.count} Questions)`,
+        'url': `https://evalnium.com/topics/${encodeURIComponent(it.slug)}`
+      }))
+    };
+
+    const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtmlMeta(title)}</title><meta name="description" content="${escapeHtmlMeta(desc)}"><link rel="canonical" href="${canonical}"><meta name="robots" content="index, follow"><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"><script type="application/ld+json">${JSON.stringify(jsonLd)}</script><style>${TOPIC_PAGE_STYLES}</style></head><body><header class="topbar"><div class="topbar-in"><a href="https://evalnium.com/" class="brand">Evalnium</a><nav class="nav"><a href="https://evalnium.com/exams">Mock Tests</a><a href="https://evalnium.com/topics" style="color:#1d4ed8">LIS Topics</a><a href="https://evalnium.com/jobs">LIS Jobs</a><a href="https://evalnium.com/resources">Syllabus &amp; Books</a><a href="https://evalnium.com/doubts">Doubts</a></nav></div></header><main class="wrap"><div class="crumb"><a href="https://evalnium.com/">Home</a> › LIS Topic-Wise MCQs</div><div class="masthead"><h1>Library &amp; Information Science Topic-Wise MCQs</h1><p class="lead">Open, zero-login solved MCQs &amp; UGC NET / KVS / NVS / DSSSB PYQs across ${items.length} LIS subtopics — built from Evalnium's verified question bank.</p></div><input id="ts" class="search-box" type="search" placeholder="Filter ${items.length} LIS topics (e.g. Ranganathan, MARC 21, DDC, Koha)..." oninput="var v=this.value.toLowerCase();document.querySelectorAll('.chip').forEach(function(el){el.style.display=el.textContent.toLowerCase().indexOf(v)>-1?'flex':'none'})"><div class="grid">${items.map((it) => `<a class="chip" href="https://evalnium.com/topics/${encodeURIComponent(it.slug)}"><span>${escapeHtmlMeta(it.label)}</span><span class="cnt">${it.count} Qs</span></a>`).join('')}</div></main></body></html>`;
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=600');
+    return res.send(html);
+  } catch (err) {
+    console.error('Error rendering /topics directory:', err);
+    next();
+  }
+});
+
+app.get('/topics/:slug', async (req, res, next) => {
+  try {
+    const slug = slugifySeoTopic(req.params.slug || '');
+    const idx = await getSeoSubtopicsIndex();
+    const matched = idx.bySlug.get(slug);
+    if (!matched) {
+      return res.redirect(302, '/topics');
+    }
+
+    const likeTerm = `%${matched.label}%`;
+    const [qRows] = await pool.query(
+      `SELECT q.id, q.question_english, q.question_text, q.question_hindi, q.correct_option_id,
+              q.explanation_english, q.explanation, q.subtopic_tags, z.title AS quiz_title, z.slug AS quiz_slug
+       FROM questions q
+       INNER JOIN quizzes z ON z.id = q.quiz_id
+       WHERE z.is_published = 1
+         AND COALESCE(z.quiz_type, 'practice') != 'live_contest'
+         AND (LOWER(COALESCE(q.subtopic_tags, '')) LIKE LOWER(?) OR LOWER(COALESCE(q.topic, '')) LIKE LOWER(?))
+       ORDER BY CHAR_LENGTH(COALESCE(q.explanation_english, q.explanation, '')) DESC, q.id ASC
+       LIMIT 12`,
+      [likeTerm, likeTerm]
+    );
+
+    const optMap = new Map();
+    if (qRows.length > 0) {
+      const [optRows] = await pool.query(
+        'SELECT question_id, option_letter, option_text FROM options WHERE question_id IN (?) ORDER BY option_letter ASC',
+        [qRows.map((x) => x.id)]
+      );
+      for (const o of optRows) {
+        if (!optMap.has(o.question_id)) optMap.set(o.question_id, []);
+        optMap.get(o.question_id).push(o);
+      }
+    }
+
+    const canonical = `https://evalnium.com/topics/${encodeURIComponent(matched.slug)}`;
+    const title = `${matched.label} MCQs with Answers & Explanations (${matched.count} PYQs) | Evalnium LIS`;
+    const desc = `Practice ${matched.count} verified ${matched.label} multiple-choice questions with answers and detailed explanations for UGC NET Library & Information Science (Code 59), KVS/NVS/DSSSB Librarian, and State SET exams.`;
+    const related = idx.items.filter((x) => x.slug !== matched.slug).slice(0, 12);
+    const uniqueQuizzes = Array.from(new Map(qRows.filter((q) => q.quiz_title).map((q) => [q.quiz_slug || q.quiz_title, { title: q.quiz_title, slug: q.quiz_slug }])).values()).slice(0, 5);
+
+    const jsonLd = {
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'Quiz',
+          'name': `${matched.label} MCQs & PYQs`,
+          'description': desc,
+          'url': canonical,
+          'isAccessibleForFree': true,
+          'inLanguage': ['en-IN', 'hi-IN'],
+          'numberOfQuestions': matched.count,
+          'about': { '@type': 'Thing', 'name': matched.label },
+          'provider': { '@type': 'EducationalOrganization', 'name': 'Evalnium', 'url': 'https://evalnium.com/' }
+        },
+        {
+          '@type': 'FAQPage',
+          'mainEntity': qRows.slice(0, 5).map((q) => {
+            const opts = optMap.get(q.id) || [];
+            const correctOpt = opts.find((o) => String(o.option_letter).toUpperCase() === String(q.correct_option_id || '').toUpperCase());
+            const ansText = correctOpt ? `(${correctOpt.option_letter}) ${correctOpt.option_text}` : String(q.correct_option_id || 'See explanation');
+            const exp = String(q.explanation_english || q.explanation || '').trim();
+            return {
+              '@type': 'Question',
+              'name': String(q.question_english || q.question_text || '').slice(0, 300),
+              'acceptedAnswer': {
+                '@type': 'Answer',
+                'text': exp ? `Correct Answer: ${ansText}. ${exp.slice(0, 600)}` : `Correct Answer: ${ansText}.`
+              }
+            };
+          })
+        },
+        {
+          '@type': 'BreadcrumbList',
+          'itemListElement': [
+            { '@type': 'ListItem', 'position': 1, 'name': 'Home', 'item': 'https://evalnium.com/' },
+            { '@type': 'ListItem', 'position': 2, 'name': 'LIS Topic MCQs', 'item': 'https://evalnium.com/topics' },
+            { '@type': 'ListItem', 'position': 3, 'name': matched.label, 'item': canonical }
+          ]
+        }
+      ]
+    };
+
+    const qHtml = qRows.map((q, i) => {
+      const opts = optMap.get(q.id) || [];
+      const correctLetter = String(q.correct_option_id || '').trim().toUpperCase();
+      const correctOpt = opts.find((o) => String(o.option_letter).toUpperCase() === correctLetter);
+      const exp = String(q.explanation_english || q.explanation || '').trim();
+      return `<article class="q-card"><div class="q-num">Question ${i + 1} · ${escapeHtmlMeta(q.quiz_title || 'LIS PYQ Bank')}</div><p class="q-stem">${escapeHtmlMeta(q.question_english || q.question_text || '')}</p>${opts.length ? `<ul class="opts">${opts.map((o) => `<li><strong>(${escapeHtmlMeta(o.option_letter)})</strong> ${escapeHtmlMeta(o.option_text)}</li>`).join('')}</ul>` : ''}<details><summary>View Correct Answer &amp; Explanation</summary><div class="ans-box"><strong>Answer: (${escapeHtmlMeta(correctLetter)})</strong> ${correctOpt ? escapeHtmlMeta(correctOpt.option_text) : ''}${exp ? `<p style="margin:6px 0 0;color:#1e293b">${escapeHtmlMeta(exp)}</p>` : ''}</div></details></article>`;
+    }).join('');
+
+    const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtmlMeta(title)}</title><meta name="description" content="${escapeHtmlMeta(desc)}"><link rel="canonical" href="${canonical}"><meta name="robots" content="index, follow"><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"><script type="application/ld+json">${JSON.stringify(jsonLd)}</script><style>${TOPIC_PAGE_STYLES}</style></head><body><header class="topbar"><div class="topbar-in"><a href="https://evalnium.com/" class="brand">Evalnium</a><nav class="nav"><a href="https://evalnium.com/exams">Mock Tests</a><a href="https://evalnium.com/topics" style="color:#1d4ed8">LIS Topics</a><a href="https://evalnium.com/jobs">LIS Jobs</a><a href="https://evalnium.com/resources">Syllabus &amp; Books</a><a href="https://evalnium.com/doubts">Doubts</a></nav></div></header><main class="wrap"><div class="crumb"><a href="https://evalnium.com/">Home</a> › <a href="https://evalnium.com/topics">LIS Topic MCQs</a> › ${escapeHtmlMeta(matched.label)}</div><div class="masthead"><h1>${escapeHtmlMeta(matched.label)} — Important MCQs &amp; Solved PYQs (${matched.count} Qs)</h1><p class="lead">${escapeHtmlMeta(desc)}</p></div><div class="cta-bar"><div><strong style="font-size:14.5px;display:block;margin-bottom:2px">Practice ${escapeHtmlMeta(matched.label)} in Timed NTA CBT Mode</strong><span style="font-size:12.5px;color:#475569">Auto-tracked Mistake Notebook, Bilingual EN/HI &amp; AI Weakness Diagnosis — 100% Free</span></div><a class="btn" href="https://evalnium.com/exams?topic=${encodeURIComponent(matched.label)}">Start Free CBT Practice →</a></div>${qHtml}${uniqueQuizzes.length ? `<section style="margin-top:24px"><h2 style="font-size:17px;margin:0 0 10px">Full Mock Tests Featuring ${escapeHtmlMeta(matched.label)}</h2><div class="grid">${uniqueQuizzes.map((qz) => `<a class="chip" href="https://evalnium.com/exam/${encodeURIComponent(qz.slug || '')}"><span>${escapeHtmlMeta(qz.title)}</span><span class="cnt">CBT →</span></a>`).join('')}</div></section>` : ''}<section style="margin-top:28px"><h2 style="font-size:17px;margin:0 0 10px">Explore More High-Weightage LIS Topics</h2><div class="grid">${related.map((it) => `<a class="chip" href="https://evalnium.com/topics/${encodeURIComponent(it.slug)}"><span>${escapeHtmlMeta(it.label)}</span><span class="cnt">${it.count} Qs</span></a>`).join('')}</div></section></main></body></html>`;
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=600');
+    return res.send(html);
+  } catch (err) {
+    console.error('Error rendering /topics/:slug SEO page:', err);
+    next();
+  }
+});
+
+// =========================================================================
+// PACK 3 BACKEND: GUEST 5-Q FREE BANK-ONLY QUICK PREVIEW (Zero Login Friction!)
+// + ADMIN 1-CLICK WEEKLY LIS JOBS & LIVE MOCK DIGEST EMAIL GENERATOR
+// =========================================================================
+app.get('/api/public/topic-sample', async (req, res) => {
+  try {
+    const rawTopic = String(req.query.topic || '').trim().slice(0, 100);
+    const topicLabel = rawTopic || 'Library & Information Science';
+    const likeTerm = rawTopic ? `%${rawTopic}%` : '%';
+
+    let [rows] = await pool.query(
+      `SELECT q.id, q.question_english, q.question_text, q.question_hindi, q.correct_option_id,
+              q.explanation_english, q.explanation, q.explanation_hindi, q.topic, q.subtopic_tags,
+              z.id AS quiz_id, z.title AS quiz_title
+       FROM questions q
+       INNER JOIN quizzes z ON z.id = q.quiz_id
+       WHERE z.is_published = 1
+         AND COALESCE(z.quiz_type, 'practice') != 'live_contest'
+         AND (q.correct_option_id IS NOT NULL AND q.correct_option_id != '')
+         AND (
+           LOWER(COALESCE(q.subtopic_tags, '')) LIKE LOWER(?)
+           OR LOWER(COALESCE(q.topic, '')) LIKE LOWER(?)
+           OR LOWER(COALESCE(q.question_english, q.question_text, '')) LIKE LOWER(?)
+         )
+       ORDER BY RAND()
+       LIMIT 5`,
+      [likeTerm, likeTerm, likeTerm]
+    );
+
+    if (rows.length < 3 && rawTopic) {
+      [rows] = await pool.query(
+        `SELECT q.id, q.question_english, q.question_text, q.question_hindi, q.correct_option_id,
+                q.explanation_english, q.explanation, q.explanation_hindi, q.topic, q.subtopic_tags,
+                z.id AS quiz_id, z.title AS quiz_title
+         FROM questions q
+         INNER JOIN quizzes z ON z.id = q.quiz_id
+         WHERE z.is_published = 1 AND COALESCE(z.quiz_type, 'practice') != 'live_contest'
+           AND (q.correct_option_id IS NOT NULL AND q.correct_option_id != '')
+         ORDER BY RAND()
+         LIMIT 5`
+      );
+    }
+
+    if (rows.length === 0) {
+      return res.status(404).json({ error: 'No sample questions available right now.' });
+    }
+
+    const [optRows] = await pool.query(
+      'SELECT question_id, option_letter, option_text FROM options WHERE question_id IN (?) ORDER BY option_letter ASC',
+      [rows.map((r) => r.id)]
+    );
+    const optMap = new Map();
+    for (const o of optRows) {
+      if (!optMap.has(o.question_id)) optMap.set(o.question_id, []);
+      optMap.get(o.question_id).push({ id: o.option_letter, text: o.option_text });
+    }
+
+    const questions = rows.map((r) => ({
+      id: r.id,
+      questionEnglish: r.question_english || r.question_text || '',
+      questionHindi: r.question_hindi || null,
+      options: optMap.get(r.id) || [],
+      correctOptionId: String(r.correct_option_id || '').trim().toUpperCase(),
+      explanationEnglish: r.explanation_english || r.explanation || 'Review standard LIS reference text for this concept.',
+      explanationHindi: r.explanation_hindi || null,
+      topic: r.subtopic_tags ? String(r.subtopic_tags).split(',')[0].trim() : (r.topic || topicLabel),
+      source: 'bank',
+      sourceQuizId: r.quiz_id,
+      sourceQuizTitle: r.quiz_title || 'Evalnium LIS Bank',
+    }));
+
+    return res.json({
+      topic: `${topicLabel} (Free 5-Q Preview)`,
+      isGuestPreview: true,
+      totalCount: questions.length,
+      bankCount: questions.length,
+      aiCount: 0,
+      questions,
+    });
+  } catch (err) {
+    console.error('Guest topic sample error:', err);
+    return res.status(500).json({ error: 'Could not prepare free preview quiz.' });
+  }
+});
+
+app.get('/api/admin/email/weekly-digest-draft', authenticateAdmin, async (_req, res) => {
+  try {
+    const [[jobs], [quizzes], [qotdRows]] = await Promise.all([
+      pool.query(
+        `SELECT id, slug, title, organization, location, state, last_date
+         FROM lis_jobs
+         WHERE is_published = 1 AND (last_date IS NULL OR last_date >= CURDATE())
+         ORDER BY created_at DESC
+         LIMIT 6`
+      ),
+      pool.query(
+        `SELECT id, slug, title, topic, time_limit_minutes, quiz_type
+         FROM quizzes
+         WHERE is_published = 1
+         ORDER BY created_at DESC
+         LIMIT 4`
+      ),
+      pool.query(
+        `SELECT question_english, question_text, topic
+         FROM qotd_items
+         WHERE is_active = 1
+         ORDER BY publish_date DESC, id DESC
+         LIMIT 1`
+      ).catch(() => [[]]),
+    ]);
+
+    const dateLabel = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+    const title = `Weekly LIS Jobs & Mock Test Digest — ${dateLabel}`;
+    const subject = `Evalnium Weekly LIS Digest (${dateLabel}): ${jobs.length} Active Vacancies + Free CBT Mocks`;
+
+    const jobsSection = jobs.length > 0
+      ? `LATEST ACTIVE LIS VACANCIES & TRAINEESHIPS:\n${jobs.map((j, i) => `${i + 1}. ${j.title} — ${j.organization} (${j.location || j.state || 'India'})${j.last_date ? ` | Last Date: ${j.last_date}` : ''}\n   Apply & AI Eligibility Check: https://evalnium.com/jobs/${encodeURIComponent(j.slug || j.id)}`).join('\n')}`
+      : 'Browse all latest Librarian & Trainee vacancies: https://evalnium.com/jobs';
+
+    const quizzesSection = quizzes.length > 0
+      ? `RECOMMENDED FREE NTA-STYLE CBT MOCK TESTS:\n${quizzes.map((q, i) => `${i + 1}. ${q.title} (${q.topic || 'LIS'})\n   Attempt Free: https://evalnium.com/exam/${encodeURIComponent(q.slug || q.id)}`).join('\n')}`
+      : 'Explore all free LIS Mock Tests: https://evalnium.com/exams';
+
+    const qotdText = qotdRows && qotdRows[0]
+      ? `\nTODAY'S QUESTION OF THE DAY:\n"${String(qotdRows[0].question_english || qotdRows[0].question_text || '').slice(0, 220)}"\nAnswer & keep your study streak alive: https://evalnium.com/\n`
+      : '';
+
+    const body = `Hello LIS Aspirant,\n\nHere is your weekly Library & Information Science preparation & career roundup from Evalnium:\n\n${jobsSection}\n\n${quizzesSection}${qotdText}\nEXPLORE 200+ TOPIC-WISE LIS MCQs (NO LOGIN NEEDED):\nhttps://evalnium.com/topics\n\nKeep practicing consistently — even 10 minutes a day compounds into UGC NET JRF & IIT/KVS selection.\n\nWarm regards,\nEvalnium Team\nhttps://evalnium.com`;
+
+    return res.json({ success: true, title, subject, body, jobsCount: jobs.length, quizzesCount: quizzes.length });
+  } catch (err) {
+    console.error('Weekly digest draft error:', err);
+    return res.status(500).json({ error: 'Could not build weekly digest draft.' });
+  }
+});
+
 // Dynamic SEO Sitemap Endpoint (/sitemap.xml)
 app.get('/sitemap.xml', async (req, res) => {
   try {
@@ -16719,10 +17167,12 @@ app.get('/sitemap.xml', async (req, res) => {
     const [publishedJobs] = await pool.query(
       'SELECT id, slug, updated_at FROM lis_jobs WHERE is_published = 1 ORDER BY updated_at DESC LIMIT 500'
     );
+    const seoTopics = await getSeoSubtopicsIndex().catch(() => ({ items: [] }));
 
     const staticRoutes = [
       { loc: 'https://evalnium.com/', changefreq: 'daily', priority: '1.0' },
       { loc: 'https://evalnium.com/exams', changefreq: 'daily', priority: '0.9' },
+      { loc: 'https://evalnium.com/topics', changefreq: 'daily', priority: '0.95' },
       { loc: 'https://evalnium.com/jobs', changefreq: 'daily', priority: '0.95' },
       { loc: 'https://evalnium.com/resources', changefreq: 'weekly', priority: '0.9' },
       { loc: 'https://evalnium.com/rankings', changefreq: 'hourly', priority: '0.9' },
@@ -16749,6 +17199,10 @@ app.get('/sitemap.xml', async (req, res) => {
       const slugOrId = j.slug || j.id;
       const modDate = j.updated_at ? new Date(j.updated_at).toISOString().split('T')[0] : todayDate;
       xml += `  <url>\n    <loc>https://evalnium.com/jobs/${encodeURIComponent(slugOrId)}</loc>\n    <lastmod>${modDate}</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>0.85</priority>\n  </url>\n`;
+    }
+
+    for (const t of (seoTopics.items || [])) {
+      xml += `  <url>\n    <loc>https://evalnium.com/topics/${encodeURIComponent(t.slug)}</loc>\n    <lastmod>${todayDate}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.8</priority>\n  </url>\n`;
     }
 
     xml += `</urlset>`;

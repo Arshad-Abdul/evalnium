@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, BookOpen, Flame, X, CheckCircle2, FileText, Target, RotateCcw } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 
 interface SubtopicTimeItem {
   subtopic: string;
@@ -62,6 +63,7 @@ function getLevel(cnt: number): 0 | 1 | 2 | 3 | 4 {
 }
 
 export const StudyConsistencyHeatmap: React.FC = () => {
+  const { currentUser } = useAuth();
   const [data, setData] = useState<{
     days: Record<string, number>;
     details?: Record<string, DayDetail>;
@@ -86,12 +88,15 @@ export const StudyConsistencyHeatmap: React.FC = () => {
 
   useEffect(() => {
     let active = true;
+    setData(null);
+    setSelectedDay(null);
+    if (!currentUser?.email) return () => { active = false; };
     fetch('/api/dashboard/activity-heatmap', { credentials: 'include' })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => { if (active && d?.days) setData(d); })
       .catch(() => {});
     return () => { active = false; };
-  }, []);
+  }, [currentUser?.email]);
 
   const { weeks, monthLabels, rangeActivities, rangeActiveDays } = useMemo(() => {
     const today = new Date();

@@ -38,6 +38,7 @@ interface TopicQuizQuestion {
 
 interface TopicQuizPayload {
   topic: string;
+  isGuestPreview?: boolean;
   totalCount: number;
   bankCount: number;
   aiCount: number;
@@ -263,6 +264,8 @@ export const TopicQuizGenerator: React.FC<{
 
   useEffect(() => {
     let active = true;
+    setQuizData(null);
+    setError(null);
     fetch('/api/ai/topic-quiz/meta', { credentials: 'include' })
       .then((r) => (r.ok ? r.json() : null))
       .then((d: TopicQuizMeta | null) => {
@@ -289,6 +292,22 @@ export const TopicQuizGenerator: React.FC<{
       .then((d) => { if (d && Array.isArray(d.subtopics)) setWeightageData(d); })
       .catch(() => {});
   }, [showWeightage, weightageData]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const urlTopic = (params.get('topic') || '').trim();
+    if (urlTopic && urlTopic.length >= 2) {
+      setTopic(urlTopic);
+      // Clean ?topic= from URL so reload doesn't re-trigger unexpectedly
+      params.delete('topic');
+      const nextQs = params.toString();
+      const nextUrl = nextQs ? `${window.location.pathname}?${nextQs}` : window.location.pathname;
+      window.history.replaceState(window.history.state, '', nextUrl);
+      launchTopicQuiz(urlTopic, 'seo_topic_page');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     const onExternalLaunch = (evt: Event) => {
@@ -341,7 +360,24 @@ export const TopicQuizGenerator: React.FC<{
     }
 
     if (!currentUser) {
-      onRequireAuth?.();
+      // Zero-Friction Guest 5-Q Free Bank Preview (no login wall before trying Evalnium!)
+      setLoading(true);
+      setError(null);
+      if (activeMode === 'subtopic' && targetTopic) setTopic(targetTopic);
+      try {
+        const qs = targetTopic ? `?topic=${encodeURIComponent(targetTopic)}` : '';
+        const res = await fetch(`/api/public/topic-sample${qs}`);
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(json.error || 'Could not load free sample quiz.');
+        setQuizData(json);
+        setIndex(0);
+        setAnswers({});
+        setFinished(false);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Unable to load sample quiz.');
+      } finally {
+        setLoading(false);
+      }
       return;
     }
     if (targetTopic.length < 2) {
@@ -920,6 +956,26 @@ export const TopicQuizGenerator: React.FC<{
                       );
                     })}
                   </div>
+                  {quizData.isGuestPreview && !currentUser && (
+                    <div className="rounded-xl bg-blue-50 border border-blue-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="space-y-0.5">
+                        <div className="text-sm font-bold text-slate-900">Unlock Full Timed NTA CBT Tests &amp; AI Weakness Plan</div>
+                        <p className="text-xs text-slate-600">
+                          Sign in free to practice all 2,187 verified LIS MCQs, auto-save wrong answers to your Mistake Notebook, and track your 10-Unit UGC NET Syllabus.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQuizData(null);
+                          onRequireAuth?.();
+                        }}
+                        className="px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold shrink-0 cursor-pointer transition-colors"
+                      >
+                        Sign In Free →
+                      </button>
+                    </div>
+                  )}
                   {quizData.aiCount > 0 && <AiDisclaimerNote />}
                 </div>
               ) : currentQ ? (

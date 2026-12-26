@@ -29,6 +29,7 @@ import type {
   StudyPlanMeta,
 } from '../../types/ai';
 import { translateToHindi } from '../../utils/translator';
+import { useAuth } from '../../context/AuthContext';
 
 const getApiBase = () => (typeof window !== 'undefined' ? '/api' : 'http://localhost:5050/api');
 
@@ -187,6 +188,7 @@ export const AiExplainButton: React.FC<AiExplainButtonProps> = ({
    2. AI Weakness Diagnosis & Flexible-Day Study Plan — Used in CandidateDashboard
    ========================================================================= */
 export const AiStudyPlanCard: React.FC = () => {
+  const { currentUser } = useAuth();
   const [plan, setPlan] = useState<AiStudyPlan | null>(null);
   const [meta, setMeta] = useState<StudyPlanMeta | null>(null);
   const [planDays, setPlanDays] = useState<number>(7);
@@ -196,6 +198,7 @@ export const AiStudyPlanCard: React.FC = () => {
   const [expanded, setExpanded] = useState(true);
 
   const loadMeta = () => {
+    if (!currentUser?.email) return;
     fetch(`${getApiBase()}/ai/study-plan/meta`, { credentials: 'include' })
       .then((r) => (r.ok ? r.json() : null))
       .then((m: StudyPlanMeta | null) => {
@@ -210,6 +213,11 @@ export const AiStudyPlanCard: React.FC = () => {
 
   useEffect(() => {
     let active = true;
+    // Strictly clear previous user's study plan & meta immediately on account switch / logout
+    setPlan(null);
+    setMeta(null);
+    setError(null);
+    if (!currentUser?.email) return () => { active = false; };
     fetch(`${getApiBase()}/ai/my-saved`, { credentials: 'include' })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
@@ -221,7 +229,7 @@ export const AiStudyPlanCard: React.FC = () => {
       .catch(() => {});
     loadMeta();
     return () => { active = false; };
-  }, []);
+  }, [currentUser?.email]);
 
   const generatePlan = async (force = false) => {
     setLoading(true);
@@ -882,6 +890,7 @@ export const AiJobEligibilityCard: React.FC<AiJobEligibilityCardProps> = ({
 export const AiMistakeFlashcardsCard: React.FC<{ activeMistakeCount: number }> = ({
   activeMistakeCount,
 }) => {
+  const { currentUser } = useAuth();
   const [data, setData] = useState<AiFlashcardsResult | null>(null);
   const [meta, setMeta] = useState<{
     enabled: boolean;
@@ -935,6 +944,10 @@ export const AiMistakeFlashcardsCard: React.FC<{ activeMistakeCount: number }> =
 
   useEffect(() => {
     let active = true;
+    setData(null);
+    setMeta(null);
+    setError(null);
+    if (!currentUser?.email) return () => { active = false; };
     loadMeta();
     if (activeMistakeCount > 0) {
       fetch(`${getApiBase()}/ai/my-saved`, { credentials: 'include' })
@@ -949,7 +962,7 @@ export const AiMistakeFlashcardsCard: React.FC<{ activeMistakeCount: number }> =
         .catch(() => {});
     }
     return () => { active = false; };
-  }, [activeMistakeCount]);
+  }, [activeMistakeCount, currentUser?.email]);
 
   const parseFilter = (choice: string): { source: 'mistakes' | 'bookmarks'; subtopic: string } => {
     if (choice === 'bookmarks::all') return { source: 'bookmarks', subtopic: 'all' };

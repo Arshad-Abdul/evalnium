@@ -92,7 +92,29 @@ export const EmailManager: React.FC = () => {
     const [targetAudience, setTargetAudience] = useState<string>('all');
     const [scheduledFor, setScheduledFor] = useState<string>('');
     const [dispatchingBroadcast, setDispatchingBroadcast] = useState<boolean>(false);
+    const [loadingWeeklyDigest, setLoadingWeeklyDigest] = useState<boolean>(false);
     const [broadcastStatusMsg, setBroadcastStatusMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+    const handleAutoFillWeeklyDigest = async () => {
+        setLoadingWeeklyDigest(true);
+        setBroadcastStatusMsg(null);
+        try {
+            const res = await fetch(`${getApiBaseUrl()}/admin/email/weekly-digest-draft`, { credentials: 'include' });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || 'Could not generate weekly digest.');
+            setBroadcastTitle(data.title || '');
+            setBroadcastSubject(data.subject || '');
+            setBroadcastBody(data.body || '');
+            setBroadcastStatusMsg({
+                type: 'success',
+                text: `Weekly Digest loaded (${data.jobsCount} active LIS jobs + ${data.quizzesCount} mock tests + QOTD). Review and click Dispatch when ready.`
+            });
+        } catch (err: any) {
+            setBroadcastStatusMsg({ type: 'error', text: err.message || 'Failed to build weekly digest.' });
+        } finally {
+            setLoadingWeeklyDigest(false);
+        }
+    };
 
     // Telemetry & Logs State
     const [telemetryLogs, setTelemetryLogs] = useState<EmailLogItem[]>([]);
@@ -670,12 +692,23 @@ export const EmailManager: React.FC = () => {
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                     {/* Left Column: Compose Broadcast */}
                     <div className="lg:col-span-6 bg-white border border-slate-200 rounded-2xl shadow-sm p-6 space-y-4">
-                        <div className="border-b border-slate-100 pb-3">
-                            <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                                <Send className="w-5 h-5 text-blue-600" />
-                                Compose Broadcast Announcement
-                            </h3>
-                            <p className="text-xs text-slate-500">Send an instant notice, schedule release, or exam update to candidates.</p>
+                        <div className="border-b border-slate-100 pb-3 flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                                    <Send className="w-5 h-5 text-blue-600" />
+                                    Compose Broadcast Announcement
+                                </h3>
+                                <p className="text-xs text-slate-500">Send an instant notice, schedule release, or weekly LIS digest to candidates.</p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={handleAutoFillWeeklyDigest}
+                                disabled={loadingWeeklyDigest}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-xs font-semibold cursor-pointer disabled:opacity-50 transition-colors"
+                            >
+                                <RefreshCw className={`w-3.5 h-3.5 ${loadingWeeklyDigest ? 'animate-spin' : ''}`} />
+                                <span>{loadingWeeklyDigest ? 'Building Digest...' : 'Auto-Fill Weekly LIS Digest'}</span>
+                            </button>
                         </div>
 
                         {broadcastStatusMsg && (
