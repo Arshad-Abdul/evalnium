@@ -21,7 +21,7 @@ import {
   SlidersHorizontal,
   CheckCircle2,
   MessageCircle,
-  Sparkles,
+  UserCheck,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { AiJobEligibilityCard } from './AiHelpers';
@@ -1318,7 +1318,7 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
                     : 'bg-blue-50 border-blue-200 text-blue-700 hover:bg-blue-100'
                 }`}
               >
-                <Sparkles className="w-3 h-3" />
+                <UserCheck className="w-3 h-3" />
                 <span>My Profile ({profileDegree.split(' ')[0]})</span>
               </button>
             )}

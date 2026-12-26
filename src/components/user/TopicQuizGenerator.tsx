@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Sparkles,
   Play,
   X,
   CheckCircle2,
@@ -657,7 +656,7 @@ export const TopicQuizGenerator: React.FC<{
                         ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                         : 'bg-indigo-50 text-indigo-700 border border-indigo-200'
                     }`}>
-                      {currentQ.source === 'bank' ? <Database className="w-3 h-3" /> : <Sparkles className="w-3 h-3" />}
+                      {currentQ.source === 'bank' ? <Database className="w-3 h-3" /> : <BookOpen className="w-3 h-3" />}
                       {currentQ.source === 'bank' ? `Verified Bank · ${currentQ.sourceQuizTitle}` : 'AI Practice MCQ'}
                     </span>
                     {lang === 'hi' && translatingHi && (

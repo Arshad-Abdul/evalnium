@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Sparkles,
   Briefcase,
   CheckCircle2,
   BookOpen,
@@ -370,7 +369,7 @@ export const AiCareerCounselorView: React.FC<{ onOpenJob?: (slug: string) => voi
             disabled={submitting}
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold disabled:opacity-50 cursor-pointer"
           >
-            <Sparkles className={`w-4 h-4 ${submitting ? 'animate-spin' : ''}`} />
+            <Compass className={`w-4 h-4 ${submitting ? 'animate-spin' : ''}`} />
             <span>{submitting ? 'Preparing Career Roadmap...' : 'Get Personalized Career Guidance'}</span>
           </button>
         </div>

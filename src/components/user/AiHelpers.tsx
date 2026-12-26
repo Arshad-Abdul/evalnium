@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Sparkles,
   RefreshCw,
   CheckCircle2,
   AlertTriangle,
@@ -111,7 +110,7 @@ export const AiExplainButton: React.FC<AiExplainButtonProps> = ({
           disabled={loading}
           className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 transition-colors cursor-pointer disabled:opacity-50"
         >
-          <Sparkles className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+          {loading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Lightbulb className="w-3.5 h-3.5" />}
           <span>{loading ? 'Explaining...' : open && result ? 'Hide AI Tutor' : 'Explain with AI'}</span>
         </button>
 
@@ -228,7 +227,7 @@ export const AiStudyPlanCard: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-indigo-600" />
+            <BookOpen className="w-4 h-4 text-blue-700" />
             <h3 className="text-sm sm:text-base font-bold text-slate-900">
               AI Weakness Diagnosis &amp; 7-Day Study Plan
             </h3>
@@ -255,7 +254,7 @@ export const AiStudyPlanCard: React.FC = () => {
             disabled={loading}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
           >
-            <Sparkles className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            {loading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
             <span>{loading ? 'Analyzing...' : plan ? 'Refresh Plan' : 'Generate 7-Day Plan'}</span>
           </button>
         </div>
@@ -418,7 +417,7 @@ export const AiJobEligibilityCard: React.FC<AiJobEligibilityCardProps> = ({
       <div className="flex items-start justify-between gap-2">
         <div className="space-y-0.5">
           <span className="text-[10.5px] font-bold uppercase tracking-wider text-indigo-600 inline-flex items-center gap-1">
-            <Sparkles className="w-3 h-3" /> AI Career Advisor
+            <Briefcase className="w-3 h-3" /> AI Career Advisor
           </span>
           <h3 className="text-sm font-bold text-slate-900">Eligibility &amp; Interview Prep</h3>
         </div>
@@ -874,7 +873,7 @@ export const AiMistakeFlashcardsCard: React.FC<{ activeMistakeCount: number }> =
             disabled={loading}
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
           >
-            <Sparkles className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            {loading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : data ? <RefreshCw className="w-3.5 h-3.5" /> : <Layers className="w-3.5 h-3.5" />}
             <span>{loading ? 'Building Deck...' : data ? 'Regenerate' : 'Generate Flashcards'}</span>
           </button>
         </div>
@@ -1139,7 +1138,7 @@ export const AiDoubtAssistButton: React.FC<AiDoubtAssistButtonProps> = ({
         disabled={loading}
         className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50"
       >
-        <Sparkles className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
+        {loading ? <RefreshCw className="w-3 h-3 animate-spin" /> : <HelpCircle className="w-3 h-3" />}
         <span>{loading ? 'Generating AI Answer...' : open && result ? 'Hide AI Assisted Answer' : 'Get Instant AI Assisted Answer'}</span>
       </button>
 

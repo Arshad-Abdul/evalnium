@@ -4,7 +4,6 @@ import {
   Send,
   CheckCircle2,
   Award,
-  Sparkles,
   ChevronRight,
   RotateCcw,
   Clock,
@@ -464,7 +463,7 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
                   disabled={starting || (miConfig ? !miConfig.enabled || (!miConfig.isAdminBypass && miConfig.remainingToday <= 0) : false)}
                   className="w-full px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
                 >
-                  <Sparkles className={`w-3.5 h-3.5 ${starting ? 'animate-spin' : ''}`} />
+                  {starting ? <RotateCcw className="w-3.5 h-3.5 animate-spin" /> : <Mic className="w-3.5 h-3.5" />}
                   <span>{starting ? 'Convening Viva Panel...' : `Start ${miConfig?.questionCount || 5}-Question Interview`}</span>
                 </button>
               </div>
