@@ -122,9 +122,9 @@ export const Navbar: React.FC<NavbarProps> = ({
         Skip to main content
       </a>
       <header className="sticky top-0 z-40 bg-white border-b border-slate-200/90 text-slate-900">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-3">
+        <div className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-3">
           {/* Left: Brand + Desktop Navigation Links */}
-          <div className="flex items-center gap-4 xl:gap-6 min-w-0">
+          <div className="flex items-center gap-3 xl:gap-6 min-w-0">
             <a
               href="/"
               onClick={(e) => {
@@ -134,7 +134,12 @@ export const Navbar: React.FC<NavbarProps> = ({
               className="text-left focus:outline-none cursor-pointer shrink-0"
               aria-label="Go to Evalnium home"
             >
-              <EvalniumLogo size="sm" showSubtext={true} />
+              <span className="sm:hidden">
+                <EvalniumLogo size="sm" showSubtext={false} />
+              </span>
+              <span className="hidden sm:inline-flex">
+                <EvalniumLogo size="sm" showSubtext={true} />
+              </span>
             </a>
 
             {/* Desktop Primary Navigation (1024px+ only — real crawlable anchor links) */}

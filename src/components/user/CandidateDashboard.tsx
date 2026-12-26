@@ -379,26 +379,29 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
         </div>
       </div>
 
-      {/* Unified Study Hub Navigation Tabs (Performance & AI Plan | Mistake Notebook | Saved Questions) */}
-      <nav aria-label="Study Hub sections" className="border-b border-slate-200 flex items-center gap-6 text-[13px] font-semibold overflow-x-auto no-scrollbar">
+      {/* Unified Study Hub Navigation Tabs — 100% visible 2-col pill grid on mobile (zero hidden horizontal scroll), crisp underline bar on desktop */}
+      <nav aria-label="Study Hub sections" className="grid grid-cols-2 gap-2 sm:flex sm:items-center sm:gap-6 sm:border-b sm:border-slate-200 text-xs sm:text-[13px] font-semibold">
         {([
-          { id: 'overview', label: 'Performance & AI Plan' },
-          { id: 'mistakes', label: 'Mistake Notebook' },
-          { id: 'saved', label: 'Saved Questions' },
-          { id: 'career', label: 'AI Career Advisor' },
-          { id: 'interview', label: 'Mock Interview' },
-        ] as const).map((tab) => (
+          { id: 'overview', label: 'Performance & AI Plan', shortLabel: 'Performance & AI' },
+          { id: 'mistakes', label: 'Mistake Notebook', shortLabel: 'Mistake Notebook' },
+          { id: 'saved', label: 'Saved Questions', shortLabel: 'Saved Questions' },
+          { id: 'career', label: 'AI Career Advisor', shortLabel: 'AI Career Advisor' },
+          { id: 'interview', label: 'Mock Interview', shortLabel: 'AI Mock Interview' },
+        ] as const).map((tab, idx) => (
           <button
             key={tab.id}
             type="button"
             onClick={() => handleSelectHubTab(tab.id)}
-            className={`pb-3 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+            className={`px-3 py-2.5 sm:px-0 sm:py-0 sm:pb-3 rounded-xl sm:rounded-none border sm:border-0 sm:border-b-2 transition-colors text-center sm:text-left whitespace-nowrap cursor-pointer ${
+              idx === 4 ? 'col-span-2 sm:col-span-1' : ''
+            } ${
               hubTab === tab.id
-                ? 'border-slate-900 text-slate-900'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
+                ? 'bg-slate-900 text-white border-slate-900 sm:bg-transparent sm:text-slate-900 sm:border-slate-900'
+                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50 sm:bg-transparent sm:border-transparent sm:text-slate-500 sm:hover:text-slate-800'
             }`}
           >
-            {tab.label}
+            <span className="sm:hidden">{tab.shortLabel}</span>
+            <span className="hidden sm:inline">{tab.label}</span>
           </button>
         ))}
       </nav>
@@ -442,26 +445,26 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
       )}
 
       <div className={hubTab === 'overview' ? 'space-y-6' : 'hidden'}>
-      {/* Unified 4-Cell Ledger Metric Strip */}
-      <div className="portal-card overflow-hidden grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
-        <div className="p-4 sm:p-5 space-y-1">
-          <span className="text-xs font-medium text-slate-500 block">Tests Completed</span>
-          <div className="flex items-baseline gap-2">
+      {/* Unified 4-Cell Ledger Metric Strip (Clean 2x2 grid on mobile, 4-col bar on desktop) */}
+      <div className="portal-card overflow-hidden grid grid-cols-2 lg:grid-cols-4 border-collapse">
+        <div className="p-3.5 sm:p-5 space-y-1 border-b border-r lg:border-b-0 border-slate-200">
+          <span className="text-[11px] sm:text-xs font-medium text-slate-500 block">Tests Completed</span>
+          <div className="flex items-baseline gap-1.5 sm:gap-2">
             <span className="text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums">{totalAttemptsCount}</span>
-            <span className="text-xs text-slate-400">attempts</span>
+            <span className="text-[11px] sm:text-xs text-slate-400">attempts</span>
           </div>
         </div>
 
-        <div className="p-4 sm:p-5 space-y-1">
-          <span className="text-xs font-medium text-slate-500 block">Average Score</span>
-          <div className="flex items-baseline gap-2">
+        <div className="p-3.5 sm:p-5 space-y-1 border-b lg:border-b-0 lg:border-r border-slate-200">
+          <span className="text-[11px] sm:text-xs font-medium text-slate-500 block">Average Score</span>
+          <div className="flex items-baseline gap-1.5 sm:gap-2">
             <span className="text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums">{averagePercentage}%</span>
-            <span className="text-xs text-slate-400">overall</span>
+            <span className="text-[11px] sm:text-xs text-slate-400">overall</span>
           </div>
         </div>
 
         <div
-          className="p-4 sm:p-5 space-y-1"
+          className="p-3.5 sm:p-5 space-y-1 border-r border-slate-200"
           title={
             totalAttemptedQuestionsCount > 0
               ? `${accuracyRate}% attempt precision: ${totalCorrectCount} correct out of ${totalAttemptedQuestionsCount} answered questions (${totalQuestionsCount > totalAttemptedQuestionsCount ? `${totalQuestionsCount - totalAttemptedQuestionsCount} skipped` : '0 skipped'})`

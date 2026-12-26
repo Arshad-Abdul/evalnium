@@ -1276,7 +1276,7 @@ function MainAppContent() {
         />
       )}
 
-      <main id="main-content" className={`flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 ${isExamRunning ? 'pt-0 pb-8' : 'pt-4 sm:pt-6 pb-10 space-y-6'}`}>
+      <main id="main-content" className={`flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 ${isExamRunning ? 'pt-0 pb-8' : 'pt-3 sm:pt-6 pb-24 md:pb-10 space-y-5 sm:space-y-6'}`}>
         {portalNotice && (
           <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-900 flex items-center justify-between gap-3">
             <span>{portalNotice}</span>

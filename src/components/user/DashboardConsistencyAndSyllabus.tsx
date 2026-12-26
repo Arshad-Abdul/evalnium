@@ -230,6 +230,10 @@ export const StudyConsistencyHeatmap: React.FC = () => {
       </div>
 
       {/* 100% Full-Width GitHub Grid */}
+      <div className="sm:hidden text-[10.5px] font-medium text-slate-400 flex items-center justify-between">
+        <span>← Swipe horizontally for full 12 months →</span>
+        <span>Tap any square</span>
+      </div>
       <div className="w-full overflow-x-auto pb-1">
         <div className="w-full min-w-[680px]">
           {/* Month Headers Row */}

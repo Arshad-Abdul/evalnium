@@ -513,24 +513,25 @@ export const TopicQuizGenerator: React.FC<{
           </div>
         )}
 
-        {/* Mode Selector: Subtopic / Syllabus Unit / Major Subject */}
-        <div className="flex flex-wrap items-center gap-1.5">
+        {/* Mode Selector: Subtopic / Syllabus Unit / Major Subject (Clean segmented bar on mobile) */}
+        <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-1.5">
           {([
-            { id: 'subtopic', label: 'Subtopic / Free Search' },
-            ...(meta?.syllabusPresets && meta.syllabusPresets.length > 0 ? [{ id: 'syllabus_unit', label: 'By Syllabus Unit' }] : []),
-            ...(meta?.majorSubjects && meta.majorSubjects.length > 0 ? [{ id: 'subject', label: 'By Major Subject' }] : []),
-          ] as Array<{ id: 'subtopic' | 'syllabus_unit' | 'subject'; label: string }>).map((m) => (
+            { id: 'subtopic', label: 'Subtopic / Free Search', shortLabel: 'Subtopic' },
+            ...(meta?.syllabusPresets && meta.syllabusPresets.length > 0 ? [{ id: 'syllabus_unit', label: 'By Syllabus Unit', shortLabel: 'Syllabus Unit' }] : []),
+            ...(meta?.majorSubjects && meta.majorSubjects.length > 0 ? [{ id: 'subject', label: 'By Major Subject', shortLabel: 'Subject' }] : []),
+          ] as Array<{ id: 'subtopic' | 'syllabus_unit' | 'subject'; label: string; shortLabel: string }>).map((m) => (
             <button
               key={m.id}
               type="button"
               onClick={() => { setPracticeMode(m.id); setError(null); }}
-              className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer ${
+              className={`px-2 py-2 sm:px-2.5 sm:py-1 rounded-lg sm:rounded-md text-[11px] font-semibold border text-center transition-colors cursor-pointer ${
                 practiceMode === m.id
                   ? 'bg-blue-700 border-blue-700 text-white'
                   : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
               }`}
             >
-              {m.label}
+              <span className="sm:hidden">{m.shortLabel}</span>
+              <span className="hidden sm:inline">{m.label}</span>
             </button>
           ))}
         </div>
