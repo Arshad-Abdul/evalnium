@@ -7813,6 +7813,10 @@ const DEFAULT_AI_SETTINGS = {
   dailyCareerCounselorLimit: 3,
   enableCareerWebSearch: false,
   enableQuestionTutor: true,
+  enableFlashcards: true,
+  dailyFlashcardsLimit: 2,
+  flashcardsPerDeck: 10,
+  minMistakesForFlashcards: 3,
   enableWeaknessPlan: true,
   minExamsForStudyPlan: 2,
   studyPlanCooldownHours: 24,
@@ -7842,6 +7846,9 @@ function sanitizeAiSettings(raw) {
   const maxStudyDaysNum = Number(src.maxStudyPlanDays);
   const maxStudySubNum = Number(src.maxStudyPlanSubtopics);
   const dashSubPreviewNum = Number(src.dashboardSubtopicPreviewCount);
+  const fcLimitNum = Number(src.dailyFlashcardsLimit);
+  const fcPerDeckNum = Number(src.flashcardsPerDeck);
+  const fcMinMistakesNum = Number(src.minMistakesForFlashcards);
   return {
     enabled: src.enabled !== false,
     model: ['gemini-3-flash-preview', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'].includes(src.model) ? src.model : 'gemini-3-flash-preview',
@@ -7858,6 +7865,10 @@ function sanitizeAiSettings(raw) {
     dailyCareerCounselorLimit: Number.isFinite(careerLimitNum) ? Math.min(50, Math.max(1, Math.round(careerLimitNum))) : 3,
     enableCareerWebSearch: src.enableCareerWebSearch === true,
     enableQuestionTutor: src.enableQuestionTutor !== false,
+    enableFlashcards: src.enableFlashcards !== false,
+    dailyFlashcardsLimit: Number.isFinite(fcLimitNum) ? Math.min(20, Math.max(1, Math.round(fcLimitNum))) : 2,
+    flashcardsPerDeck: Number.isFinite(fcPerDeckNum) ? Math.min(20, Math.max(5, Math.round(fcPerDeckNum))) : 10,
+    minMistakesForFlashcards: Number.isFinite(fcMinMistakesNum) ? Math.min(20, Math.max(1, Math.round(fcMinMistakesNum))) : 3,
     enableWeaknessPlan: src.enableWeaknessPlan !== false,
     minExamsForStudyPlan: Number.isFinite(minStudyExamsNum) ? Math.min(20, Math.max(0, Math.round(minStudyExamsNum))) : 2,
     studyPlanCooldownHours: Number.isFinite(studyCooldownNum) ? Math.min(168, Math.max(0, Math.round(studyCooldownNum))) : 24,
@@ -8724,7 +8735,166 @@ app.get('/api/dashboard/time-analytics', async (req, res) => {
   }
 });
 
-// 2B. STUDENT AI: Mistake-to-Flashcards (Exam-Night Rapid Revision)
+// 2B-0. STUDENT AI: Flashcards Meta (Subtopics, Bookmarks count, Quota & Admin Settings)
+app.get('/api/ai/mistake-flashcards/meta', async (req, res) => {
+  const candidate = getAuthenticatedCandidate(req);
+  if (!candidate || !candidate.email) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+  try {
+    const normEmail = String(candidate.email).toLowerCase().trim();
+    const isAdmin = isAdminAuthenticatedRequest(req) || candidate.role === 'admin';
+    const todayPrefix = new Date().toISOString().slice(0, 10);
+    const [settings, [mRows], [bmRows], [usedRows]] = await Promise.all([
+      getAiSettings(),
+      pool.query(
+        "SELECT m.question_id, q.subtopic_tags, q.topic FROM user_mistakes m LEFT JOIN questions q ON q.id = m.question_id WHERE LOWER(TRIM(m.candidate_email)) = ? AND m.status = 'active'",
+        [normEmail]
+      ),
+      candidate.uid
+        ? pool.query('SELECT COUNT(*) AS cnt FROM bookmarks WHERE uid = ?', [candidate.uid])
+        : pool.query('SELECT COUNT(*) AS cnt FROM bookmarks b INNER JOIN users u ON u.uid = b.uid WHERE LOWER(TRIM(u.email)) = ?', [normEmail]),
+      pool.query(
+        "SELECT COUNT(*) AS cnt FROM ai_usage_logs WHERE actor_email = ? AND feature = 'mistake_flashcards' AND cached = 0 AND COALESCE(quota_exempt, 0) = 0 AND created_at LIKE ?",
+        [normEmail, `${todayPrefix}%`]
+      ),
+    ]);
+
+    const genericSkip = new Set(['general', 'library and information science', 'library science', 'lis', 'ugc net', 'ugc net lis', 'general knowledge']);
+    const subMap = new Map();
+    const subDisp = new Map();
+    for (const r of mRows) {
+      const tags = String(r.subtopic_tags || '')
+        .split(',')
+        .map((t) => t.trim())
+        .filter((t) => t.length >= 2 && !genericSkip.has(t.toLowerCase()));
+      for (const t of tags.slice(0, 2)) {
+        const k = t.toLowerCase();
+        subMap.set(k, (subMap.get(k) || 0) + 1);
+        if (!subDisp.has(k)) subDisp.set(k, t);
+      }
+    }
+    const subtopics = Array.from(subMap.entries())
+      .map(([k, count]) => ({ subtopic: subDisp.get(k) || k, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 40);
+
+    const usedToday = Number(usedRows[0]?.cnt || 0);
+    const dailyLimit = settings.dailyFlashcardsLimit || 2;
+    return res.json({
+      enabled: Boolean(settings.enabled && settings.enableFlashcards),
+      activeMistakeCount: mRows.length,
+      bookmarksCount: Number(bmRows[0]?.cnt || 0),
+      subtopics,
+      dailyLimit,
+      usedToday,
+      remainingToday: isAdmin ? 999 : Math.max(0, dailyLimit - usedToday),
+      cardsPerDeck: settings.flashcardsPerDeck || 10,
+      minMistakesRequired: settings.minMistakesForFlashcards || 3,
+      isAdminBypass: isAdmin,
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// 2B-1. STUDENT: Instant Zero-Cost Bank Flashcards (All Active Mistakes or Bookmarks, Filtered by Subtopic)
+app.get('/api/ai/mistake-flashcards/instant', async (req, res) => {
+  const candidate = getAuthenticatedCandidate(req);
+  if (!candidate || !candidate.email) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+  try {
+    const normEmail = String(candidate.email).toLowerCase().trim();
+    const source = req.query.source === 'bookmarks' ? 'bookmarks' : 'mistakes';
+    const subtopic = String(req.query.subtopic || '').trim().toLowerCase();
+
+    let rows = [];
+    if (source === 'bookmarks') {
+      const [bRows] = candidate.uid
+        ? await pool.query(
+            'SELECT b.question_id, b.quiz_title, b.question_json, q.subtopic_tags, q.topic AS db_topic FROM bookmarks b LEFT JOIN questions q ON q.id = b.question_id WHERE b.uid = ? ORDER BY b.bookmarked_at DESC LIMIT 120',
+            [candidate.uid]
+          )
+        : await pool.query(
+            'SELECT b.question_id, b.quiz_title, b.question_json, q.subtopic_tags, q.topic AS db_topic FROM bookmarks b INNER JOIN users u ON u.uid = b.uid LEFT JOIN questions q ON q.id = b.question_id WHERE LOWER(TRIM(u.email)) = ? ORDER BY b.bookmarked_at DESC LIMIT 120',
+            [normEmail]
+          );
+      rows = bRows;
+    } else {
+      const [mRows] = await pool.query(
+        "SELECT m.question_id, m.quiz_title, m.wrong_count, m.question_json, q.subtopic_tags, q.topic AS db_topic FROM user_mistakes m LEFT JOIN questions q ON q.id = m.question_id WHERE LOWER(TRIM(m.candidate_email)) = ? AND m.status = 'active' ORDER BY m.wrong_count DESC, m.last_missed_at DESC LIMIT 150",
+        [normEmail]
+      );
+      rows = mRows;
+    }
+
+    const cards = [];
+    for (const r of rows) {
+      if (subtopic && subtopic !== 'all') {
+        const hay = `${r.subtopic_tags || ''} ${r.db_topic || ''} ${r.quiz_title || ''}`.toLowerCase();
+        if (!hay.includes(subtopic)) continue;
+      }
+      let q = {};
+      try {
+        const parsed = JSON.parse(r.question_json || '{}');
+        q = parsed?.question || parsed || {};
+      } catch { q = {}; }
+      const front = String(q.questionEnglish || q.questionText || '').trim();
+      if (!front) continue;
+      const ansOpt = (Array.isArray(q.options) ? q.options : []).find(
+        (o) => String(o.id).toUpperCase() === String(q.correctOptionId || '').toUpperCase()
+      );
+      const ansLine = ansOpt ? `(${ansOpt.id}) ${ansOpt.text}` : String(q.correctOptionId || '');
+      const expl = String(q.explanationEnglish || q.explanation || '').trim();
+      const back = expl ? `${ansLine}\n\n${expl}` : ansLine;
+      const primaryTag = String(r.subtopic_tags || '').split(',').map((t) => t.trim()).filter(Boolean)[0] || r.db_topic || r.quiz_title || 'LIS';
+      cards.push({
+        questionId: String(r.question_id || ''),
+        topic: String(primaryTag).slice(0, 42),
+        front,
+        back,
+      });
+    }
+
+    return res.json({
+      title: source === 'bookmarks' ? 'Saved Bookmarks Instant Deck' : (subtopic && subtopic !== 'all' ? `${req.query.subtopic} — Instant Deck` : 'All Active Mistakes — Instant Deck'),
+      mode: 'instant',
+      source,
+      subtopic: subtopic || 'all',
+      cards,
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// 2B-2. STUDENT: Save Flashcard Mastery & Review-Again Progress (MySQL, Zero AI Cost)
+app.post('/api/ai/mistake-flashcards/progress', async (req, res) => {
+  const candidate = getAuthenticatedCandidate(req);
+  if (!candidate || !candidate.email) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+  try {
+    const normEmail = String(candidate.email).toLowerCase().trim();
+    const masteredIndices = Array.isArray(req.body?.masteredIndices) ? req.body.masteredIndices.map(Number).filter((n) => Number.isInteger(n) && n >= 0) : [];
+    const reviewAgainIndices = Array.isArray(req.body?.reviewAgainIndices) ? req.body.reviewAgainIndices.map(Number).filter((n) => Number.isInteger(n) && n >= 0) : [];
+    const cacheKey = `mistake_flashcards:${normEmail}`;
+    const [rows] = await pool.query('SELECT response_json FROM ai_cache WHERE cache_key = ? LIMIT 1', [cacheKey]);
+    if (rows.length === 0 || !rows[0].response_json) {
+      return res.json({ success: true, masteredIndices, reviewAgainIndices });
+    }
+    const obj = JSON.parse(rows[0].response_json);
+    obj.masteredIndices = masteredIndices;
+    obj.reviewAgainIndices = reviewAgainIndices;
+    await pool.query('UPDATE ai_cache SET response_json = ? WHERE cache_key = ?', [JSON.stringify(obj), cacheKey]);
+    return res.json({ success: true, masteredIndices, reviewAgainIndices });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// 2B. STUDENT AI: Mistake-to-Flashcards (Exam-Night Rapid Revision with Subtopic Filter & Unseen Rotation)
 app.post('/api/ai/mistake-flashcards', aiStudentLimiter, async (req, res) => {
   const candidate = getAuthenticatedCandidate(req);
   if (!candidate || !candidate.email) {
@@ -8732,53 +8902,116 @@ app.post('/api/ai/mistake-flashcards', aiStudentLimiter, async (req, res) => {
   }
   try {
     const settings = await getAiSettings();
-    if (!settings.enabled || !settings.enableQuestionTutor) {
+    if (!settings.enabled || !settings.enableFlashcards) {
       return res.status(403).json({ error: 'AI Flashcards are currently paused by the administrator.' });
     }
     const normEmail = String(candidate.email).toLowerCase().trim();
     const isAdmin = isAdminAuthenticatedRequest(req) || candidate.role === 'admin';
     const force = req.body?.force === true;
+    const source = req.body?.source === 'bookmarks' ? 'bookmarks' : 'mistakes';
+    const subtopic = String(req.body?.subtopic || 'all').trim();
+    const subtopicLower = subtopic.toLowerCase();
+    const excludeIds = new Set(Array.isArray(req.body?.excludeIds) ? req.body.excludeIds.map(String) : []);
     const cacheKey = `mistake_flashcards:${normEmail}`;
 
-    if (!force) {
+    if (!force && source === 'mistakes' && (!subtopicLower || subtopicLower === 'all')) {
       const cached = await getAiCache(cacheKey, 12 * 60 * 60 * 1000);
       if (cached) {
-        await logAiUsage({ feature: 'mistake_flashcards', actorEmail: normEmail, actorRole: 'student', model: settings.model, cached: true, promptSummary: 'Mistake Notebook Flashcards' });
+        await logAiUsage({ feature: 'mistake_flashcards', actorEmail: normEmail, actorRole: isAdmin ? 'admin' : 'student', model: settings.model, cached: true, promptSummary: 'Mistake Notebook Flashcards' });
         return res.json({ ...cached, cached: true });
+      }
+    }
+
+    // Dedicated Daily Flashcards Limit check (Admin bypassed)
+    if (!isAdmin) {
+      const todayPrefix = new Date().toISOString().slice(0, 10);
+      const [fcUsedRows] = await pool.query(
+        "SELECT COUNT(*) AS cnt FROM ai_usage_logs WHERE actor_email = ? AND feature = 'mistake_flashcards' AND cached = 0 AND COALESCE(quota_exempt, 0) = 0 AND created_at LIKE ?",
+        [normEmail, `${todayPrefix}%`]
+      );
+      if (Number(fcUsedRows[0]?.cnt || 0) >= (settings.dailyFlashcardsLimit || 2)) {
+        return res.status(429).json({
+          error: `Daily AI Flashcard deck limit reached (${settings.dailyFlashcardsLimit || 2}/day). Switch to "Instant Bank" mode for unlimited free revision!`,
+        });
       }
     }
 
     const quota = await checkStudentAiQuota(normEmail, settings.dailyLimitPerStudent, isAdmin);
     if (!quota.allowed) {
-      return res.status(429).json({ error: `Daily AI limit reached (${settings.dailyLimitPerStudent}/day).` });
+      return res.status(429).json({ error: `Daily AI limit reached (${settings.dailyLimitPerStudent}/day). Use "Instant Bank" mode for unlimited free flashcards!` });
     }
 
-    const [mistakes] = await pool.query(
-      "SELECT quiz_title, wrong_count, question_json FROM user_mistakes WHERE candidate_email = ? AND status = 'active' ORDER BY wrong_count DESC, last_missed_at DESC LIMIT 15",
-      [normEmail]
-    );
-    if (mistakes.length === 0) {
-      return res.status(400).json({ error: 'No active mistakes in your Mistake Notebook yet.' });
+    let rawRows = [];
+    if (source === 'bookmarks') {
+      const [bRows] = candidate.uid
+        ? await pool.query(
+            'SELECT b.question_id, b.quiz_title, b.question_json, q.subtopic_tags, q.topic AS db_topic FROM bookmarks b LEFT JOIN questions q ON q.id = b.question_id WHERE b.uid = ? ORDER BY b.bookmarked_at DESC LIMIT 80',
+            [candidate.uid]
+          )
+        : await pool.query(
+            'SELECT b.question_id, b.quiz_title, b.question_json, q.subtopic_tags, q.topic AS db_topic FROM bookmarks b INNER JOIN users u ON u.uid = b.uid LEFT JOIN questions q ON q.id = b.question_id WHERE LOWER(TRIM(u.email)) = ? ORDER BY b.bookmarked_at DESC LIMIT 80',
+            [normEmail]
+          );
+      rawRows = bRows;
+    } else {
+      const [mRows] = await pool.query(
+        "SELECT m.question_id, m.quiz_title, m.wrong_count, m.question_json, q.subtopic_tags, q.topic AS db_topic FROM user_mistakes m LEFT JOIN questions q ON q.id = m.question_id WHERE LOWER(TRIM(m.candidate_email)) = ? AND m.status = 'active' ORDER BY m.wrong_count DESC, m.last_missed_at DESC LIMIT 100",
+        [normEmail]
+      );
+      rawRows = mRows;
     }
 
-    const itemsText = mistakes.map((m, idx) => {
+    if (subtopicLower && subtopicLower !== 'all') {
+      rawRows = rawRows.filter((r) => `${r.subtopic_tags || ''} ${r.db_topic || ''} ${r.quiz_title || ''}`.toLowerCase().includes(subtopicLower));
+    }
+
+    const minReq = source === 'mistakes' && (!subtopicLower || subtopicLower === 'all') ? (settings.minMistakesForFlashcards || 3) : 1;
+    if (!isAdmin && rawRows.length < minReq) {
+      return res.status(400).json({
+        error: source === 'bookmarks'
+          ? 'No matching saved bookmarks found for this filter.'
+          : `At least ${minReq} active mistakes are needed to build an AI Flashcard deck (you currently have ${rawRows.length}).`,
+      });
+    }
+    if (rawRows.length === 0) {
+      return res.status(400).json({ error: 'No matching questions found for this filter.' });
+    }
+
+    // Rotate to unseen mistakes first so Regenerate gives FRESH cards instead of repeating the same 15!
+    const cardsTarget = Math.min(20, Math.max(5, Number(settings.flashcardsPerDeck) || 10));
+    const unseen = rawRows.filter((r) => !excludeIds.has(String(r.question_id)));
+    const seen = rawRows.filter((r) => excludeIds.has(String(r.question_id)));
+    const chosenRows = [...unseen, ...seen].slice(0, Math.min(20, cardsTarget + 4));
+
+    const itemsText = chosenRows.map((m, idx) => {
       let q = {};
-      try { q = JSON.parse(m.question_json || '{}'); } catch {}
+      try {
+        const parsed = JSON.parse(m.question_json || '{}');
+        q = parsed?.question || parsed || {};
+      } catch {}
       const stem = (q.questionEnglish || q.questionText || '').slice(0, 220);
       const ansOpt = (q.options || []).find((o) => String(o.id).toUpperCase() === String(q.correctOptionId || '').toUpperCase());
-      return `${idx + 1}. [${q.topic || m.quiz_title}] ${stem} => Correct: ${ansOpt ? ansOpt.text : q.correctOptionId}`;
+      const tag = String(m.subtopic_tags || '').split(',')[0]?.trim() || m.db_topic || m.quiz_title || 'LIS';
+      return `${idx + 1}. [${tag}] ${stem} => Correct: ${ansOpt ? ansOpt.text : q.correctOptionId}`;
     }).join('\n');
 
     const parsed = await callGeminiJson({
       model: settings.model,
-      systemInstruction: `You create ultra-crisp, exam-night revision flashcards for UGC NET LIS & Librarian Recruitment students from their missed questions. Return STRICT JSON with keys: "title" (short title), "cards" (array of 8 to 10 objects each with "topic" short 2-3 word tag, "front" concise recall prompt or question, and "back" crisp 1-2 line factual answer + year/author/edition memory hook).`,
-      userPrompt: `Create rapid-revision flashcards from these missed questions:\n\n${itemsText}`,
+      systemInstruction: `You create ultra-crisp, exam-night revision flashcards for UGC NET LIS & Librarian Recruitment students from their missed/bookmarked questions. Return STRICT JSON with keys: "title" (short title), "cards" (array of ${Math.min(cardsTarget, chosenRows.length)} objects each with "topic" short 2-3 word LIS subtopic tag, "front" concise active-recall question, and "back" crisp 1-2 line factual answer + year/author/edition memory hook).`,
+      userPrompt: `Create rapid-revision flashcards (${source}${subtopicLower !== 'all' ? `, subtopic: ${subtopic}` : ''}):\n\n${itemsText}`,
     });
 
+    const sourceQuestionIds = chosenRows.map((r) => String(r.question_id || '')).filter(Boolean);
     const result = {
       title: String(parsed.title || 'Rapid Revision Flashcards').trim(),
+      mode: 'ai',
+      source,
+      subtopic: subtopic || 'all',
+      sourceQuestionIds,
+      masteredIndices: [],
+      reviewAgainIndices: [],
       cards: Array.isArray(parsed.cards)
-        ? parsed.cards.slice(0, 12).map((c) => ({
+        ? parsed.cards.slice(0, cardsTarget).map((c) => ({
             topic: String(c?.topic || 'LIS').trim(),
             front: String(c?.front || '').trim(),
             back: String(c?.back || '').trim(),
@@ -8787,15 +9020,24 @@ app.post('/api/ai/mistake-flashcards', aiStudentLimiter, async (req, res) => {
     };
 
     await setAiCache(cacheKey, 'mistake_flashcards', settings.model, result);
-    await logAiUsage({ feature: 'mistake_flashcards', actorEmail: normEmail, actorRole: 'student', model: settings.model, cached: false, promptSummary: `${result.cards.length} flashcards from ${mistakes.length} mistakes` });
+    await logAiUsage({
+      feature: 'mistake_flashcards',
+      actorEmail: normEmail,
+      actorRole: isAdmin ? 'admin' : 'student',
+      model: settings.model,
+      cached: false,
+      promptSummary: `${result.cards.length} flashcards (${source}/${subtopic})`,
+      requestPayload: { source, subtopic, cardsTarget, rotatedUnseen: unseen.length },
+      responsePayload: result,
+    });
     recordAuditLog({
       eventType: 'ai_flashcards',
       severity: 'info',
       actorName: candidate.name || 'Student',
       actorEmail: normEmail,
-      actorRole: 'student',
+      actorRole: isAdmin ? 'admin' : 'student',
       actionTitle: `AI Revision Flashcards (${result.cards.length} cards): ${candidate.name || normEmail}`,
-      detailsText: `Generated ${result.cards.length} exam-night flashcards from ${mistakes.length} active mistakes using ${settings.model}.`,
+      detailsText: `Source: ${source} | Subtopic: ${subtopic} | Cards: ${result.cards.length} | Model: ${settings.model}.`,
       ipAddress: req.ip || '127.0.0.1',
     });
 

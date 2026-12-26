@@ -14,6 +14,10 @@ export interface AiSuiteSettings {
   dailyCareerCounselorLimit: number;
   enableCareerWebSearch: boolean;
   enableQuestionTutor: boolean;
+  enableFlashcards: boolean;
+  dailyFlashcardsLimit: number;
+  flashcardsPerDeck: number;
+  minMistakesForFlashcards: number;
   enableWeaknessPlan: boolean;
   minExamsForStudyPlan: number;
   studyPlanCooldownHours: number;
@@ -42,6 +46,10 @@ export const DEFAULT_AI_SETTINGS: AiSuiteSettings = {
   dailyCareerCounselorLimit: 3,
   enableCareerWebSearch: false,
   enableQuestionTutor: true,
+  enableFlashcards: true,
+  dailyFlashcardsLimit: 2,
+  flashcardsPerDeck: 10,
+  minMistakesForFlashcards: 3,
   enableWeaknessPlan: true,
   minExamsForStudyPlan: 2,
   studyPlanCooldownHours: 24,
@@ -119,10 +127,17 @@ export interface AiJobEligibilityResult {
 
 export interface AiFlashcardsResult {
   title: string;
+  mode?: 'ai' | 'instant';
+  source?: 'mistakes' | 'bookmarks';
+  subtopic?: string;
+  sourceQuestionIds?: string[];
+  masteredIndices?: number[];
+  reviewAgainIndices?: number[];
   cards: Array<{
     front: string;
     back: string;
     topic: string;
+    questionId?: string;
   }>;
   cached?: boolean;
 }

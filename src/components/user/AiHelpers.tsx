@@ -28,6 +28,7 @@ import type {
   AiStudyPlan,
   StudyPlanMeta,
 } from '../../types/ai';
+import { translateToHindi } from '../../utils/translator';
 
 const getApiBase = () => (typeof window !== 'undefined' ? '/api' : 'http://localhost:5050/api');
 
@@ -882,56 +883,126 @@ export const AiMistakeFlashcardsCard: React.FC<{ activeMistakeCount: number }> =
   activeMistakeCount,
 }) => {
   const [data, setData] = useState<AiFlashcardsResult | null>(null);
-  const [deckOrder, setDeckOrder] = useState<number[]>([]);
+  const [meta, setMeta] = useState<{
+    enabled: boolean;
+    activeMistakeCount: number;
+    bookmarksCount: number;
+    subtopics: Array<{ subtopic: string; count: number }>;
+    dailyLimit: number;
+    remainingToday: number;
+    cardsPerDeck: number;
+    minMistakesRequired: number;
+    isAdminBypass: boolean;
+  } | null>(null);
+  const [deckMode, setDeckMode] = useState<'ai' | 'instant'>('ai');
+  const [filterChoice, setFilterChoice] = useState<string>('mistakes::all');
+  const [lang, setLang] = useState<'en' | 'hi'>('en');
+  const [hiCache, setHiCache] = useState<Record<string, { front: string; back: string }>>({});
+  const [translatingHi, setTranslatingHi] = useState(false);
+
+  const [viewMode, setViewMode] = useState<'deck' | 'grid'>('deck');
+  const [reviewWeakOnly, setReviewWeakOnly] = useState(false);
   const [currentIdx, setCurrentIdx] = useState(0);
   const [isCardFlipped, setIsCardFlipped] = useState(false);
+  const [deckOrder, setDeckOrder] = useState<number[]>([]);
   const [knownMap, setKnownMap] = useState<Record<number, boolean>>({});
-  const [viewMode, setViewMode] = useState<'deck' | 'grid'>('deck');
+  const [reviewMap, setReviewMap] = useState<Record<number, boolean>>({});
   const [flippedGridMap, setFlippedGridMap] = useState<Record<number, boolean>>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(true);
 
-  const initDeck = (cardsLen: number) => {
+  const initDeck = (cardsLen: number, masteredIndices?: number[], reviewAgainIndices?: number[]) => {
     setDeckOrder(Array.from({ length: cardsLen }, (_, i) => i));
     setCurrentIdx(0);
     setIsCardFlipped(false);
-    setKnownMap({});
+    setReviewWeakOnly(false);
+    const nextKnown: Record<number, boolean> = {};
+    (masteredIndices || []).forEach((i) => { nextKnown[i] = true; });
+    const nextRev: Record<number, boolean> = {};
+    (reviewAgainIndices || []).forEach((i) => { if (!nextKnown[i]) nextRev[i] = true; });
+    setKnownMap(nextKnown);
+    setReviewMap(nextRev);
     setFlippedGridMap({});
   };
 
-  useEffect(() => {
-    if (activeMistakeCount <= 0) return;
-    let active = true;
-    fetch(`${getApiBase()}/ai/my-saved`, { credentials: 'include' })
+  const loadMeta = () => {
+    fetch(`${getApiBase()}/ai/mistake-flashcards/meta`, { credentials: 'include' })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (active && d?.flashcards?.cards?.length) {
-          setData(d.flashcards);
-          initDeck(d.flashcards.cards.length);
-        }
-      })
+      .then((m) => { if (m) setMeta(m); })
       .catch(() => {});
+  };
+
+  useEffect(() => {
+    let active = true;
+    loadMeta();
+    if (activeMistakeCount > 0) {
+      fetch(`${getApiBase()}/ai/my-saved`, { credentials: 'include' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (active && d?.flashcards?.cards?.length) {
+            setData(d.flashcards);
+            setDeckMode(d.flashcards.mode === 'instant' ? 'instant' : 'ai');
+            initDeck(d.flashcards.cards.length, d.flashcards.masteredIndices, d.flashcards.reviewAgainIndices);
+          }
+        })
+        .catch(() => {});
+    }
     return () => { active = false; };
   }, [activeMistakeCount]);
 
-  if (activeMistakeCount <= 0) return null;
+  const parseFilter = (choice: string): { source: 'mistakes' | 'bookmarks'; subtopic: string } => {
+    if (choice === 'bookmarks::all') return { source: 'bookmarks', subtopic: 'all' };
+    if (choice.startsWith('sub::')) return { source: 'mistakes', subtopic: choice.slice(5) };
+    return { source: 'mistakes', subtopic: 'all' };
+  };
 
-  const generateFlashcards = async (force = false) => {
+  const loadInstantDeck = async (choiceOverride?: string) => {
+    const { source, subtopic } = parseFilter(choiceOverride ?? filterChoice);
     setLoading(true);
     setError(null);
     setExpanded(true);
+    setDeckMode('instant');
+    try {
+      const params = new URLSearchParams({ source, subtopic });
+      const res = await fetch(`${getApiBase()}/ai/mistake-flashcards/instant?${params.toString()}`, { credentials: 'include' });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Could not load instant flashcards.');
+      if (!json.cards || json.cards.length === 0) {
+        throw new Error('No cards found for this filter.');
+      }
+      setData(json);
+      initDeck(json.cards.length);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to load instant flashcards.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const generateAiFlashcards = async (force = false, choiceOverride?: string) => {
+    const { source, subtopic } = parseFilter(choiceOverride ?? filterChoice);
+    setLoading(true);
+    setError(null);
+    setExpanded(true);
+    setDeckMode('ai');
     try {
       const res = await fetch(`${getApiBase()}/ai/mistake-flashcards`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ force }),
+        body: JSON.stringify({
+          force,
+          source,
+          subtopic,
+          excludeIds: force && Array.isArray(data?.sourceQuestionIds) ? data.sourceQuestionIds : [],
+        }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Could not generate flashcards.');
       setData(json);
-      initDeck(Array.isArray(json.cards) ? json.cards.length : 0);
+      initDeck(Array.isArray(json.cards) ? json.cards.length : 0, json.masteredIndices, json.reviewAgainIndices);
+      loadMeta();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to generate flashcards.');
     } finally {
@@ -941,27 +1012,65 @@ export const AiMistakeFlashcardsCard: React.FC<{ activeMistakeCount: number }> =
 
   const cards = data?.cards || [];
   const totalCards = cards.length;
-  const order = deckOrder.length === totalCards ? deckOrder : Array.from({ length: totalCards }, (_, i) => i);
-  const activeCardOriginalIdx = order[currentIdx] ?? 0;
+  const fullOrder = deckOrder.length === totalCards ? deckOrder : Array.from({ length: totalCards }, (_, i) => i);
+  const reviewWeakIndices = fullOrder.filter((idx) => Boolean(reviewMap[idx]) && !knownMap[idx]);
+  const visibleOrder = reviewWeakOnly && reviewWeakIndices.length > 0 ? reviewWeakIndices : fullOrder;
+  const visibleCount = visibleOrder.length;
+  const safeIdx = visibleCount > 0 ? Math.min(currentIdx, visibleCount - 1) : 0;
+  const activeCardOriginalIdx = visibleOrder[safeIdx] ?? 0;
   const activeCard = cards[activeCardOriginalIdx];
   const masteredCount = Object.values(knownMap).filter(Boolean).length;
   const masteryPct = totalCards > 0 ? Math.round((masteredCount / totalCards) * 100) : 0;
 
+  useEffect(() => {
+    if (lang !== 'hi' || !activeCard) return;
+    const key = `${activeCardOriginalIdx}:${activeCard.front.slice(0, 40)}`;
+    if (hiCache[key]) return;
+    let active = true;
+    setTranslatingHi(true);
+    Promise.all([
+      translateToHindi(activeCard.front),
+      translateToHindi(activeCard.back),
+    ])
+      .then(([hiFront, hiBack]) => {
+        if (!active) return;
+        setHiCache((prev) => ({
+          ...prev,
+          [key]: { front: hiFront || activeCard.front, back: hiBack || activeCard.back },
+        }));
+      })
+      .catch(() => {})
+      .finally(() => { if (active) setTranslatingHi(false); });
+    return () => { active = false; };
+  }, [lang, activeCardOriginalIdx, activeCard]);
+
+  const persistProgress = (nextKnown: Record<number, boolean>, nextReview: Record<number, boolean>) => {
+    if (data?.mode === 'instant') return;
+    const masteredIndices = Object.entries(nextKnown).filter(([, v]) => v).map(([k]) => Number(k));
+    const reviewAgainIndices = Object.entries(nextReview).filter(([, v]) => v).map(([k]) => Number(k));
+    fetch(`${getApiBase()}/ai/mistake-flashcards/progress`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ masteredIndices, reviewAgainIndices }),
+    }).catch(() => {});
+  };
+
   const goPrev = () => {
-    if (totalCards <= 1) return;
+    if (visibleCount <= 1) return;
     setIsCardFlipped(false);
-    setCurrentIdx((i) => (i - 1 + totalCards) % totalCards);
+    setCurrentIdx((i) => (i - 1 + visibleCount) % visibleCount);
   };
 
   const goNext = () => {
-    if (totalCards <= 1) return;
+    if (visibleCount <= 1) return;
     setIsCardFlipped(false);
-    setCurrentIdx((i) => (i + 1) % totalCards);
+    setCurrentIdx((i) => (i + 1) % visibleCount);
   };
 
   const handleShuffle = () => {
     if (totalCards <= 1) return;
-    const next = [...order];
+    const next = [...fullOrder];
     for (let i = next.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [next[i], next[j]] = [next[j], next[i]];
@@ -972,71 +1081,199 @@ export const AiMistakeFlashcardsCard: React.FC<{ activeMistakeCount: number }> =
   };
 
   const markCard = (known: boolean) => {
-    setKnownMap((prev) => ({ ...prev, [activeCardOriginalIdx]: known }));
-    if (currentIdx < totalCards - 1) {
-      setIsCardFlipped(false);
+    const nextKnown = { ...knownMap, [activeCardOriginalIdx]: known };
+    const nextReview = { ...reviewMap, [activeCardOriginalIdx]: !known };
+    setKnownMap(nextKnown);
+    setReviewMap(nextReview);
+    persistProgress(nextKnown, nextReview);
+    setIsCardFlipped(false);
+    if (safeIdx < visibleCount - 1) {
       setCurrentIdx((i) => i + 1);
-    } else {
-      setIsCardFlipped(false);
     }
   };
 
+  useEffect(() => {
+    if (!expanded || viewMode !== 'deck' || !activeCard) return;
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === ' ') {
+        e.preventDefault();
+        setIsCardFlipped((f) => !f);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        goNext();
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        goPrev();
+      } else if (e.key.toLowerCase() === 'g') {
+        e.preventDefault();
+        markCard(true);
+      } else if (e.key.toLowerCase() === 'r') {
+        e.preventDefault();
+        markCard(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [expanded, viewMode, activeCard, safeIdx, visibleCount, knownMap, reviewMap]);
+
+  if (activeMistakeCount <= 0 && (meta?.bookmarksCount || 0) <= 0) return null;
+
+  const activeHiKey = activeCard ? `${activeCardOriginalIdx}:${activeCard.front.slice(0, 40)}` : '';
+  const displayFront = lang === 'hi' && hiCache[activeHiKey]?.front ? hiCache[activeHiKey].front : (activeCard?.front || '');
+  const displayBack = lang === 'hi' && hiCache[activeHiKey]?.back ? hiCache[activeHiKey].back : (activeCard?.back || '');
+
   return (
     <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2">
-            <Layers className="w-4 h-4 text-blue-600" />
-            <h3 className="text-sm font-bold text-slate-900">AI Exam-Night Revision Flashcards</h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <Layers className="w-4 h-4 text-blue-600 shrink-0" />
+            <h3 className="text-sm sm:text-[15px] font-bold text-slate-900">Exam-Night Revision Flashcards</h3>
+            {meta && deckMode === 'ai' && (
+              <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10.5px] font-mono font-semibold text-slate-600">
+                {meta.isAdminBypass ? 'Admin ∞' : `${meta.remainingToday}/${meta.dailyLimit} AI decks left`}
+              </span>
+            )}
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Interactive 3D recall deck built from your {activeMistakeCount} active mistakes. Click the card to flip.
+            Active recall deck from your {activeMistakeCount} mistakes{meta?.bookmarksCount ? ` & ${meta.bookmarksCount} bookmarks` : ''}.
           </p>
         </div>
+
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5">
+            <button
+              type="button"
+              onClick={() => { setDeckMode('ai'); if (!data || data.mode === 'instant') generateAiFlashcards(false); }}
+              className={`px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer transition-colors ${
+                deckMode === 'ai' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              AI Smart
+            </button>
+            <button
+              type="button"
+              onClick={() => loadInstantDeck()}
+              className={`px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer transition-colors ${
+                deckMode === 'instant' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+              }`}
+              title="Unlimited ₹0 cost instant deck from all your active mistakes or bookmarks"
+            >
+              Instant Bank (Free)
+            </button>
+          </div>
+
+          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 overflow-hidden text-[11px] font-semibold">
+            <button
+              type="button"
+              onClick={() => setLang('en')}
+              className={`px-2 py-1 cursor-pointer ${lang === 'en' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'}`}
+            >
+              EN
+            </button>
+            <button
+              type="button"
+              onClick={() => setLang('hi')}
+              className={`px-2 py-1 cursor-pointer ${lang === 'hi' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'}`}
+            >
+              हिंदी
+            </button>
+          </div>
+
           {data && totalCards > 0 && (
-            <>
-              <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5">
-                <button
-                  type="button"
-                  onClick={() => { setViewMode('deck'); setExpanded(true); }}
-                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold cursor-pointer transition-colors ${
-                    viewMode === 'deck' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
-                  }`}
-                >
-                  <Layers className="w-3 h-3" />
-                  <span>Deck</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setViewMode('grid'); setExpanded(true); }}
-                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold cursor-pointer transition-colors ${
-                    viewMode === 'grid' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
-                  }`}
-                >
-                  <LayoutGrid className="w-3 h-3" />
-                  <span>All ({totalCards})</span>
-                </button>
-              </div>
+            <button
+              type="button"
+              onClick={() => setExpanded((v) => !v)}
+              className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+            >
+              {expanded ? 'Hide' : 'Show'}
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={filterChoice}
+            onChange={(e) => {
+              const val = e.target.value;
+              setFilterChoice(val);
+              if (deckMode === 'instant') loadInstantDeck(val);
+            }}
+            aria-label="Flashcard source or subtopic"
+            className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 cursor-pointer max-w-[230px]"
+          >
+            <option value="mistakes::all">All Active Mistakes ({activeMistakeCount})</option>
+            {(meta?.bookmarksCount || 0) > 0 && (
+              <option value="bookmarks::all">Saved Bookmarks ({meta?.bookmarksCount})</option>
+            )}
+            {(meta?.subtopics || []).map((st) => (
+              <option key={st.subtopic} value={`sub::${st.subtopic}`}>
+                {st.subtopic} ({st.count})
+              </option>
+            ))}
+          </select>
+
+          {data && totalCards > 0 && (
+            <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5">
               <button
                 type="button"
-                onClick={() => setExpanded((v) => !v)}
-                className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                onClick={() => { setViewMode('deck'); setExpanded(true); }}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
+                  viewMode === 'deck' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                }`}
               >
-                {expanded ? 'Hide' : 'Show'}
+                <Layers className="w-3 h-3" />
+                <span>Deck</span>
               </button>
-            </>
+              <button
+                type="button"
+                onClick={() => { setViewMode('grid'); setExpanded(true); }}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
+                  viewMode === 'grid' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                <LayoutGrid className="w-3 h-3" />
+                <span>All ({totalCards})</span>
+              </button>
+            </div>
           )}
-          <button
-            type="button"
-            onClick={() => generateFlashcards(Boolean(data))}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
-          >
-            {loading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : data ? <RefreshCw className="w-3.5 h-3.5" /> : <Layers className="w-3.5 h-3.5" />}
-            <span>{loading ? 'Building Deck...' : data ? 'Regenerate' : 'Generate Flashcards'}</span>
-          </button>
+
+          {reviewWeakIndices.length > 0 && (
+            <button
+              type="button"
+              onClick={() => { setReviewWeakOnly((v) => !v); setCurrentIdx(0); setIsCardFlipped(false); }}
+              className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors ${
+                reviewWeakOnly
+                  ? 'bg-amber-600 border-amber-600 text-white'
+                  : 'bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100'
+              }`}
+            >
+              Review Weak Only ({reviewWeakIndices.length})
+            </button>
+          )}
         </div>
+
+        <button
+          type="button"
+          onClick={() => (deckMode === 'instant' ? loadInstantDeck() : generateAiFlashcards(true))}
+          disabled={loading}
+          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-50 cursor-pointer shrink-0"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+          <span>
+            {loading
+              ? 'Loading...'
+              : deckMode === 'instant'
+                ? 'Load Instant Deck'
+                : data?.mode === 'ai'
+                  ? 'Next Unseen AI Deck'
+                  : 'Generate AI Deck'}
+          </span>
+        </button>
       </div>
 
       {error && (
@@ -1045,17 +1282,24 @@ export const AiMistakeFlashcardsCard: React.FC<{ activeMistakeCount: number }> =
         </div>
       )}
 
-      {data && expanded && totalCards > 0 && viewMode === 'deck' && activeCard && (
-        <div className="pt-3 border-t border-slate-100 space-y-4">
-          {/* Progress Bar & Deck Counter */}
+      {data && expanded && visibleCount > 0 && viewMode === 'deck' && activeCard && (
+        <div className="pt-2 space-y-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-2 font-mono text-slate-600">
-              <span className="font-bold text-slate-900">Card {currentIdx + 1}</span>
-              <span>of {totalCards}</span>
+              <span className="font-bold text-slate-900">Card {safeIdx + 1}</span>
+              <span>of {visibleCount}</span>
               {knownMap[activeCardOriginalIdx] && (
                 <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10.5px] font-sans font-semibold">
                   Mastered ✓
                 </span>
+              )}
+              {reviewMap[activeCardOriginalIdx] && !knownMap[activeCardOriginalIdx] && (
+                <span className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10.5px] font-sans font-semibold">
+                  Review Again
+                </span>
+              )}
+              {lang === 'hi' && translatingHi && (
+                <span className="text-[11px] font-sans text-blue-600 animate-pulse">Translating...</span>
               )}
             </div>
             <div className="flex items-center gap-2.5">
@@ -1081,11 +1325,9 @@ export const AiMistakeFlashcardsCard: React.FC<{ activeMistakeCount: number }> =
             />
           </div>
 
-          {/* 3D Interactive Stacked Flashcard */}
           <div className="max-w-2xl mx-auto relative pt-1 pb-2">
-            {/* Subtle stacked index-card depth layers */}
-            <div className="hidden sm:block absolute inset-x-4 top-3 bottom-0 rounded-2xl bg-slate-100 border border-slate-200/80 pointer-events-none" />
-            <div className="hidden sm:block absolute inset-x-2 top-2 bottom-1 rounded-2xl bg-slate-50 border border-slate-200 pointer-events-none" />
+            <div className="hidden sm:block absolute inset-x-5 top-3.5 bottom-0 rounded-2xl bg-slate-100 border border-slate-200/80 pointer-events-none" />
+            <div className="hidden sm:block absolute inset-x-2.5 top-2 bottom-1 rounded-2xl bg-slate-50 border border-slate-200 pointer-events-none" />
 
             <div className="flashcard-scene relative z-10">
               <div
@@ -1093,70 +1335,55 @@ export const AiMistakeFlashcardsCard: React.FC<{ activeMistakeCount: number }> =
                 tabIndex={0}
                 aria-label={isCardFlipped ? 'Flashcard answer side. Click to flip back to question.' : 'Flashcard question side. Click to reveal answer.'}
                 onClick={() => setIsCardFlipped((f) => !f)}
-                onKeyDown={(e) => {
-                  if (e.key === ' ' || e.key === 'Enter') {
-                    e.preventDefault();
-                    setIsCardFlipped((f) => !f);
-                  } else if (e.key === 'ArrowRight') {
-                    e.preventDefault();
-                    goNext();
-                  } else if (e.key === 'ArrowLeft') {
-                    e.preventDefault();
-                    goPrev();
-                  }
-                }}
                 className={`flashcard-inner cursor-pointer select-none focus:outline-none ${isCardFlipped ? 'is-flipped' : ''}`}
               >
-                {/* FRONT FACE (Question / Recall Prompt) */}
-                <div className="flashcard-face rounded-2xl bg-white border-2 border-slate-200 hover:border-blue-400 shadow-sm p-5 sm:p-7 transition-colors">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="px-2.5 py-1 rounded-md bg-blue-50 border border-blue-200 text-blue-700 text-[10.5px] font-bold uppercase tracking-wider">
+                <div className="flashcard-face rounded-2xl bg-white border border-slate-200 hover:border-blue-400 shadow-xs p-5 sm:p-7 transition-colors">
+                  <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                    <span className="px-2.5 py-0.5 rounded bg-blue-50 border border-blue-200 text-blue-700 text-[10.5px] font-bold uppercase tracking-wider truncate max-w-[70%]">
                       {activeCard.topic}
                     </span>
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    <span className="text-[10.5px] font-mono font-semibold uppercase tracking-wider text-slate-400 shrink-0">
                       Question
                     </span>
                   </div>
 
-                  <div className="my-auto py-4 text-center">
-                    <p className="text-base sm:text-lg font-bold text-slate-900 leading-snug">
-                      {activeCard.front}
+                  <div className="my-auto py-4 text-center max-h-[210px] overflow-y-auto">
+                    <p className="text-base sm:text-[17px] font-bold text-slate-900 leading-snug">
+                      {displayFront}
                     </p>
                   </div>
 
                   <div className="flex items-center justify-center gap-1.5 text-[11px] font-semibold text-blue-600 pt-2 border-t border-slate-100">
                     <RotateCw className="w-3.5 h-3.5" />
-                    <span>Tap card to reveal answer</span>
+                    <span>Tap card or press Space to reveal answer</span>
                   </div>
                 </div>
 
-                {/* BACK FACE (Answer & Memory Hook) */}
-                <div className="flashcard-face flashcard-back rounded-2xl bg-emerald-50/70 border-2 border-emerald-400 shadow-sm p-5 sm:p-7">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="px-2.5 py-1 rounded-md bg-emerald-100 border border-emerald-300 text-emerald-800 text-[10.5px] font-bold uppercase tracking-wider">
+                <div className="flashcard-face flashcard-back rounded-2xl bg-emerald-50/70 border border-emerald-400 shadow-xs p-5 sm:p-7">
+                  <div className="flex items-center justify-between gap-2 pb-2 border-b border-emerald-200/80">
+                    <span className="px-2.5 py-0.5 rounded bg-emerald-100 border border-emerald-300 text-emerald-800 text-[10.5px] font-bold uppercase tracking-wider truncate max-w-[65%]">
                       {activeCard.topic}
                     </span>
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
-                      Answer &amp; Memory Hook
+                    <span className="text-[10.5px] font-mono font-bold uppercase tracking-wider text-emerald-700 shrink-0">
+                      {data.mode === 'instant' ? 'Answer & Rationale' : 'Answer & Hook'}
                     </span>
                   </div>
 
-                  <div className="my-auto py-4 text-center">
-                    <p className="text-sm sm:text-base font-semibold text-slate-900 leading-relaxed">
-                      {activeCard.back}
+                  <div className="my-auto py-3 text-center max-h-[210px] overflow-y-auto">
+                    <p className="text-sm sm:text-[15px] font-semibold text-slate-900 leading-relaxed whitespace-pre-line">
+                      {displayBack}
                     </p>
                   </div>
 
                   <div className="flex items-center justify-center gap-1.5 text-[11px] font-semibold text-emerald-700 pt-2 border-t border-emerald-200/80">
                     <RotateCw className="w-3.5 h-3.5" />
-                    <span>Tap card to see question again</span>
+                    <span>Tap to flip back</span>
                   </div>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Deck Action Controls */}
           <div className="max-w-2xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
             <div className="flex items-center gap-2 w-full sm:w-auto justify-center">
               <button
@@ -1173,7 +1400,7 @@ export const AiMistakeFlashcardsCard: React.FC<{ activeMistakeCount: number }> =
                 className="px-4 py-2 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-xs font-bold text-blue-700 inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <RotateCw className="w-3.5 h-3.5" />
-                <span>Flip Card</span>
+                <span>Flip</span>
               </button>
               <button
                 type="button"
@@ -1203,12 +1430,22 @@ export const AiMistakeFlashcardsCard: React.FC<{ activeMistakeCount: number }> =
               </button>
             </div>
           </div>
-          <AiDisclaimerNote />
+
+          <div className="hidden sm:flex items-center justify-center gap-4 text-[10.5px] font-mono text-slate-400">
+            <span>Space: Flip</span>
+            <span>·</span>
+            <span>←/→: Prev/Next</span>
+            <span>·</span>
+            <span>G: Got It</span>
+            <span>·</span>
+            <span>R: Review Again</span>
+          </div>
+          {data.mode !== 'instant' && <AiDisclaimerNote />}
         </div>
       )}
 
       {data && expanded && totalCards > 0 && viewMode === 'grid' && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100 max-h-[520px] overflow-y-auto pr-0.5">
           {cards.map((card, i) => {
             const isFlipped = Boolean(flippedGridMap[i]);
             return (
@@ -1223,10 +1460,10 @@ export const AiMistakeFlashcardsCard: React.FC<{ activeMistakeCount: number }> =
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold uppercase tracking-wider">
-                  <span className={isFlipped ? 'text-emerald-700' : 'text-blue-700'}>{card.topic}</span>
-                  <span className="text-slate-400">{isFlipped ? 'Answer' : 'Tap to Flip'}</span>
+                  <span className={`truncate ${isFlipped ? 'text-emerald-700' : 'text-blue-700'}`}>{card.topic}</span>
+                  <span className="text-slate-400 shrink-0">{isFlipped ? 'Answer' : 'Flip'}</span>
                 </div>
-                <div className="text-xs sm:text-[13px] font-semibold text-slate-900 leading-snug">
+                <div className="text-xs sm:text-[13px] font-semibold text-slate-900 leading-snug whitespace-pre-line">
                   {isFlipped ? card.back : card.front}
                 </div>
               </button>

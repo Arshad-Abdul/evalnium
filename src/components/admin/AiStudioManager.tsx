@@ -670,6 +670,39 @@ export const AiStudioManager: React.FC = () => {
                 className="w-full px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
               />
             </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Flashcards: Daily AI Decks / Student (1–20)</label>
+              <input
+                type="number"
+                min={1}
+                max={20}
+                value={form.dailyFlashcardsLimit ?? 2}
+                onChange={(e) => setForm((p) => ({ ...p, dailyFlashcardsLimit: Math.max(1, Math.min(20, Number(e.target.value) || 2)) }))}
+                className="w-full px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Flashcards: Cards per AI Deck (5–20)</label>
+              <input
+                type="number"
+                min={5}
+                max={20}
+                value={form.flashcardsPerDeck ?? 10}
+                onChange={(e) => setForm((p) => ({ ...p, flashcardsPerDeck: Math.max(5, Math.min(20, Number(e.target.value) || 10)) }))}
+                className="w-full px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Flashcards: Min Active Mistakes to Unlock (1–20)</label>
+              <input
+                type="number"
+                min={1}
+                max={20}
+                value={form.minMistakesForFlashcards ?? 3}
+                onChange={(e) => setForm((p) => ({ ...p, minMistakesForFlashcards: Math.max(1, Math.min(20, Number(e.target.value) || 3)) }))}
+                className="w-full px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
+              />
+            </div>
           </div>
 
           <div className="space-y-2.5 pt-1">
@@ -681,7 +714,8 @@ export const AiStudioManager: React.FC = () => {
               { key: 'enableCareerCounselor', label: 'Student: AI Career Counselor (Dashboard)' },
               { key: 'enableCareerWebSearch', label: 'Career Advisor & Eligibility: Live Google Search Grounding' },
               { key: 'enableQuestionTutor', label: 'Student: AI "Explain My Mistake" Question Tutor' },
-              { key: 'enableWeaknessPlan', label: 'Student: AI Weakness Diagnosis & 7-Day Study Plan' },
+              { key: 'enableFlashcards', label: 'Student: AI Exam-Night Revision Flashcards' },
+              { key: 'enableWeaknessPlan', label: 'Student: AI Weakness Diagnosis & Study Plan' },
               { key: 'enableJobEligibility', label: 'Student: AI Job Eligibility & Interview Prep Helper' },
               { key: 'enableAdminJobAutofill', label: 'Admin: AI Job Notification Auto-Fill Parser' },
               { key: 'enableAdminExplanationGen', label: 'Admin: AI MCQ Explanation & Hindi Translator' },
