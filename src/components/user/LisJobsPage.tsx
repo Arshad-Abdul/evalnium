@@ -1061,10 +1061,10 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
       <header className="pb-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="space-y-1.5 min-w-0">
           <h1 className="text-2xl sm:text-[26px] font-bold text-slate-900 tracking-tight">
-            LIS Jobs &amp; Recruitment Board
+            LIS Jobs &amp; Opportunities
           </h1>
           <p className="text-xs sm:text-sm text-slate-500">
-            Verified Librarian vacancies, IIT/NIT traineeships, admissions &amp; LIS conferences across India
+            Curated Librarian vacancies, IIT/NIT traineeships, admissions &amp; LIS conferences across India
           </p>
         </div>
 
