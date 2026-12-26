@@ -9107,10 +9107,10 @@ function doesTagMatchUnit(tagStr, unit) {
 
 async function computeSyllabusCoverage(examObj) {
   const [qRows] = await pool.query(
-    `SELECT q.id, q.subtopic_tags
+    `SELECT q.id, q.subtopic_tags, q.topic AS q_topic, z.topic AS quiz_topic, z.category AS quiz_category
      FROM questions q
      INNER JOIN quizzes z ON z.id = q.quiz_id
-     WHERE COALESCE(z.is_deleted, 0) = 0 AND q.subtopic_tags IS NOT NULL AND TRIM(q.subtopic_tags) != ''`
+     WHERE q.subtopic_tags IS NOT NULL AND TRIM(q.subtopic_tags) != ''`
   );
 
   const unitQuestionSets = new Map();
