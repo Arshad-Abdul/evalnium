@@ -6,6 +6,7 @@ export interface AiSuiteSettings {
   minFullExamsForTopicPractice: number;
   maxTopicPracticeQuestions: 5 | 10 | 15 | 20;
   topicPracticeBankOnlyDefault: boolean;
+  exemptBankOnlyPyqFromLimit: boolean;
   enableMockInterview: boolean;
   dailyMockInterviewLimit: number;
   mockInterviewQuestionCount: number;
@@ -42,6 +43,7 @@ export const DEFAULT_AI_SETTINGS: AiSuiteSettings = {
   minFullExamsForTopicPractice: 1,
   maxTopicPracticeQuestions: 15,
   topicPracticeBankOnlyDefault: true,
+  exemptBankOnlyPyqFromLimit: false,
   enableMockInterview: true,
   dailyMockInterviewLimit: 2,
   mockInterviewQuestionCount: 5,

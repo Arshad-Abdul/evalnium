@@ -7805,6 +7805,7 @@ const DEFAULT_AI_SETTINGS = {
   minFullExamsForTopicPractice: 1,
   maxTopicPracticeQuestions: 15,
   topicPracticeBankOnlyDefault: true,
+  exemptBankOnlyPyqFromLimit: false,
   enableMockInterview: true,
   dailyMockInterviewLimit: 2,
   mockInterviewQuestionCount: 5,
@@ -7864,6 +7865,7 @@ function sanitizeAiSettings(raw) {
     minFullExamsForTopicPractice: Number.isFinite(minExamsNum) ? Math.min(100, Math.max(0, Math.round(minExamsNum))) : 1,
     maxTopicPracticeQuestions: [5, 10, 15, 20].includes(maxQNum) ? maxQNum : 15,
     topicPracticeBankOnlyDefault: src.topicPracticeBankOnlyDefault !== false,
+    exemptBankOnlyPyqFromLimit: src.exemptBankOnlyPyqFromLimit === true,
     enableMockInterview: src.enableMockInterview !== false,
     dailyMockInterviewLimit: Number.isFinite(mockLimitNum) ? Math.min(50, Math.max(1, Math.round(mockLimitNum))) : 2,
     mockInterviewQuestionCount: Number.isFinite(mockQCountNum) ? Math.min(15, Math.max(1, Math.round(mockQCountNum))) : 5,
@@ -8852,7 +8854,7 @@ app.post('/api/ai/topic-quiz/complete', async (req, res) => {
   }
 });
 
-// 2G. STUDENT DASHBOARD: 365-Day Study Consistency Heatmap (Exams + QOTD + Mistake Reviews + Topic Drills)
+// 2G. STUDENT DASHBOARD: 365-Day / Multi-Year GitHub-Style Study Consistency Heatmap + Per-Day Activity Breakdown
 app.get('/api/dashboard/activity-heatmap', async (req, res) => {
   const candidate = getAuthenticatedCandidate(req);
   if (!candidate || !candidate.email) {
@@ -8860,22 +8862,87 @@ app.get('/api/dashboard/activity-heatmap', async (req, res) => {
   }
   try {
     const normEmail = String(candidate.email).toLowerCase().trim();
-    const cutoffIso = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString();
     const [[resRows], [qotdRows], [mpRows]] = await Promise.all([
-      pool.query('SELECT LEFT(attempted_at, 10) AS d, COUNT(*) AS cnt FROM results WHERE LOWER(TRIM(COALESCE(candidate_email, ""))) = ? AND attempted_at >= ? GROUP BY d', [normEmail, cutoffIso]),
-      pool.query('SELECT scheduled_date AS d, COUNT(*) AS cnt FROM qotd_responses WHERE LOWER(TRIM(user_email)) = ? GROUP BY d', [normEmail]),
-      pool.query('SELECT LEFT(completed_at, 10) AS d, COUNT(*) AS cnt FROM mistake_practice_sessions WHERE LOWER(TRIM(candidate_email)) = ? AND completed_at >= ? GROUP BY d', [normEmail, cutoffIso]).catch(() => [[]]),
+      pool.query(
+        'SELECT LEFT(attempted_at, 10) AS d, quiz_id, quiz_title, score, total_questions, percentage FROM results WHERE LOWER(TRIM(COALESCE(candidate_email, ""))) = ? ORDER BY attempted_at DESC LIMIT 2000',
+        [normEmail]
+      ),
+      pool.query(
+        'SELECT scheduled_date AS d, is_correct FROM qotd_responses WHERE LOWER(TRIM(user_email)) = ? ORDER BY scheduled_date DESC LIMIT 2000',
+        [normEmail]
+      ),
+      pool.query(
+        'SELECT LEFT(completed_at, 10) AS d, total_questions, correct_count FROM mistake_practice_sessions WHERE LOWER(TRIM(candidate_email)) = ? ORDER BY completed_at DESC LIMIT 1000',
+        [normEmail]
+      ).catch(() => [[]]),
     ]);
 
     const dayMap = {};
-    const addDay = (d, cnt) => {
-      const key = String(d || '').slice(0, 10);
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return;
-      dayMap[key] = (dayMap[key] || 0) + Number(cnt || 0);
+    const detailsMap = {};
+    const yearsSet = new Set([new Date().getFullYear()]);
+    const ensureDay = (rawD) => {
+      const key = String(rawD || '').slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return null;
+      const yr = Number(key.slice(0, 4));
+      if (yr >= 2020 && yr <= 2100) yearsSet.add(yr);
+      if (!detailsMap[key]) {
+        detailsMap[key] = { exams: 0, topicDrills: 0, qotd: 0, mistakes: 0, items: [] };
+      }
+      return key;
     };
-    for (const r of resRows) addDay(r.d, r.cnt);
-    for (const r of qotdRows) addDay(r.d, r.cnt);
-    for (const r of mpRows) addDay(r.d, r.cnt);
+
+    for (const r of resRows) {
+      const key = ensureDay(r.d);
+      if (!key) continue;
+      dayMap[key] = (dayMap[key] || 0) + 1;
+      const isTopicDrill = String(r.quiz_id || '').startsWith('topic_practice_');
+      if (isTopicDrill) {
+        detailsMap[key].topicDrills += 1;
+      } else {
+        detailsMap[key].exams += 1;
+      }
+      if (detailsMap[key].items.length < 15) {
+        detailsMap[key].items.push({
+          type: isTopicDrill ? 'topic_drill' : 'exam',
+          title: String(r.quiz_title || (isTopicDrill ? 'Topic Practice Drill' : 'Mock Test')),
+          meta: `${Math.round(Number(r.percentage || 0))}% (${Number(r.score || 0)}/${Number(r.total_questions || 0)})`,
+        });
+      }
+    }
+
+    const qotdByDay = {};
+    for (const r of qotdRows) {
+      const key = ensureDay(r.d);
+      if (!key) continue;
+      dayMap[key] = (dayMap[key] || 0) + 1;
+      detailsMap[key].qotd += 1;
+      if (!qotdByDay[key]) qotdByDay[key] = { total: 0, correct: 0 };
+      qotdByDay[key].total += 1;
+      if (Number(r.is_correct) === 1) qotdByDay[key].correct += 1;
+    }
+    for (const [key, qInfo] of Object.entries(qotdByDay)) {
+      if (detailsMap[key] && detailsMap[key].items.length < 15) {
+        detailsMap[key].items.push({
+          type: 'qotd',
+          title: `Daily LIS Question (${qInfo.total} answered)`,
+          meta: `${qInfo.correct}/${qInfo.total} correct`,
+        });
+      }
+    }
+
+    for (const r of mpRows) {
+      const key = ensureDay(r.d);
+      if (!key) continue;
+      dayMap[key] = (dayMap[key] || 0) + 1;
+      detailsMap[key].mistakes += 1;
+      if (detailsMap[key].items.length < 15) {
+        detailsMap[key].items.push({
+          type: 'mistake_review',
+          title: 'Mistake Notebook Review',
+          meta: `${Number(r.correct_count || 0)}/${Number(r.total_questions || 0)} mastered`,
+        });
+      }
+    }
 
     const activeDates = Object.keys(dayMap).filter((k) => dayMap[k] > 0).sort();
     let longestStreak = 0;
@@ -8906,8 +8973,11 @@ app.get('/api/dashboard/activity-heatmap', async (req, res) => {
     }
 
     const totalActivities = Object.values(dayMap).reduce((a, b) => a + b, 0);
+    const availableYears = Array.from(yearsSet).sort((a, b) => b - a);
     return res.json({
       days: dayMap,
+      details: detailsMap,
+      availableYears,
       totalActiveDays: activeDates.length,
       totalActivities,
       currentStreak,
@@ -8915,6 +8985,369 @@ app.get('/api/dashboard/activity-heatmap', async (req, res) => {
     });
   } catch (err) {
     return res.status(500).json({ error: err.message });
+  }
+});
+
+// =========================================================================
+// 2H. ADMIN-CONTROLLED MULTI-EXAM SYLLABUS MANAGER + AI AUTO-MAPPER (MySQL)
+// =========================================================================
+const DEFAULT_SYLLABUS_PRESETS = [
+  {
+    id: 'ugc_net_lis',
+    label: 'UGC NET Paper 2 — LIS (10 Units)',
+    description: 'Official NTA UGC NET Library & Information Science (Code 59) 10-Unit Syllabus',
+    units: [
+      { id: 'u1', code: 'Unit I', title: 'Data, Information, Knowledge & Communication', tags: ['Communication Models', 'IPR', 'Copyright', 'Right to Information', 'Scholarly Communication', 'Open Access'], keywords: ['information', 'communication', 'knowledge', 'ipr', 'copyright', 'rti', 'right to information', 'plagiarism', 'scholarly', 'open access'] },
+      { id: 'u2', code: 'Unit II', title: 'Historical Development, Five Laws & Legislation', tags: ['Five Laws of Library Science', 'S.R. Ranganathan', 'Library Legislation', 'Public Libraries Act', 'Library History', 'Library Associations'], keywords: ['five laws', 'ranganathan', 'legislation', 'public libraries act', 'history', 'association', 'ila', 'ifla', 'ala', 'rrrlf', 'delivery of books'] },
+      { id: 'u3', code: 'Unit III', title: 'Information Sources (Primary, Secondary, Tertiary)', tags: ['Reference Sources', 'Information Sources', 'Bibliographies', 'Dictionaries', 'Encyclopedias'], keywords: ['source', 'reference', 'encyclopedia', 'dictionary', 'directory', 'yearbook', 'bibliography', 'abstract', 'index'] },
+      { id: 'u4', code: 'Unit IV', title: 'Community Information & Reference Services', tags: ['Reference Service', 'CAS & SDI', 'User Studies', 'Information Literacy'], keywords: ['reference service', 'cas', 'sdi', 'alerting', 'user study', 'user education', 'information literacy', 'document delivery'] },
+      { id: 'u5', code: 'Unit V', title: 'Universe of Knowledge, Classification & Cataloguing', tags: ['Knowledge Organization', 'DDC', 'CC', 'UDC', 'Cataloguing', 'MARC 21', 'AACR2', 'RDA', 'Indexing Systems'], keywords: ['classification', 'ddc', 'dewey', 'colon', 'cc', 'udc', 'catalogu', 'cataloging', 'aacr', 'rda', 'marc', 'frbr', 'isbd', 'indexing', 'thesaurus', 'skos', 'subject heading'] },
+      { id: 'u6', code: 'Unit VI', title: 'Management of Libraries & Information Centres', tags: ['Library Management', 'Budgeting', 'Collection Development', 'Preservation', 'TQM'], keywords: ['management', 'tqm', 'budget', 'ppbs', 'zbb', 'acquisition', 'collection', 'serial', 'preservation', 'conservation', 'hrm', 'marketing', 'building'] },
+      { id: 'u7', code: 'Unit VII', title: 'Computer Technology, Networking & Web Standards', tags: ['Computer Technology', 'Networking', 'Metadata', 'Dublin Core', 'Semantic Web'], keywords: ['computer', 'network', 'internet', 'protocol', 'tcp', 'osi', 'semantic web', 'xml', 'dublin core', 'metadata', 'ict', 'cloud', 'blockchain'] },
+      { id: 'u8', code: 'Unit VIII', title: 'Library Automation, Digital Libraries & Consortia', tags: ['Library Automation', 'Koha', 'DSpace', 'Digital Libraries', 'INFLIBNET', 'Consortia'], keywords: ['automation', 'koha', 'soul', 'dspace', 'eprints', 'greenstone', 'rfid', 'opac', 'digital library', 'institutional repository', 'inflibnet', 'delnet', 'consortia', 'shodhganga', 'onos'] },
+      { id: 'u9', code: 'Unit IX', title: 'Research Methodology & Bibliometrics', tags: ['Research Methodology', 'Bibliometrics', 'Scientometrics', 'Citation Analysis'], keywords: ['research', 'hypothesis', 'sampling', 'bibliometric', 'scientometric', 'webometric', 'citation', 'h-index', 'impact factor', 'bradford', 'lotka', 'zipf', 'statistics'] },
+      { id: 'u10', code: 'Unit X', title: 'Academic, Public & Special Library Systems', tags: ['Academic Libraries', 'Public Libraries', 'Special Libraries', 'National Library'], keywords: ['academic library', 'university library', 'school library', 'public library', 'special library', 'national library', 'nep', 'ugc', 'naac'] },
+    ],
+  },
+  {
+    id: 'ugc_net_p1',
+    label: 'UGC NET Paper 1 — General Aptitude (10 Units)',
+    description: 'NTA UGC NET Paper 1 Teaching & Research Aptitude',
+    units: [
+      { id: 'p1', code: 'Unit I', title: 'Teaching Aptitude', tags: ['Teaching Aptitude'], keywords: ['teaching', 'pedagogy', 'learner', 'swayam', 'mooc', 'evaluation'] },
+      { id: 'p2', code: 'Unit II', title: 'Research Aptitude', tags: ['Research Aptitude', 'Research Methodology'], keywords: ['research', 'hypothesis', 'sampling', 'thesis', 'ethics', 'plagiarism'] },
+      { id: 'p3', code: 'Unit III', title: 'Comprehension', tags: ['Comprehension'], keywords: ['comprehension', 'passage', 'reading'] },
+      { id: 'p4', code: 'Unit IV', title: 'Communication', tags: ['Communication Models', 'Communication'], keywords: ['communication', 'barrier', 'classroom', 'mass media'] },
+      { id: 'p5', code: 'Unit V', title: 'Mathematical Reasoning & Aptitude', tags: ['Mathematical Reasoning'], keywords: ['math', 'number series', 'percentage', 'ratio', 'average', 'profit'] },
+      { id: 'p6', code: 'Unit VI', title: 'Logical Reasoning', tags: ['Logical Reasoning'], keywords: ['logic', 'syllogism', 'indian logic', 'pramana', 'hetvabhasa', 'fallacy', 'deductive'] },
+      { id: 'p7', code: 'Unit VII', title: 'Data Interpretation', tags: ['Data Interpretation'], keywords: ['data interpretation', 'table', 'chart', 'graph'] },
+      { id: 'p8', code: 'Unit VIII', title: 'Information & Communication Technology (ICT)', tags: ['ICT', 'Computer Technology'], keywords: ['ict', 'computer', 'internet', 'memory', 'network', 'cyber', 'digital'] },
+      { id: 'p9', code: 'Unit IX', title: 'People, Development & Environment', tags: ['Environment'], keywords: ['environment', 'sdg', 'mdg', 'pollution', 'climate', 'paris', 'kyoto', 'solar'] },
+      { id: 'p10', code: 'Unit X', title: 'Higher Education System', tags: ['Higher Education', 'UGC'], keywords: ['higher education', 'ugc', 'aicte', 'naac', 'nep', 'nirf', 'university', 'ancient'] },
+    ],
+  },
+  {
+    id: 'kvs_nvs_dsssb',
+    label: 'KVS / NVS / DSSSB / EMRS Librarian (6 Modules)',
+    description: 'School & Institutional Librarian Recruitment Syllabus',
+    units: [
+      { id: 'k1', code: 'Module 1', title: 'Foundations of Library & Information Science', tags: ['Five Laws of Library Science', 'S.R. Ranganathan', 'Library Legislation'], keywords: ['five laws', 'ranganathan', 'legislation', 'public library', 'school library', 'association', 'history', 'ipr'] },
+      { id: 'k2', code: 'Module 2', title: 'Knowledge Organization (DDC, CC, UDC, AACR2, MARC)', tags: ['Knowledge Organization', 'DDC', 'CC', 'MARC 21', 'Cataloguing'], keywords: ['classification', 'ddc', 'colon', 'cc', 'udc', 'catalogu', 'aacr', 'rda', 'marc', 'isbd', 'indexing'] },
+      { id: 'k3', code: 'Module 3', title: 'Information Technology & Library Automation', tags: ['Library Automation', 'Koha', 'DSpace', 'Digital Libraries'], keywords: ['automation', 'koha', 'soul', 'dspace', 'rfid', 'opac', 'ict', 'computer', 'network', 'internet', 'digital'] },
+      { id: 'k4', code: 'Module 4', title: 'Management of Libraries & Stock Verification', tags: ['Library Management', 'Collection Development'], keywords: ['management', 'budget', 'acquisition', 'circulation', 'newark', 'browne', 'stock', 'preservation', 'serial'] },
+      { id: 'k5', code: 'Module 5', title: 'Information Sources & Reference Services', tags: ['Reference Sources', 'Reference Service'], keywords: ['source', 'reference', 'encyclopedia', 'dictionary', 'bibliography', 'cas', 'sdi', 'user'] },
+      { id: 'k6', code: 'Module 6', title: 'Library Users, Literacy & Academic Standards', tags: ['Information Literacy', 'Academic Libraries'], keywords: ['literacy', 'academic', 'nep', 'cbse', 'ncert', 'reading', 'extension'] },
+    ],
+  },
+];
+
+function sanitizeSyllabusPresets(raw) {
+  if (!Array.isArray(raw) || raw.length === 0) return DEFAULT_SYLLABUS_PRESETS;
+  const cleaned = [];
+  for (let i = 0; i < raw.length; i++) {
+    const item = raw[i];
+    if (!item || typeof item !== 'object') continue;
+    const id = String(item.id || `exam_${i + 1}`).trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_').slice(0, 60) || `exam_${i + 1}`;
+    const label = String(item.label || '').trim().slice(0, 140);
+    if (!label) continue;
+    const description = String(item.description || '').trim().slice(0, 240);
+    const rawUnits = Array.isArray(item.units) ? item.units : [];
+    const units = [];
+    for (let u = 0; u < rawUnits.length; u++) {
+      const unit = rawUnits[u];
+      if (!unit || typeof unit !== 'object') continue;
+      const uid = String(unit.id || `u_${u + 1}`).trim().replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40) || `u_${u + 1}`;
+      const code = String(unit.code || `Unit ${u + 1}`).trim().slice(0, 40);
+      const title = String(unit.title || '').trim().slice(0, 180);
+      if (!title) continue;
+      const tags = Array.from(new Set(
+        (Array.isArray(unit.tags) ? unit.tags : [])
+          .map((t) => String(t || '').trim())
+          .filter((t) => t.length >= 1)
+      )).slice(0, 200);
+      const keywords = Array.from(new Set(
+        (Array.isArray(unit.keywords) ? unit.keywords : [])
+          .map((k) => String(k || '').trim().toLowerCase())
+          .filter((k) => k.length >= 2)
+      )).slice(0, 100);
+      units.push({ id: uid, code, title, tags, keywords });
+    }
+    if (units.length > 0) cleaned.push({ id, label, description, units });
+  }
+  return cleaned.length > 0 ? cleaned : DEFAULT_SYLLABUS_PRESETS;
+}
+
+async function getSyllabusPresets() {
+  try {
+    const [rows] = await pool.query("SELECT setting_value FROM system_settings WHERE setting_key = 'syllabus_presets' LIMIT 1");
+    if (rows.length > 0 && rows[0].setting_value) {
+      const parsed = JSON.parse(rows[0].setting_value);
+      return sanitizeSyllabusPresets(parsed);
+    }
+  } catch { /* fallback to defaults */ }
+  return DEFAULT_SYLLABUS_PRESETS;
+}
+
+function doesTagMatchUnit(tagStr, unit) {
+  const lower = String(tagStr || '').trim().toLowerCase();
+  if (!lower) return false;
+  if (Array.isArray(unit.tags) && unit.tags.some((t) => String(t).trim().toLowerCase() === lower)) {
+    return true;
+  }
+  if (Array.isArray(unit.keywords) && unit.keywords.some((kw) => {
+    const k = String(kw || '').trim().toLowerCase();
+    if (!k) return false;
+    if (k.length <= 3) return lower === k || lower.split(/[\s/&,-]+/).includes(k);
+    return lower.includes(k);
+  })) {
+    return true;
+  }
+  return false;
+}
+
+async function computeSyllabusCoverage(examObj) {
+  const [qRows] = await pool.query(
+    `SELECT q.id, q.subtopic_tags
+     FROM questions q
+     INNER JOIN quizzes z ON z.id = q.quiz_id
+     WHERE COALESCE(z.is_deleted, 0) = 0 AND q.subtopic_tags IS NOT NULL AND TRIM(q.subtopic_tags) != ''`
+  );
+
+  const unitQuestionSets = new Map();
+  const unitMatchedTagSets = new Map();
+  for (const u of examObj.units) {
+    unitQuestionSets.set(u.id, new Set());
+    unitMatchedTagSets.set(u.id, new Set());
+  }
+
+  const bankTagCount = new Map();
+  const bankTagDisplay = new Map();
+  const unmappedTagCount = new Map();
+  let mappedQuestions = 0;
+  let unmappedQuestions = 0;
+  let multiUnitQuestions = 0;
+
+  for (const row of qRows) {
+    const tags = String(row.subtopic_tags || '')
+      .split(',')
+      .map((t) => t.trim())
+      .filter((t) => t.length >= 2);
+    if (tags.length === 0) continue;
+
+    const matchedUnitsForQ = new Set();
+    for (const tag of tags) {
+      const lower = tag.toLowerCase();
+      bankTagCount.set(lower, (bankTagCount.get(lower) || 0) + 1);
+      if (!bankTagDisplay.has(lower)) bankTagDisplay.set(lower, tag);
+
+      let tagMatchedAny = false;
+      for (const u of examObj.units) {
+        if (doesTagMatchUnit(tag, u)) {
+          unitQuestionSets.get(u.id).add(row.id);
+          unitMatchedTagSets.get(u.id).add(tag);
+          matchedUnitsForQ.add(u.id);
+          tagMatchedAny = true;
+        }
+      }
+      if (!tagMatchedAny) {
+        unmappedTagCount.set(lower, (unmappedTagCount.get(lower) || 0) + 1);
+      }
+    }
+
+    if (matchedUnitsForQ.size === 0) {
+      unmappedQuestions += 1;
+    } else {
+      mappedQuestions += 1;
+      if (matchedUnitsForQ.size >= 2) multiUnitQuestions += 1;
+    }
+  }
+
+  const perUnit = examObj.units.map((u) => ({
+    unitId: u.id,
+    code: u.code,
+    title: u.title,
+    questionCount: unitQuestionSets.get(u.id)?.size || 0,
+    matchedTagsCount: unitMatchedTagSets.get(u.id)?.size || 0,
+  }));
+
+  const unmappedSubtopics = Array.from(unmappedTagCount.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 250)
+    .map(([lower, count]) => ({ tag: bankTagDisplay.get(lower) || lower, count }));
+
+  const allBankSubtopics = Array.from(bankTagCount.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 500)
+    .map(([lower, count]) => ({ tag: bankTagDisplay.get(lower) || lower, count }));
+
+  return {
+    examId: examObj.id,
+    summary: {
+      totalTaggedQuestions: qRows.length,
+      mappedQuestions,
+      unmappedQuestions,
+      multiUnitQuestions,
+      totalUniqueSubtopics: bankTagCount.size,
+      unmappedSubtopicsCount: unmappedTagCount.size,
+    },
+    perUnit,
+    unmappedSubtopics,
+    allBankSubtopics,
+  };
+}
+
+app.get('/api/syllabus-presets', async (_req, res) => {
+  try {
+    const presets = await getSyllabusPresets();
+    return res.json({ presets });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/admin/syllabus-presets/coverage', authenticateAdmin, async (req, res) => {
+  try {
+    const presets = await getSyllabusPresets();
+    const examId = String(req.query?.examId || presets[0]?.id || '').trim();
+    const examObj = presets.find((p) => p.id === examId) || presets[0];
+    if (!examObj) return res.status(404).json({ error: 'Syllabus not found.' });
+    const coverage = await computeSyllabusCoverage(examObj);
+    return res.json(coverage);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.put('/api/admin/syllabus-presets', authenticateAdmin, async (req, res) => {
+  try {
+    const rawPresets = req.body?.presets;
+    if (!Array.isArray(rawPresets) || rawPresets.length === 0) {
+      return res.status(400).json({ error: 'At least one exam syllabus is required.' });
+    }
+    const sanitized = sanitizeSyllabusPresets(rawPresets);
+    await pool.query(
+      "INSERT INTO system_settings (setting_key, setting_value) VALUES ('syllabus_presets', ?) ON DUPLICATE KEY UPDATE setting_value = ?",
+      [JSON.stringify(sanitized), JSON.stringify(sanitized)]
+    );
+    await recordAuditLog({
+      eventType: 'admin_syllabus_update',
+      severity: 'info',
+      actorName: 'Admin',
+      actorEmail: 'admin',
+      actorRole: 'admin',
+      actionTitle: 'Updated Multi-Exam Syllabus Presets',
+      detailsText: `Saved ${sanitized.length} exam syllabi (${sanitized.reduce((a, p) => a + p.units.length, 0)} total units).`,
+      req,
+    });
+    return res.json({ ok: true, presets: sanitized });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/admin/syllabus-presets/ai-map', authenticateAdmin, async (req, res) => {
+  try {
+    const settings = await getAiSettings();
+    const presets = await getSyllabusPresets();
+    const examId = String(req.body?.examId || '').trim();
+    const mode = req.body?.mode === 'all' ? 'all' : 'unmapped';
+    const maxTags = Math.min(180, Math.max(20, Number(req.body?.maxTags) || 120));
+    const examObj = presets.find((p) => p.id === examId) || presets[0];
+    if (!examObj) return res.status(404).json({ error: 'Syllabus not found.' });
+
+    const coverage = await computeSyllabusCoverage(examObj);
+    const sourceTags = (mode === 'all' ? coverage.allBankSubtopics : coverage.unmappedSubtopics)
+      .slice(0, maxTags)
+      .map((item) => item.tag);
+
+    if (sourceTags.length === 0) {
+      return res.json({
+        ok: true,
+        examId: examObj.id,
+        processedCount: 0,
+        suggestions: [],
+        unassignable: [],
+        note: 'All bank subtopics are already mapped to this syllabus!',
+      });
+    }
+
+    const unitsSummary = examObj.units
+      .map((u) => `- id: "${u.id}" | ${u.code}: ${u.title}`)
+      .join('\n');
+
+    const systemInstruction = `You are a Senior Library & Information Science (LIS) & UGC NET Academic Curriculum Specialist.
+Your task is to accurately map bank subtopic tags to the official syllabus units provided.
+Rules:
+1. A subtopic tag MAY belong to 1 unit (or 2 units ONLY if genuinely interdisciplinary).
+2. If a subtopic does NOT belong to any unit of this exam (e.g., an unrelated subject), put it in "unassignable".
+3. NEVER invent new tag names — return ONLY exact tag strings from the provided list.
+4. NEVER invent unit IDs — use ONLY the exact unit IDs provided.
+5. Return strict JSON:
+{
+  "mappings": [
+    { "unitId": "u1", "addTags": ["Tag A", "Tag B"] }
+  ],
+  "unassignable": ["Irrelevant Tag"]
+}`;
+
+    const userPrompt = `Exam Syllabus: ${examObj.label}
+Units:
+${unitsSummary}
+
+Subtopic Tags to Map (${sourceTags.length} tags):
+${JSON.stringify(sourceTags)}`;
+
+    const aiResp = await callGeminiJson({
+      systemInstruction,
+      userPrompt,
+      model: settings.model || 'gemini-3-flash-preview',
+    });
+
+    const validUnitIds = new Set(examObj.units.map((u) => u.id));
+    const validTagLookup = new Map(sourceTags.map((t) => [t.toLowerCase(), t]));
+    const suggestions = [];
+    const rawMappings = Array.isArray(aiResp?.mappings) ? aiResp.mappings : [];
+    for (const m of rawMappings) {
+      const uid = String(m?.unitId || '').trim();
+      if (!validUnitIds.has(uid)) continue;
+      const unit = examObj.units.find((u) => u.id === uid);
+      const existingLower = new Set((unit?.tags || []).map((t) => String(t).toLowerCase()));
+      const addTags = Array.from(new Set(
+        (Array.isArray(m?.addTags) ? m.addTags : [])
+          .map((t) => validTagLookup.get(String(t || '').trim().toLowerCase()))
+          .filter((t) => Boolean(t) && !existingLower.has(String(t).toLowerCase()))
+      ));
+      if (addTags.length > 0) {
+        suggestions.push({ unitId: uid, code: unit.code, title: unit.title, addTags });
+      }
+    }
+
+    const unassignable = Array.from(new Set(
+      (Array.isArray(aiResp?.unassignable) ? aiResp.unassignable : [])
+        .map((t) => validTagLookup.get(String(t || '').trim().toLowerCase()))
+        .filter(Boolean)
+    ));
+
+    await logAiUsage({
+      feature: 'admin_syllabus_ai_map',
+      actorEmail: 'admin',
+      actorRole: 'admin',
+      model: settings.model || 'gemini-3-flash-preview',
+      cached: false,
+      promptSummary: `AI Syllabus Map (${examObj.label}): ${sourceTags.length} ${mode} tags`,
+      requestPayload: { examId: examObj.id, mode, tagCount: sourceTags.length },
+      responsePayload: { suggestionUnits: suggestions.length, unassignableCount: unassignable.length },
+    });
+
+    return res.json({
+      ok: true,
+      examId: examObj.id,
+      processedCount: sourceTags.length,
+      suggestions,
+      unassignable,
+    });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ error: err.message });
   }
 });
 
@@ -9954,6 +10387,7 @@ app.get("/api/ai/topic-quiz/meta", async (req, res) => {
         maxQuestions: settings.maxTopicPracticeQuestions,
         popularTopics,
         bankOnlyDefault: settings.topicPracticeBankOnlyDefault,
+        exemptBankOnlyPyqFromLimit: Boolean(settings.exemptBankOnlyPyqFromLimit),
         dailyLimit: settings.dailyTopicPracticeLimit,
         minFullExamsRequired: settings.minFullExamsForTopicPractice,
         usedToday: 0,
@@ -10014,6 +10448,7 @@ app.get("/api/ai/topic-quiz/meta", async (req, res) => {
     return res.json({
       maxQuestions: settings.maxTopicPracticeQuestions,
       bankOnlyDefault: settings.topicPracticeBankOnlyDefault,
+      exemptBankOnlyPyqFromLimit: Boolean(settings.exemptBankOnlyPyqFromLimit),
       dailyLimit: settings.dailyTopicPracticeLimit,
       minFullExamsRequired: settings.minFullExamsForTopicPractice,
       usedToday,
@@ -10133,9 +10568,11 @@ app.post('/api/ai/topic-quiz', aiStudentLimiter, async (req, res) => {
     const maxAllowedQ = settings.maxTopicPracticeQuestions || 15;
     const requestedCount = Math.min(maxAllowedQ, Math.max(5, Math.round(Number(req.body?.count) || Math.min(10, maxAllowedQ))));
     const bankOnly = req.body?.bankOnly === true;
+    const drillSource = String(req.body?.source || 'topic_search').trim();
+    const isExemptPyqBankDrill = Boolean(settings.exemptBankOnlyPyqFromLimit && bankOnly && drillSource === 'pyq_weightage');
 
-    // Gate 1: Minimum Full Exams Required (Admin-configurable; 0 disables)
-    if (settings.minFullExamsForTopicPractice > 0) {
+    // Gate 1: Minimum Full Exams Required (Admin-configurable; 0 disables; Admins exempt)
+    if (!isAdmin && settings.minFullExamsForTopicPractice > 0) {
       const [attRows] = await pool.query(
         "SELECT COUNT(DISTINCT quiz_id) AS cnt FROM results WHERE LOWER(TRIM(COALESCE(candidate_email, ''))) = ?",
         [normEmail]
@@ -10156,7 +10593,7 @@ app.post('/api/ai/topic-quiz', aiStudentLimiter, async (req, res) => {
     const thirtyMinAgoIso = new Date(Date.now() - 30 * 60 * 1000).toISOString();
     const [[tqUsedRows], [graceRows]] = await Promise.all([
       pool.query(
-        "SELECT COUNT(*) AS cnt FROM ai_usage_logs WHERE actor_email = ? AND feature = 'topic_quiz_session' AND created_at LIKE ?",
+        "SELECT COUNT(*) AS cnt FROM ai_usage_logs WHERE actor_email = ? AND feature = 'topic_quiz_session' AND COALESCE(quota_exempt, 0) = 0 AND created_at LIKE ?",
         [normEmail, `${todayPrefix}%`]
       ),
       pool.query(
@@ -10166,7 +10603,7 @@ app.post('/api/ai/topic-quiz', aiStudentLimiter, async (req, res) => {
     ]);
     const tqUsedToday = Number(tqUsedRows[0]?.cnt || 0);
     const isSameTopicGrace = graceRows.length > 0;
-    if (!isSameTopicGrace && tqUsedToday >= settings.dailyTopicPracticeLimit) {
+    if (!isAdmin && !isExemptPyqBankDrill && !isSameTopicGrace && tqUsedToday >= settings.dailyTopicPracticeLimit) {
       return res.status(429).json({
         error: `Daily Topic Practice limit reached (${settings.dailyTopicPracticeLimit}/day). Attempt full mock tests or review your Mistake Notebook!`,
       });
@@ -10470,12 +10907,12 @@ ${JSON.stringify(compactPool)}`,
 
     if (!isSameTopicGrace) {
       await logAiUsage({
-        feature: "topic_quiz_session",
+        feature: isExemptPyqBankDrill ? "topic_quiz_pyq_bank" : "topic_quiz_session",
         actorEmail: normEmail,
-        actorRole: "student",
+        actorRole: isAdmin ? "admin" : "student",
         model: aiQuestions.length > 0 ? settings.model : "bank",
         cached: aiQuestions.length === 0,
-        promptSummary: `Drill: ${rawTopic} (${bankQuestions.length}B + ${aiQuestions.length}AI)`.slice(0, 120),
+        promptSummary: `${isExemptPyqBankDrill ? '[PYQ Free Bank] ' : ''}Drill: ${rawTopic} (${bankQuestions.length}B + ${aiQuestions.length}AI)`.slice(0, 120),
       });
     }
 
@@ -10493,7 +10930,9 @@ ${JSON.stringify(compactPool)}`,
       totalCount: combined.length,
       bankCount: bankQuestions.length,
       aiCount: aiQuestions.length,
-      remainingToday: Math.max(0, settings.dailyTopicPracticeLimit - (isSameTopicGrace ? tqUsedToday : tqUsedToday + 1)),
+      remainingToday: (isSameTopicGrace || isExemptPyqBankDrill)
+        ? Math.max(0, settings.dailyTopicPracticeLimit - tqUsedToday)
+        : Math.max(0, settings.dailyTopicPracticeLimit - (tqUsedToday + 1)),
       dailyLimit: settings.dailyTopicPracticeLimit,
       recommendedQuizzes,
       questions: combined,

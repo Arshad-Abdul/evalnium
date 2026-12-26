@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, BookOpen, Flame } from 'lucide-react';
+import { CalendarDays, BookOpen, Flame, X, CheckCircle2, FileText, Target, RotateCcw } from 'lucide-react';
 
 interface SubtopicTimeItem {
   subtopic: string;
@@ -21,65 +21,58 @@ interface SubtopicWeakItem {
   recoveryPct: number;
 }
 
-interface SyllabusUnitDef {
+export interface SyllabusUnitDef {
   id: string;
   code: string;
   title: string;
+  tags?: string[];
   keywords: string[];
 }
 
-const SYLLABUS_PRESETS: Record<string, { label: string; units: SyllabusUnitDef[] }> = {
-  ugc_net_lis: {
-    label: 'UGC NET Paper 2 — LIS (10 Units)',
-    units: [
-      { id: 'u1', code: 'Unit I', title: 'Data, Information, Knowledge & Communication', keywords: ['information', 'communication', 'knowledge', 'ipr', 'copyright', 'rti', 'right to information', 'plagiarism', 'scholarly', 'open access'] },
-      { id: 'u2', code: 'Unit II', title: 'Historical Development, Five Laws & Legislation', keywords: ['five laws', 'ranganathan', 'legislation', 'public libraries act', 'history', 'association', 'ila', 'ifla', 'ala', 'rrrlf', 'delivery of books'] },
-      { id: 'u3', code: 'Unit III', title: 'Information Sources (Primary, Secondary, Tertiary)', keywords: ['source', 'reference', 'encyclopedia', 'dictionary', 'directory', 'yearbook', 'bibliography', 'abstract', 'index'] },
-      { id: 'u4', code: 'Unit IV', title: 'Community Information & Reference Services', keywords: ['reference service', 'cas', 'sdi', 'alerting', 'user study', 'user education', 'information literacy', 'document delivery'] },
-      { id: 'u5', code: 'Unit V', title: 'Universe of Knowledge, Classification & Cataloguing', keywords: ['classification', 'ddc', 'dewey', 'colon', 'cc', 'udc', 'catalogu', 'cataloging', 'aacr', 'rda', 'marc', 'frbr', 'isbd', 'indexing', 'thesaurus', 'skos', 'subject heading'] },
-      { id: 'u6', code: 'Unit VI', title: 'Management of Libraries & Information Centres', keywords: ['management', 'tqm', 'budget', 'ppbs', 'zbb', 'acquisition', 'collection', 'serial', 'preservation', 'conservation', 'hrm', 'marketing', 'building'] },
-      { id: 'u7', code: 'Unit VII', title: 'Computer Technology, Networking & Web Standards', keywords: ['computer', 'network', 'internet', 'protocol', 'tcp', 'osi', 'semantic web', 'xml', 'dublin core', 'metadata', 'ict', 'cloud', 'ai', 'blockchain'] },
-      { id: 'u8', code: 'Unit VIII', title: 'Library Automation, Digital Libraries & Consortia', keywords: ['automation', 'koha', 'soul', 'dspace', 'eprints', 'greenstone', 'rfid', 'opac', 'digital library', 'institutional repository', 'inflibnet', 'delnet', 'consortia', 'shodhganga', 'onos'] },
-      { id: 'u9', code: 'Unit IX', title: 'Research Methodology & Bibliometrics', keywords: ['research', 'hypothesis', 'sampling', 'bibliometric', 'scientometric', 'webometric', 'citation', 'h-index', 'impact factor', 'bradford', 'lotka', 'zipf', 'statistics'] },
-      { id: 'u10', code: 'Unit X', title: 'Academic, Public & Special Library Systems', keywords: ['academic library', 'university library', 'school library', 'public library', 'special library', 'national library', 'nep', 'ugc', 'naac'] },
-    ],
-  },
-  ugc_net_p1: {
-    label: 'UGC NET Paper 1 — General Aptitude (10 Units)',
-    units: [
-      { id: 'p1', code: 'Unit I', title: 'Teaching Aptitude', keywords: ['teaching', 'pedagogy', 'learner', 'swayam', 'mooc', 'evaluation'] },
-      { id: 'p2', code: 'Unit II', title: 'Research Aptitude', keywords: ['research', 'hypothesis', 'sampling', 'thesis', 'ethics', 'plagiarism'] },
-      { id: 'p3', code: 'Unit III', title: 'Comprehension', keywords: ['comprehension', 'passage', 'reading'] },
-      { id: 'p4', code: 'Unit IV', title: 'Communication', keywords: ['communication', 'barrier', 'classroom', 'mass media'] },
-      { id: 'p5', code: 'Unit V', title: 'Mathematical Reasoning & Aptitude', keywords: ['math', 'number series', 'percentage', 'ratio', 'average', 'profit'] },
-      { id: 'p6', code: 'Unit VI', title: 'Logical Reasoning', keywords: ['logic', 'syllogism', 'indian logic', 'pramana', 'hetvabhasa', 'fallacy', 'deductive'] },
-      { id: 'p7', code: 'Unit VII', title: 'Data Interpretation', keywords: ['data interpretation', 'table', 'chart', 'graph'] },
-      { id: 'p8', code: 'Unit VIII', title: 'Information & Communication Technology (ICT)', keywords: ['ict', 'computer', 'internet', 'memory', 'network', 'cyber', 'digital'] },
-      { id: 'p9', code: 'Unit IX', title: 'People, Development & Environment', keywords: ['environment', 'sdg', 'mdg', 'pollution', 'climate', 'paris', 'kyoto', 'solar'] },
-      { id: 'p10', code: 'Unit X', title: 'Higher Education System', keywords: ['higher education', 'ugc', 'aicte', 'naac', 'nep', 'nirf', 'university', 'ancient'] },
-    ],
-  },
-  kvs_nvs_dsssb: {
-    label: 'KVS / NVS / DSSSB / EMRS Librarian (6 Modules)',
-    units: [
-      { id: 'k1', code: 'Module 1', title: 'Foundations of Library & Information Science', keywords: ['five laws', 'ranganathan', 'legislation', 'public library', 'school library', 'association', 'history', 'ipr'] },
-      { id: 'k2', code: 'Module 2', title: 'Knowledge Organization (DDC, CC, UDC, AACR2, MARC)', keywords: ['classification', 'ddc', 'colon', 'cc', 'udc', 'catalogu', 'aacr', 'rda', 'marc', 'isbd', 'indexing'] },
-      { id: 'k3', code: 'Module 3', title: 'Information Technology & Library Automation', keywords: ['automation', 'koha', 'soul', 'dspace', 'rfid', 'opac', 'ict', 'computer', 'network', 'internet', 'digital'] },
-      { id: 'k4', code: 'Module 4', title: 'Management of Libraries & Stock Verification', keywords: ['management', 'budget', 'acquisition', 'circulation', 'newark', 'browne', 'stock', 'preservation', 'serial'] },
-      { id: 'k5', code: 'Module 5', title: 'Information Sources & Reference Services', keywords: ['source', 'reference', 'encyclopedia', 'dictionary', 'bibliography', 'cas', 'sdi', 'user'] },
-      { id: 'k6', code: 'Module 6', title: 'Library Users, Literacy & Academic Standards', keywords: ['literacy', 'academic', 'nep', 'cbse', 'ncert', 'reading', 'extension'] },
-    ],
-  },
-};
+export interface SyllabusPresetDef {
+  id: string;
+  label: string;
+  description?: string;
+  units: SyllabusUnitDef[];
+}
+
+interface DayDetail {
+  exams: number;
+  topicDrills: number;
+  qotd: number;
+  mistakes: number;
+  items: Array<{ type: string; title: string; meta?: string }>;
+}
+
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function formatDateKey(dt: Date): string {
+  const yyyy = dt.getFullYear();
+  const mm = String(dt.getMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function getLevel(cnt: number): 0 | 1 | 2 | 3 | 4 {
+  if (cnt <= 0) return 0;
+  if (cnt === 1) return 1;
+  if (cnt <= 3) return 2;
+  if (cnt <= 6) return 3;
+  return 4;
+}
 
 export const StudyConsistencyHeatmap: React.FC = () => {
   const [data, setData] = useState<{
     days: Record<string, number>;
+    details?: Record<string, DayDetail>;
+    availableYears?: number[];
     totalActiveDays: number;
     totalActivities: number;
     currentStreak: number;
     longestStreak: number;
   } | null>(null);
+  const [selectedRange, setSelectedRange] = useState<'last365' | number>('last365');
+  const [selectedDay, setSelectedDay] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -90,121 +83,370 @@ export const StudyConsistencyHeatmap: React.FC = () => {
     return () => { active = false; };
   }, []);
 
-  const weeks = useMemo(() => {
+  const { weeks, monthLabels, rangeActivities, rangeActiveDays } = useMemo(() => {
     const today = new Date();
-    const totalDays = 26 * 7; // Crisp 6-month (182-day) readable heatmap fits cleanly on desktop & scrolls on mobile
-    const start = new Date(today.getTime() - (totalDays - 1) * 86400000);
-    // Align to Sunday
-    start.setDate(start.getDate() - start.getDay());
-    const cols: Array<Array<{ dateStr: string; count: number; label: string }>> = [];
-    let cursor = new Date(start);
-    while (cursor <= today) {
-      const col: Array<{ dateStr: string; count: number; label: string }> = [];
+    today.setHours(0, 0, 0, 0);
+
+    let start: Date;
+    let end: Date;
+    if (selectedRange === 'last365') {
+      end = new Date(today);
+      start = new Date(today.getTime() - 364 * 86400000);
+    } else {
+      start = new Date(selectedRange, 0, 1);
+      end = new Date(selectedRange, 11, 31);
+    }
+
+    // Align start backward to Sunday (exact GitHub layout)
+    const gridStart = new Date(start);
+    gridStart.setDate(gridStart.getDate() - gridStart.getDay());
+    // Align end forward to Saturday so every week has 7 rows
+    const gridEnd = new Date(end);
+    gridEnd.setDate(gridEnd.getDate() + (6 - gridEnd.getDay()));
+
+    const cols: Array<Array<{ dateStr: string; count: number; label: string; inRange: boolean }>> = [];
+    const months: Array<{ colIndex: number; label: string }> = [];
+    let lastMonth = -1;
+    let totalInRange = 0;
+    let activeInRange = 0;
+
+    let cursor = new Date(gridStart);
+    let colIdx = 0;
+    while (cursor <= gridEnd) {
+      const col: Array<{ dateStr: string; count: number; label: string; inRange: boolean }> = [];
+      let monthForCol = -1;
       for (let d = 0; d < 7; d++) {
-        const yyyy = cursor.getFullYear();
-        const mm = String(cursor.getMonth() + 1).padStart(2, '0');
-        const dd = String(cursor.getDate()).padStart(2, '0');
-        const dateStr = `${yyyy}-${mm}-${dd}`;
-        const count = data?.days?.[dateStr] || 0;
-        const label = cursor.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-        col.push({ dateStr, count, label });
+        const inRange = cursor >= start && cursor <= end;
+        const dateStr = formatDateKey(cursor);
+        const count = inRange ? (data?.days?.[dateStr] || 0) : 0;
+        if (inRange && count > 0) {
+          totalInRange += count;
+          activeInRange += 1;
+        }
+        if (d === 0 && inRange) {
+          monthForCol = cursor.getMonth();
+        } else if (monthForCol === -1 && inRange && cursor.getDate() === 1) {
+          monthForCol = cursor.getMonth();
+        }
+        const label = cursor.toLocaleDateString('en-IN', {
+          weekday: 'short',
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+        });
+        col.push({ dateStr, count, label, inRange });
         cursor = new Date(cursor.getTime() + 86400000);
       }
+      if (monthForCol !== -1 && monthForCol !== lastMonth) {
+        // Avoid crowded label right next to previous month label
+        if (months.length === 0 || colIdx - months[months.length - 1].colIndex >= 3) {
+          months.push({ colIndex: colIdx, label: MONTHS_SHORT[monthForCol] });
+        }
+        lastMonth = monthForCol;
+      }
       cols.push(col);
+      colIdx += 1;
     }
-    return cols;
-  }, [data]);
 
-  const cellColor = (cnt: number) => {
-    if (cnt <= 0) return 'bg-slate-100 border-slate-200/70';
-    if (cnt === 1) return 'bg-emerald-200 border-emerald-300';
-    if (cnt <= 3) return 'bg-emerald-400 border-emerald-500';
-    if (cnt <= 6) return 'bg-emerald-600 border-emerald-700';
-    return 'bg-emerald-800 border-emerald-900';
+    return {
+      weeks: cols,
+      monthLabels: months,
+      rangeActivities: totalInRange,
+      rangeActiveDays: activeInRange,
+    };
+  }, [data, selectedRange]);
+
+  const cellClasses = (level: 0 | 1 | 2 | 3 | 4, inRange: boolean, isSelected: boolean) => {
+    if (!inRange) return 'opacity-0 pointer-events-none';
+    const ring = isSelected ? 'ring-2 ring-slate-900 ring-offset-1 z-10' : 'hover:ring-1 hover:ring-slate-500';
+    if (level === 0) return `bg-[#ebedf0] border-[#d0d7de]/70 ${ring}`;
+    if (level === 1) return `bg-[#9be9a8] border-[#80c98e] ${ring}`;
+    if (level === 2) return `bg-[#40c463] border-[#30a14e] ${ring}`;
+    if (level === 3) return `bg-[#30a14e] border-[#216e39] ${ring}`;
+    return `bg-[#216e39] border-[#164f28] ${ring}`;
   };
 
   if (!data) return null;
 
+  const years = data.availableYears && data.availableYears.length > 0 ? data.availableYears : [new Date().getFullYear()];
+  const selectedDayDetail = selectedDay ? data.details?.[selectedDay] : null;
+  const selectedDayCount = selectedDay ? (data.days?.[selectedDay] || 0) : 0;
+  const selectedDayPretty = selectedDay
+    ? new Date(`${selectedDay}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+    : '';
+
   return (
-    <div className="portal-card p-5 sm:p-6 space-y-4">
+    <div className="portal-card p-5 sm:p-6 space-y-4 w-full">
+      {/* GitHub-style Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
         <div>
           <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
             <CalendarDays className="w-4 h-4 text-emerald-600" />
-            <span>Study Consistency Heatmap</span>
+            <span>
+              {rangeActivities.toLocaleString()} study {rangeActivities === 1 ? 'activity' : 'activities'}{' '}
+              {selectedRange === 'last365' ? 'in the last year' : `in ${selectedRange}`}
+            </span>
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Daily mock tests, QOTD answers, topic drills, and mistake reviews over the last 6 months
+            Click any square to inspect that day&apos;s mock tests, topic drills, QOTD answers &amp; mistake reviews
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-slate-600">
-          <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200">
-            Active Days: <strong className="text-slate-900">{data.totalActiveDays}</strong>
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
+          <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-700">
+            Active: <strong className="text-slate-900">{rangeActiveDays}d</strong>
           </span>
           <span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 inline-flex items-center gap-1">
             <Flame className="w-3 h-3 text-amber-600" />
             Streak: <strong>{data.currentStreak}d</strong>
           </span>
-          <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200">
+          <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-700">
             Best: <strong className="text-slate-900">{data.longestStreak}d</strong>
           </span>
+          <div className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 p-0.5 ml-1">
+            <button
+              type="button"
+              onClick={() => { setSelectedRange('last365'); setSelectedDay(null); }}
+              className={`px-2 py-0.5 rounded text-[11px] font-semibold cursor-pointer ${
+                selectedRange === 'last365' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Last 12m
+            </button>
+            {years.slice(0, 3).map((yr) => (
+              <button
+                key={yr}
+                type="button"
+                onClick={() => { setSelectedRange(yr); setSelectedDay(null); }}
+                className={`px-2 py-0.5 rounded text-[11px] font-semibold cursor-pointer ${
+                  selectedRange === yr ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {yr}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
-      <div className="overflow-x-auto pb-1">
-        <div className="inline-flex gap-1 min-w-max">
-          {weeks.map((col, ci) => (
-            <div key={ci} className="flex flex-col gap-1">
-              {col.map((cell) => (
-                <div
-                  key={cell.dateStr}
-                  title={`${cell.label}: ${cell.count} ${cell.count === 1 ? 'activity' : 'activities'}`}
-                  className={`w-3.5 h-3.5 rounded-[3px] border ${cellColor(cell.count)}`}
-                />
+      {/* 100% Full-Width GitHub Grid */}
+      <div className="w-full overflow-x-auto pb-1">
+        <div className="w-full min-w-[680px]">
+          {/* Month Headers Row */}
+          <div className="flex items-end mb-1.5">
+            <div className="w-8 shrink-0" />
+            <div
+              className="flex-1 grid gap-[3px] relative h-4"
+              style={{ gridTemplateColumns: `repeat(${weeks.length}, minmax(0, 1fr))` }}
+            >
+              {monthLabels.map((m) => (
+                <span
+                  key={`${m.label}-${m.colIndex}`}
+                  style={{ gridColumnStart: m.colIndex + 1 }}
+                  className="text-[10.5px] font-medium text-slate-500 whitespace-nowrap leading-none"
+                >
+                  {m.label}
+                </span>
               ))}
             </div>
-          ))}
+          </div>
+
+          {/* Weekday Labels + 53-Column Square Matrix */}
+          <div className="flex items-stretch">
+            <div className="w-8 shrink-0 grid grid-rows-7 gap-[3px] text-[10px] text-slate-500 pr-1.5 select-none">
+              <span />
+              <span className="flex items-center">Mon</span>
+              <span />
+              <span className="flex items-center">Wed</span>
+              <span />
+              <span className="flex items-center">Fri</span>
+              <span />
+            </div>
+
+            <div
+              className="flex-1 grid gap-[3px]"
+              style={{ gridTemplateColumns: `repeat(${weeks.length}, minmax(0, 1fr))` }}
+            >
+              {weeks.map((col, ci) => (
+                <div key={ci} className="grid grid-rows-7 gap-[3px]">
+                  {col.map((cell) => {
+                    const level = getLevel(cell.count);
+                    const isSel = selectedDay === cell.dateStr;
+                    return (
+                      <button
+                        key={cell.dateStr}
+                        type="button"
+                        disabled={!cell.inRange}
+                        data-heatmap-cell={cell.inRange ? String(level) : undefined}
+                        onClick={() => cell.inRange && setSelectedDay(isSel ? null : cell.dateStr)}
+                        title={
+                          cell.inRange
+                            ? `${cell.count === 0 ? 'No study activity' : `${cell.count} study ${cell.count === 1 ? 'activity' : 'activities'}`} on ${cell.label}`
+                            : undefined
+                        }
+                        aria-label={`${cell.label}: ${cell.count} activities`}
+                        className={`w-full aspect-square rounded-[2px] border transition-transform cursor-pointer ${cellClasses(level, cell.inRange, isSel)}`}
+                      />
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       </div>
 
-      <div className="flex items-center justify-between text-[11px] text-slate-500">
-        <span className="font-mono">{data.totalActivities} total recorded study actions</span>
+      {/* Footer Legend */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+        <span className="font-mono">
+          {data.totalActivities.toLocaleString()} lifetime study actions · {data.totalActiveDays} active days
+        </span>
         <div className="flex items-center gap-1.5">
           <span>Less</span>
-          <span className="w-3 h-3 rounded-[2px] bg-slate-100 border border-slate-200" />
-          <span className="w-3 h-3 rounded-[2px] bg-emerald-200 border border-emerald-300" />
-          <span className="w-3 h-3 rounded-[2px] bg-emerald-400 border border-emerald-500" />
-          <span className="w-3 h-3 rounded-[2px] bg-emerald-600 border border-emerald-700" />
-          <span className="w-3 h-3 rounded-[2px] bg-emerald-800 border border-emerald-900" />
+          {[0, 1, 2, 3, 4].map((lvl) => (
+            <span
+              key={lvl}
+              data-heatmap-cell={String(lvl)}
+              className={`w-3 h-3 rounded-[2px] border inline-block ${cellClasses(lvl as 0 | 1 | 2 | 3 | 4, true, false)}`}
+            />
+          ))}
           <span>More</span>
         </div>
       </div>
+
+      {/* Clickable Day Breakdown Panel (Exact GitHub Contribution Activity Drawer) */}
+      {selectedDay && (
+        <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-xs font-bold text-slate-900">{selectedDayPretty}</h3>
+              <p className="text-[11px] text-slate-500">
+                {selectedDayCount === 0
+                  ? 'No recorded study activity on this date.'
+                  : `${selectedDayCount} total ${selectedDayCount === 1 ? 'activity' : 'activities'} recorded`}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedDay(null)}
+              className="p-1 rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-200/70 cursor-pointer"
+              aria-label="Close day activity details"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {selectedDayDetail && selectedDayCount > 0 && (
+            <>
+              <div className="flex flex-wrap gap-2 text-[11px] font-mono">
+                {selectedDayDetail.exams > 0 && (
+                  <span className="px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-blue-800">
+                    Mock Tests: <strong>{selectedDayDetail.exams}</strong>
+                  </span>
+                )}
+                {selectedDayDetail.topicDrills > 0 && (
+                  <span className="px-2 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-800">
+                    Topic Drills: <strong>{selectedDayDetail.topicDrills}</strong>
+                  </span>
+                )}
+                {selectedDayDetail.qotd > 0 && (
+                  <span className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800">
+                    QOTD: <strong>{selectedDayDetail.qotd}</strong>
+                  </span>
+                )}
+                {selectedDayDetail.mistakes > 0 && (
+                  <span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800">
+                    Mistake Reviews: <strong>{selectedDayDetail.mistakes}</strong>
+                  </span>
+                )}
+              </div>
+
+              {selectedDayDetail.items.length > 0 && (
+                <div className="divide-y divide-slate-200/70 border border-slate-200 rounded-lg bg-white overflow-hidden">
+                  {selectedDayDetail.items.map((item, idx) => (
+                    <div key={idx} className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-2 min-w-0">
+                        {item.type === 'exam' && <FileText className="w-3.5 h-3.5 text-blue-600 shrink-0" />}
+                        {item.type === 'topic_drill' && <Target className="w-3.5 h-3.5 text-indigo-600 shrink-0" />}
+                        {item.type === 'qotd' && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />}
+                        {item.type === 'mistake_review' && <RotateCcw className="w-3.5 h-3.5 text-amber-600 shrink-0" />}
+                        <span className="font-medium text-slate-800 truncate">{item.title}</span>
+                      </div>
+                      {item.meta && (
+                        <span className="font-mono text-[11px] font-semibold text-slate-600 shrink-0">
+                          {item.meta}
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 };
+
+function matchesUnitTag(subtopicStr: string, unit: SyllabusUnitDef): boolean {
+  const lower = String(subtopicStr || '').trim().toLowerCase();
+  if (!lower) return false;
+  if (Array.isArray(unit.tags) && unit.tags.some((t) => String(t).trim().toLowerCase() === lower)) {
+    return true;
+  }
+  if (Array.isArray(unit.keywords) && unit.keywords.some((kw) => {
+    const k = String(kw || '').trim().toLowerCase();
+    if (!k) return false;
+    if (k.length <= 3) return lower === k || lower.split(/[\s/&,-]+/).includes(k);
+    return lower.includes(k);
+  })) {
+    return true;
+  }
+  return false;
+}
 
 export const SyllabusMasteryTracker: React.FC<{
   subtopicTimeStats: SubtopicTimeItem[];
   subtopicWeakStats: SubtopicWeakItem[];
 }> = ({ subtopicTimeStats, subtopicWeakStats }) => {
-  const [presetKey, setPresetKey] = useState<string>('ugc_net_lis');
+  const [presets, setPresets] = useState<SyllabusPresetDef[]>([]);
+  const [presetKey, setPresetKey] = useState<string>('');
 
-  const computedUnits = useMemo(() => {
-    if (presetKey === 'dynamic') {
-      return subtopicTimeStats.slice(0, 12).map((s, idx) => ({
-        id: `dyn_${idx}`,
-        code: `#${idx + 1}`,
-        title: s.subtopic,
-        questionsPracticed: s.questionCount,
-        accuracyPct: s.accuracyPct,
-        avgSeconds: s.avgSeconds,
-        activeWeak: subtopicWeakStats.find((w) => w.tag.toLowerCase() === s.subtopic.toLowerCase())?.activeCount || 0,
-      }));
+  useEffect(() => {
+    let active = true;
+    fetch('/api/syllabus-presets')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (active && Array.isArray(d?.presets) && d.presets.length > 0) {
+          setPresets(d.presets);
+          setPresetKey((prev) => prev || d.presets[0].id);
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  const { computedUnits, unmappedPracticedCount } = useMemo(() => {
+    if (presetKey === 'dynamic' || presets.length === 0) {
+      return {
+        computedUnits: subtopicTimeStats.slice(0, 12).map((s, idx) => ({
+          id: `dyn_${idx}`,
+          code: `#${idx + 1}`,
+          title: s.subtopic,
+          questionsPracticed: s.questionCount,
+          accuracyPct: s.accuracyPct,
+          avgSeconds: s.avgSeconds,
+          activeWeak: subtopicWeakStats.find((w) => w.tag.toLowerCase() === s.subtopic.toLowerCase())?.activeCount || 0,
+        })),
+        unmappedPracticedCount: 0,
+      };
     }
 
-    const preset = SYLLABUS_PRESETS[presetKey] || SYLLABUS_PRESETS.ugc_net_lis;
-    return preset.units.map((u) => {
+    const activePreset = presets.find((p) => p.id === presetKey) || presets[0];
+    const matchedSubtopicsAny = new Set<string>();
+
+    const units = activePreset.units.map((u) => {
       let qCount = 0;
       let correct = 0;
       let wrong = 0;
@@ -212,8 +454,8 @@ export const SyllabusMasteryTracker: React.FC<{
       let activeWeak = 0;
 
       for (const st of subtopicTimeStats) {
-        const lower = st.subtopic.toLowerCase();
-        if (u.keywords.some((kw) => lower.includes(kw))) {
+        if (matchesUnitTag(st.subtopic, u)) {
+          matchedSubtopicsAny.add(st.subtopic.toLowerCase());
           qCount += st.questionCount;
           correct += st.correctCount;
           wrong += st.wrongCount;
@@ -221,8 +463,7 @@ export const SyllabusMasteryTracker: React.FC<{
         }
       }
       for (const wk of subtopicWeakStats) {
-        const lower = wk.tag.toLowerCase();
-        if (u.keywords.some((kw) => lower.includes(kw))) {
+        if (matchesUnitTag(wk.tag, u)) {
           activeWeak += wk.activeCount;
         }
       }
@@ -240,7 +481,10 @@ export const SyllabusMasteryTracker: React.FC<{
         activeWeak,
       };
     });
-  }, [presetKey, subtopicTimeStats, subtopicWeakStats]);
+
+    const unmapped = subtopicTimeStats.filter((st) => !matchedSubtopicsAny.has(st.subtopic.toLowerCase())).length;
+    return { computedUnits: units, unmappedPracticedCount: unmapped };
+  }, [presetKey, presets, subtopicTimeStats, subtopicWeakStats]);
 
   const coveredCount = computedUnits.filter((u) => u.questionsPracticed > 0).length;
   const overallAvg = coveredCount > 0
@@ -259,19 +503,19 @@ export const SyllabusMasteryTracker: React.FC<{
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Maps your tagged exam performance &amp; mistakes across official syllabus units
+            Maps your tagged exam performance &amp; mistakes across admin-curated exam syllabus units
           </p>
         </div>
 
         <select
-          value={presetKey}
+          value={presetKey || 'dynamic'}
           onChange={(e) => setPresetKey(e.target.value)}
           aria-label="Select exam syllabus"
           className="px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-800 cursor-pointer shrink-0"
         >
-          <option value="ugc_net_lis">UGC NET Paper 2 — LIS (10 Units)</option>
-          <option value="ugc_net_p1">UGC NET Paper 1 — Aptitude (10 Units)</option>
-          <option value="kvs_nvs_dsssb">KVS / NVS / DSSSB Librarian (6 Modules)</option>
+          {presets.map((p) => (
+            <option key={p.id} value={p.id}>{p.label}</option>
+          ))}
           <option value="dynamic">All Practiced Subtopics (Dynamic)</option>
         </select>
       </div>
@@ -334,6 +578,20 @@ export const SyllabusMasteryTracker: React.FC<{
           );
         })}
       </div>
+
+      {unmappedPracticedCount > 0 && presetKey !== 'dynamic' && (
+        <p className="text-[11px] text-slate-500">
+          Note: {unmappedPracticedCount} additional practiced subtopics fall outside this exam&apos;s mapped units — switch to{' '}
+          <button
+            type="button"
+            onClick={() => setPresetKey('dynamic')}
+            className="text-blue-700 font-semibold hover:underline cursor-pointer"
+          >
+            All Practiced Subtopics
+          </button>{' '}
+          to view them.
+        </p>
+      )}
     </div>
   );
 };

@@ -742,6 +742,7 @@ export const AiStudioManager: React.FC = () => {
             {([
               { key: 'enabled', label: 'Master Switch: Enable Evalnium AI Suite' },
               { key: 'topicPracticeBankOnlyDefault', label: 'Topic Practice: Default to "Uploaded Bank Only" (₹0 Cost)' },
+              { key: 'exemptBankOnlyPyqFromLimit', label: 'PYQ Weightage Drills: Exempt Bank-Only PYQ drills from Daily Topic Limit (₹0 AI Cost)' },
               { key: 'enableMockInterview', label: 'Student: AI Mock Interview Simulator' },
               { key: 'allowMockInterviewReEval', label: 'Mock Interview: Allow Answer Re-Evaluation (Off saves AI credits)' },
               { key: 'enableMockInterviewWebSearch', label: 'Mock Interview: Live Google Search Grounding (Authentic Institute Info)' },

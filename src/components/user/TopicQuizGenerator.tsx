@@ -50,6 +50,7 @@ interface TopicQuizPayload {
 interface TopicQuizMeta {
   maxQuestions: number;
   bankOnlyDefault: boolean;
+  exemptBankOnlyPyqFromLimit?: boolean;
   dailyLimit: number;
   minFullExamsRequired: number;
   usedToday: number;
@@ -307,11 +308,12 @@ export const TopicQuizGenerator: React.FC<{
     setError(null);
     setSyncedMistakesCount(null);
     try {
+      const effectiveBankOnly = sourceTag === 'pyq_weightage' ? true : bankOnly;
       const res = await fetch('/api/ai/topic-quiz', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ topic: targetTopic, count, bankOnly }),
+        body: JSON.stringify({ topic: targetTopic, count, bankOnly: effectiveBankOnly, source: sourceTag }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || 'Could not build topic practice quiz.');
@@ -530,7 +532,16 @@ export const TopicQuizGenerator: React.FC<{
                   )}
                 </h3>
                 <p className="text-[11px] text-slate-500">
-                  Click any high-weightage LIS subtopic below to start a focused practice drill.
+                  Click any high-weightage LIS subtopic below to start a focused Bank-Only practice drill.
+                  {currentUser && meta && (
+                    <span className="ml-1.5 font-mono font-semibold text-slate-700">
+                      {isLockedByMinExams
+                        ? `· Locked (${meta.completedFullExams}/${meta.minFullExamsRequired} full exams)`
+                        : meta.exemptBankOnlyPyqFromLimit
+                          ? '· Unlimited Bank Drills (₹0 AI)'
+                          : `· ${meta.remainingToday}/${meta.dailyLimit} drills left today`}
+                    </span>
+                  )}
                 </p>
               </div>
               <div className="relative">
@@ -559,7 +570,7 @@ export const TopicQuizGenerator: React.FC<{
                       <button
                         key={st.subtopic}
                         type="button"
-                        disabled={loading || isLockedByMinExams || isDailyLimitHit}
+                        disabled={loading || isLockedByMinExams || (isDailyLimitHit && !meta?.exemptBankOnlyPyqFromLimit)}
                         onClick={() => launchTopicQuiz(st.subtopic, 'pyq_weightage')}
                         className="p-2.5 rounded-lg bg-white hover:bg-blue-50/70 border border-slate-200 hover:border-blue-300 text-left space-y-1.5 transition-colors cursor-pointer disabled:opacity-50"
                       >
