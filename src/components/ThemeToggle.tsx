@@ -54,7 +54,7 @@ export const ThemeToggle: React.FC = () => {
     <button
       type="button"
       onClick={cycleMode}
-      className="p-2 sm:px-2.5 sm:py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-900 transition-colors cursor-pointer inline-flex items-center gap-1.5 text-xs font-semibold shrink-0 whitespace-nowrap"
+      className="p-2 2xl:px-2.5 2xl:py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-900 transition-colors cursor-pointer inline-flex items-center gap-1.5 text-xs font-semibold shrink-0 whitespace-nowrap"
       title={`Reading Theme: ${label} (Click to switch Light / Sepia / Dark / No-AI Retro)`}
       aria-label={`Switch reading theme (current: ${label})`}
     >
@@ -67,7 +67,7 @@ export const ThemeToggle: React.FC = () => {
       ) : (
         <Terminal className="w-4 h-4 text-slate-900" />
       )}
-      <span className="hidden xl:inline">{label}</span>
+      <span className="hidden 2xl:inline">{label}</span>
     </button>
   );
 };

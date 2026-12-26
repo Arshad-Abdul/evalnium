@@ -275,16 +275,17 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Right: Utility Controls, Account Menu, Mobile Drawer Trigger */}
           <div className="flex items-center gap-2 shrink-0">
-            {/* Desktop Exit Admin shortcut when logged in purely as Admin */}
+            {/* Desktop Exit Admin shortcut when logged in purely as Admin (compact icon to prevent navbar crowding) */}
             {!currentUser && isAdminAuthenticated && (
               <button
                 type="button"
                 onClick={onAdminLogout}
-                className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                title="Lock Admin Studio"
+                className="hidden sm:flex items-center justify-center gap-1.5 p-2 2xl:px-2.5 2xl:py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                title="Exit Admin Studio"
+                aria-label="Exit Admin Studio"
               >
-                <LogOut className="w-3.5 h-3.5 shrink-0" />
-                <span>Exit Admin</span>
+                <LogOut className="w-4 h-4 shrink-0" />
+                <span className="hidden 2xl:inline">Exit Admin</span>
               </button>
             )}
 
@@ -292,12 +293,12 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={() => window.dispatchEvent(new CustomEvent('evalnium:open-quick-search'))}
-              className="p-2 sm:px-2.5 sm:py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-900 transition-colors cursor-pointer inline-flex items-center gap-1.5 text-xs font-semibold"
+              className="p-2 2xl:px-2.5 2xl:py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-900 transition-colors cursor-pointer inline-flex items-center gap-1.5 text-xs font-semibold shrink-0"
               title="Quick Search (Ctrl+K)"
               aria-label="Open Quick Search"
             >
               <Search className="w-4 h-4" />
-              <kbd className="hidden xl:inline-block px-1 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-mono text-slate-500">
+              <kbd className="hidden 2xl:inline-block px-1 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-mono text-slate-500">
                 Ctrl K
               </kbd>
             </button>
