@@ -26,68 +26,58 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigateToCatalog }) => 
 
   return (
     <div className="w-full space-y-5 pb-10 animate-in fade-in duration-150">
-      {/* Unified Header Card */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <button
-            type="button"
-            onClick={onNavigateToCatalog}
-            className="w-8 h-8 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-900 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-            aria-label="Return to Examination Catalog"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-          <div className="min-w-0">
-            <h1 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight truncate">
-              About Evalnium
-            </h1>
-            <p className="hidden sm:block text-xs text-slate-500">
-              Free Mock Test &amp; Study Portal for Library &amp; Information Science
-            </p>
-          </div>
+      {/* Unified Editorial Masthead */}
+      <header className="pb-3.5 sm:pb-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div className="min-w-0 space-y-1">
+          <h1 className="text-xl sm:text-[24px] font-bold text-slate-900 tracking-tight">
+            About Evalnium
+          </h1>
+          <p className="hidden sm:block text-[13.5px] text-slate-500">
+            Free Mock Test &amp; Study Portal for Library &amp; Information Science
+          </p>
         </div>
 
         <nav
           aria-label="About page sections"
-          className="flex items-center gap-1.5 overflow-x-auto no-scrollbar text-xs font-medium text-slate-600 shrink-0"
+          className="flex items-center gap-1.5 overflow-x-auto no-scrollbar text-xs font-semibold text-slate-600 shrink-0"
         >
           <button
             type="button"
             onClick={() => scrollTo(modesRef)}
-            className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-white hover:text-indigo-600 transition-colors cursor-pointer whitespace-nowrap"
+            className="px-3 py-1.5 rounded-full border border-slate-200 bg-white hover:border-blue-300 hover:text-blue-700 transition-colors cursor-pointer whitespace-nowrap"
           >
             Exam Modes
           </button>
           <button
             type="button"
             onClick={() => scrollTo(scoringRef)}
-            className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-white hover:text-indigo-600 transition-colors cursor-pointer whitespace-nowrap"
+            className="px-3 py-1.5 rounded-full border border-slate-200 bg-white hover:border-blue-300 hover:text-blue-700 transition-colors cursor-pointer whitespace-nowrap"
           >
             Scoring
           </button>
           <button
             type="button"
             onClick={() => scrollTo(formatsRef)}
-            className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-white hover:text-indigo-600 transition-colors cursor-pointer whitespace-nowrap"
+            className="px-3 py-1.5 rounded-full border border-slate-200 bg-white hover:border-blue-300 hover:text-blue-700 transition-colors cursor-pointer whitespace-nowrap"
           >
             Formats
           </button>
           <button
             type="button"
             onClick={() => scrollTo(fairPlayRef)}
-            className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-white hover:text-indigo-600 transition-colors cursor-pointer whitespace-nowrap"
+            className="px-3 py-1.5 rounded-full border border-slate-200 bg-white hover:border-blue-300 hover:text-blue-700 transition-colors cursor-pointer whitespace-nowrap"
           >
             Fair Play
           </button>
           <button
             type="button"
             onClick={() => scrollTo(contributeRef)}
-            className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-white hover:text-indigo-600 transition-colors cursor-pointer whitespace-nowrap"
+            className="px-3 py-1.5 rounded-full border border-slate-200 bg-white hover:border-blue-300 hover:text-blue-700 transition-colors cursor-pointer whitespace-nowrap"
           >
             Contribute
           </button>
         </nav>
-      </div>
+      </header>
 
       {/* Overview, Exam Scope & Built By */}
       <section className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-6">

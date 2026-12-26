@@ -142,35 +142,22 @@ export const LegalPolicyPage: React.FC<LegalPolicyPageProps> = ({
 
   return (
     <div className="space-y-5">
-      <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <button
-            type="button"
-            onClick={onNavigateToCatalog}
-            className="w-8 h-8 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-900 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-            aria-label="Back to Examination Catalog"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-          <div className="w-9 h-9 rounded-lg bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 shrink-0">
-            {isTerms ? <FileText className="w-4 h-4" /> : <ShieldCheck className="w-4 h-4" />}
-          </div>
-          <div className="min-w-0">
-            <h1 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight truncate">
-              {isTerms ? 'Terms & Conditions' : 'Privacy Policy'}
-            </h1>
-            <p className="text-xs text-slate-500">
-              Evalnium LIS Practice Portal · Updated 2026
-            </p>
-          </div>
+      <header className="pb-3.5 sm:pb-4 border-b border-slate-200 flex items-end justify-between gap-3">
+        <div className="min-w-0 space-y-1">
+          <h1 className="text-xl sm:text-[24px] font-bold text-slate-900 tracking-tight">
+            {isTerms ? 'Terms & Conditions' : 'Privacy Policy'}
+          </h1>
+          <p className="text-xs text-slate-500">
+            Evalnium LIS Practice Portal · Updated 2026
+          </p>
         </div>
 
-        <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-1 self-start sm:self-auto">
+        <nav aria-label="Legal documents" className="flex items-center gap-5 text-[13.5px] font-semibold shrink-0 -mb-[15px] sm:-mb-[17px]">
           <a
             href="/terms"
             onClick={(e) => { e.preventDefault(); onSwitchDoc('terms'); }}
-            className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
-              isTerms ? 'bg-white text-indigo-600 shadow-2xs border border-slate-200/80' : 'text-slate-600 hover:text-slate-900'
+            className={`pb-3 border-b-2 transition-colors ${
+              isTerms ? 'border-blue-700 text-blue-700' : 'border-transparent text-slate-500 hover:text-slate-900'
             }`}
           >
             Terms
@@ -178,14 +165,14 @@ export const LegalPolicyPage: React.FC<LegalPolicyPageProps> = ({
           <a
             href="/privacy"
             onClick={(e) => { e.preventDefault(); onSwitchDoc('privacy'); }}
-            className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
-              !isTerms ? 'bg-white text-indigo-600 shadow-2xs border border-slate-200/80' : 'text-slate-600 hover:text-slate-900'
+            className={`pb-3 border-b-2 transition-colors ${
+              !isTerms ? 'border-blue-700 text-blue-700' : 'border-transparent text-slate-500 hover:text-slate-900'
             }`}
           >
             Privacy
           </a>
-        </div>
-      </div>
+        </nav>
+      </header>
 
       <article className="bg-white border border-slate-200 rounded-xl p-4 sm:p-7 space-y-5 text-[13.5px] text-slate-700 leading-relaxed">
         <LegalPolicyBody isTerms={isTerms} />

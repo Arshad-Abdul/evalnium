@@ -1075,8 +1075,8 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
             onClick={() => handleSelectStatus('active')}
             className={`pb-3 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
               statusMode === 'active'
-                ? 'border-slate-900 text-slate-900'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
+                ? 'border-blue-700 text-blue-700'
+                : 'border-transparent text-slate-500 hover:text-slate-900'
             }`}
           >
             Active <span className="ml-1 font-mono text-[11px] text-slate-400">{activeJobsCount}</span>
@@ -1103,8 +1103,8 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
               onClick={() => handleSelectStatus(statusMode === 'saved' ? 'active' : 'saved')}
               className={`pb-3 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
                 statusMode === 'saved'
-                  ? 'border-slate-900 text-slate-900'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
+                  ? 'border-blue-700 text-blue-700'
+                  : 'border-transparent text-slate-500 hover:text-slate-900'
               }`}
             >
               Saved <span className="ml-1 font-mono text-[11px] text-slate-400">{savedValidCount}</span>
@@ -1116,8 +1116,8 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
               onClick={() => handleSelectStatus(statusMode === 'expired' ? 'active' : 'expired')}
               className={`pb-3 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
                 statusMode === 'expired'
-                  ? 'border-slate-900 text-slate-900'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
+                  ? 'border-blue-700 text-blue-700'
+                  : 'border-transparent text-slate-500 hover:text-slate-900'
               }`}
             >
               Archive <span className="ml-1 font-mono text-[11px] text-slate-400">{expiredJobsCount}</span>

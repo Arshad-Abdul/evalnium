@@ -327,27 +327,27 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
     <div className="space-y-5 sm:space-y-6">
       {/* Clean Workspace Greeting */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5">
+        <div className="flex items-center gap-3">
           {currentUser?.avatarUrl ? (
             <img
               src={currentUser.avatarUrl}
               alt=""
-              className="w-11 h-11 rounded-xl object-cover border border-slate-200 shadow-2xs shrink-0"
+              className="w-10 h-10 sm:w-11 sm:h-11 rounded-full object-cover border border-slate-200 shrink-0"
             />
           ) : (
-            <div className="w-11 h-11 rounded-xl bg-slate-900 text-white font-bold text-lg flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-blue-700 text-white font-bold text-base sm:text-lg flex items-center justify-center shrink-0">
               {currentUser?.name ? currentUser.name.charAt(0).toUpperCase() : 'U'}
             </div>
           )}
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-              Welcome back, {currentUser?.name || 'Candidate'}
+          <div className="min-w-0">
+            <h1 className="text-lg sm:text-2xl font-bold text-slate-900 tracking-tight truncate">
+              {currentUser?.name || 'Candidate'}
             </h1>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 mt-0.5">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[12.5px] text-slate-500 mt-0.5">
               {currentUser?.targetExam ? (
                 <span>Target: <strong className="font-semibold text-slate-700">{currentUser.targetExam}</strong></span>
               ) : (
-                <span>Performance overview & recent attempts</span>
+                <span>Performance overview &amp; study hub</span>
               )}
               {currentStreak > 0 && (
                 <>
@@ -359,11 +359,11 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setShowEditProfileModal(true)}
-            className="px-3.5 py-2.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
+            className="px-3 py-2 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             title="Edit Profile, Photo & Target Exam"
           >
             <User className="w-3.5 h-3.5 text-slate-500" />
@@ -372,7 +372,7 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
           <button
             type="button"
             onClick={onNavigateToCatalog}
-            className="px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-2xs"
+            className="hidden sm:flex px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-semibold text-xs items-center justify-center gap-1.5 transition-colors cursor-pointer"
           >
             <Play className="w-3.5 h-3.5 fill-white" />
             <span>Browse Exams</span>
@@ -380,8 +380,8 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
         </div>
       </div>
 
-      {/* Unified Study Hub Navigation Tabs — Clean X.com / LinkedIn single-row underline bar on mobile & desktop */}
-      <nav aria-label="Study Hub sections" className="flex items-center gap-1 sm:gap-6 overflow-x-auto no-scrollbar border-b border-slate-200 -mx-1 px-1 text-[13px] font-semibold">
+      {/* Unified Study Hub Navigation Tabs — Clean X.com / LinkedIn Evalnium Blue underline bar */}
+      <nav aria-label="Study Hub sections" className="flex items-center gap-1 sm:gap-6 overflow-x-auto no-scrollbar border-b border-slate-200 -mx-1 px-1 text-[13.5px] font-semibold">
         {([
           { id: 'overview', label: 'Performance & AI Plan', shortLabel: 'Overview' },
           { id: 'mistakes', label: 'Mistake Notebook', shortLabel: 'Mistakes' },
@@ -395,8 +395,8 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
             onClick={() => handleSelectHubTab(tab.id)}
             className={`px-3 py-2.5 sm:px-0 sm:pt-0 sm:pb-3 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               hubTab === tab.id
-                ? 'text-slate-900 border-slate-900 font-bold'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
+                ? 'text-blue-700 border-blue-700 font-semibold'
+                : 'border-transparent text-slate-500 hover:text-slate-900'
             }`}
           >
             <span className="sm:hidden">{tab.shortLabel}</span>

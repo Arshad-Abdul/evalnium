@@ -35,7 +35,7 @@ import { HeaderAdBanner } from './components/home/HeaderAdBanner';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { CookieConsentBanner } from './components/common/CookieConsentBanner';
 import { QuickSearchPalette } from './components/common/QuickSearchPalette';
-import { BookOpen, LayoutDashboard, Briefcase, MessageSquare, Bookmark } from 'lucide-react';
+import { BookOpen, LayoutDashboard, Briefcase, MessageSquare, Library } from 'lucide-react';
 import { parseISTDateMs } from './utils/countdown';
 import { seedBannerSlot } from './utils/bannerFeed';
 import { lazyWithRetry } from './utils/lazyWithRetry';
@@ -1589,11 +1589,11 @@ function MainAppContent() {
       )}
 
       {!isExamRunning && (
-        <footer className="bg-white border-t border-slate-200 pt-6 pb-24 md:pt-8 md:pb-12 text-slate-500">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
-            <div className="grid grid-cols-2 lg:grid-cols-12 gap-x-6 gap-y-6 lg:gap-8">
+        <footer className="bg-white border-t border-slate-200 pt-5 pb-20 md:pt-8 md:pb-12 text-slate-500">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-5 md:space-y-6">
+            <div className="grid grid-cols-2 lg:grid-cols-12 gap-x-6 gap-y-5 lg:gap-8">
               {/* Column 1: Brand, Live Status & Community Actions */}
-              <div className="col-span-2 lg:col-span-5 min-w-0 space-y-3 pb-5 border-b border-slate-100 lg:pb-0 lg:border-b-0">
+              <div className="col-span-2 lg:col-span-5 min-w-0 space-y-2.5 md:space-y-3 pb-4 border-b border-slate-100 lg:pb-0 lg:border-b-0">
                 <div className="flex flex-wrap items-center justify-between sm:justify-start gap-x-3 gap-y-2">
                   <a
                     href="/"
@@ -1610,7 +1610,7 @@ function MainAppContent() {
                     <span>{totalVisitors ? totalVisitors.toLocaleString() : '—'} visits</span>
                   </span>
                 </div>
-                <p className="text-xs text-slate-500 leading-relaxed max-w-md">
+                <p className="hidden md:block text-xs text-slate-500 leading-relaxed max-w-md">
                   Free NTA-Style CBT Mock Tests, Mistake Notebook, Study Resources &amp; Librarian Job Alerts for UGC NET, KVS/NVS, DSSSB &amp; State SET.
                 </p>
                 <div className="flex flex-wrap gap-2 pt-0.5">
@@ -1618,19 +1618,19 @@ function MainAppContent() {
                     href="https://forms.gle/VCGQKcT5yAuYNkrg6"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200/80 hover:bg-indigo-100 text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-700 border border-blue-200/80 hover:bg-blue-100 text-[11.5px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <span>Submit Papers</span>
-                    <span aria-hidden="true" className="text-indigo-400">↗</span>
+                    <span aria-hidden="true" className="text-blue-400">↗</span>
                   </a>
                   <a
                     href="https://forms.gle/r1K6pgTie8TaiyYG8"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200/80 hover:bg-emerald-100 text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200/70 text-[11.5px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
                   >
-                    <span>Platform Feedback</span>
-                    <span aria-hidden="true" className="text-emerald-500">↗</span>
+                    <span>Feedback</span>
+                    <span aria-hidden="true" className="text-slate-400">↗</span>
                   </a>
                 </div>
               </div>
@@ -1782,7 +1782,7 @@ function MainAppContent() {
         }}
       />
 
-      {/* Mobile App-Style Bottom Navigation Bar (Auto-hidden during active CBT exams & Admin) */}
+      {/* Mobile App-Style Bottom Navigation Bar — LinkedIn/Instagram 20px icons + Evalnium Blue active indicator */}
       {!isExamRunning && activeTab !== 'admin' && (
         <nav
           aria-label="Mobile quick navigation"
@@ -1791,23 +1791,16 @@ function MainAppContent() {
           <div className="grid grid-cols-5 h-14">
             {[
               { id: 'user' as const, label: 'Exams', icon: BookOpen, active: activeTab === 'user' },
-              { id: 'dashboard' as const, label: 'Dashboard', icon: LayoutDashboard, active: activeTab === 'dashboard' && dashboardInitialTab !== 'saved' },
+              { id: 'dashboard' as const, label: 'Dashboard', icon: LayoutDashboard, active: activeTab === 'dashboard' || activeTab === 'saved' },
               { id: 'jobs' as const, label: 'Jobs', icon: Briefcase, active: activeTab === 'jobs' },
+              { id: 'resources' as const, label: 'Resources', icon: Library, active: activeTab === 'resources' },
               { id: 'doubts' as const, label: 'Doubts', icon: MessageSquare, active: activeTab === 'doubts' },
-              { id: 'saved' as const, label: 'Saved', icon: Bookmark, active: activeTab === 'saved' || (activeTab === 'dashboard' && dashboardInitialTab === 'saved') },
             ].map((item) => (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => {
-                  if (item.id === 'saved') {
-                    if (currentUser) {
-                      setDashboardInitialTab('saved');
-                      handleTabChange('dashboard', false, { scrollToTop: true });
-                    } else {
-                      setShowAuthModal(true);
-                    }
-                  } else if (item.id === 'dashboard') {
+                  if (item.id === 'dashboard') {
                     if (currentUser) {
                       setDashboardInitialTab('overview');
                       handleTabChange('dashboard', false, { scrollToTop: true });
@@ -1818,11 +1811,14 @@ function MainAppContent() {
                     handleTabChange(item.id, false, { scrollToTop: true });
                   }
                 }}
-                className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors cursor-pointer ${
+                className={`relative flex flex-col items-center justify-center gap-0.5 text-[10.5px] font-semibold transition-colors cursor-pointer ${
                   item.active ? 'text-blue-700' : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
-                <item.icon className={`w-4 h-4 ${item.active ? 'stroke-[2.4]' : ''}`} />
+                {item.active && (
+                  <span className="absolute top-0 inset-x-4 h-0.5 rounded-b-full bg-blue-700" />
+                )}
+                <item.icon className={`w-5 h-5 ${item.active ? 'stroke-[2.25]' : 'stroke-[1.8]'}`} />
                 <span>{item.label}</span>
               </button>
             ))}

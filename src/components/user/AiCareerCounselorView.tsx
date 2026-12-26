@@ -129,6 +129,7 @@ export const AiCareerCounselorView: React.FC<{
   const [targetJobId, setTargetJobId] = useState<string>('');
   const [language, setLanguage] = useState<'en' | 'hi'>('en');
   const [question, setQuestion] = useState('');
+  const [showProfileForm, setShowProfileForm] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(true);
@@ -347,14 +348,14 @@ export const AiCareerCounselorView: React.FC<{
             <button
               type="button"
               onClick={() => setLanguage('en')}
-              className={`px-3 py-1.5 cursor-pointer ${language === 'en' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'}`}
+              className={`px-3 py-1.5 cursor-pointer ${language === 'en' ? 'bg-blue-700 text-white' : 'text-slate-600 hover:text-slate-900'}`}
             >
               English
             </button>
             <button
               type="button"
               onClick={() => setLanguage('hi')}
-              className={`px-3 py-1.5 cursor-pointer ${language === 'hi' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'}`}
+              className={`px-3 py-1.5 cursor-pointer ${language === 'hi' ? 'bg-blue-700 text-white' : 'text-slate-600 hover:text-slate-900'}`}
             >
               हिंदी
             </button>
@@ -370,6 +371,44 @@ export const AiCareerCounselorView: React.FC<{
           </div>
         )}
 
+        {/* Progressive Disclosure: Compact Saved Profile Bar (tap to expand all 11 fields) */}
+        <div className="rounded-lg bg-slate-50 border border-slate-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-slate-700 min-w-0">
+            <span className="font-semibold text-slate-900">{isCustomDegree && customDegreeInput ? customDegreeInput : degree}</span>
+            <span className="text-slate-300">·</span>
+            <span>{marksDivision.split(' ')[0]}</span>
+            <span className="text-slate-300">·</span>
+            <span>{age}y · {category}</span>
+            {hasNet && (
+              <>
+                <span className="text-slate-300">·</span>
+                <span className="font-semibold text-blue-700">NET/SET</span>
+              </>
+            )}
+            {phdStatus !== 'none' && (
+              <>
+                <span className="text-slate-300">·</span>
+                <span>{phdStatus === 'completed' ? 'PhD' : 'Pursuing PhD'}</span>
+              </>
+            )}
+            {skills.length > 0 && (
+              <>
+                <span className="text-slate-300 hidden sm:inline">·</span>
+                <span className="hidden sm:inline text-slate-500">{skills.slice(0, 3).join(', ')}</span>
+              </>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowProfileForm((v) => !v)}
+            className="text-xs font-semibold text-blue-700 hover:text-blue-800 cursor-pointer shrink-0"
+          >
+            {showProfileForm ? 'Done Editing ▴' : 'Edit Profile & Target Job ▾'}
+          </button>
+        </div>
+
+        {showProfileForm && (
+        <div className="space-y-3.5 pt-1">
         {/* Row 1: Core Indian Govt Recruitment Profile */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 text-xs">
           <div>
@@ -582,6 +621,8 @@ export const AiCareerCounselorView: React.FC<{
             </div>
           </div>
         </div>
+        </div>
+        )}
 
         {/* Career Question Box + Crisp 2x2 Sample Prompts Grid */}
         <div className="space-y-2.5">
@@ -623,7 +664,7 @@ export const AiCareerCounselorView: React.FC<{
             type="button"
             onClick={() => handleAskCounselor()}
             disabled={submitting || isLocked || isLimitReached}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold disabled:opacity-45 cursor-pointer disabled:cursor-not-allowed"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-[13px] font-semibold disabled:opacity-45 cursor-pointer disabled:cursor-not-allowed transition-colors"
           >
             <Compass className={`w-4 h-4 ${submitting ? 'animate-spin' : ''}`} />
             <span>{submitting ? 'Preparing Career Roadmap...' : 'Get Personalized Career Guidance'}</span>

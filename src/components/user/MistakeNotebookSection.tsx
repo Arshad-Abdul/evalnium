@@ -420,78 +420,78 @@ export const MistakeNotebookSection: React.FC<MistakeNotebookSectionProps> = ({
       )}
       {settings.preventScreenshot && <ScreenshotBlurShield visible={isWindowBlurred} />}
 
-      {/* KPI Summary Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
-        <div className="bg-white rounded-xl border border-slate-200 p-3.5 sm:p-4">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Needs Practice</div>
-          <div className="text-xl sm:text-2xl font-bold text-rose-600 mt-1 tabular-nums">{stats.activeCount}</div>
-          <div className="hidden sm:block text-[11px] text-slate-400 mt-0.5">Active wrong questions</div>
+      {/* Unified 4-Cell Ledger KPI Strip (Matches Dashboard KPI Strip 1:1) */}
+      <div className="portal-card overflow-hidden grid grid-cols-2 lg:grid-cols-4 border-collapse">
+        <div className="p-3.5 sm:p-5 space-y-1 border-b border-r lg:border-b-0 border-slate-200">
+          <div className="text-[11px] sm:text-xs font-medium text-slate-500">Needs Practice</div>
+          <div className="text-2xl sm:text-3xl font-bold text-rose-600 tabular-nums">{stats.activeCount}</div>
+          <div className="hidden sm:block text-[11px] text-slate-400">Active wrong questions</div>
         </div>
-        <div className="bg-white rounded-xl border border-slate-200 p-3.5 sm:p-4">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Mastered</div>
-          <div className="text-xl sm:text-2xl font-bold text-emerald-600 mt-1 tabular-nums">{stats.masteredCount}</div>
-          <div className="hidden sm:block text-[11px] text-slate-400 mt-0.5">
+        <div className="p-3.5 sm:p-5 space-y-1 border-b lg:border-b-0 lg:border-r border-slate-200">
+          <div className="text-[11px] sm:text-xs font-medium text-slate-500">Mastered</div>
+          <div className="text-2xl sm:text-3xl font-bold text-emerald-600 tabular-nums">{stats.masteredCount}</div>
+          <div className="hidden sm:block text-[11px] text-slate-400">
             {settings.masteryThreshold}× correct in re-test
           </div>
         </div>
-        <div className="bg-white rounded-xl border border-slate-200 p-3.5 sm:p-4">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Recovery Rate</div>
-          <div className="text-xl sm:text-2xl font-bold text-indigo-600 mt-1 tabular-nums">{stats.recoveryRate}%</div>
-          <div className="hidden sm:block text-[11px] text-slate-400 mt-0.5">Mistakes converted to mastery</div>
+        <div className="p-3.5 sm:p-5 space-y-1 border-r border-slate-200">
+          <div className="text-[11px] sm:text-xs font-medium text-slate-500">Recovery Rate</div>
+          <div className="text-2xl sm:text-3xl font-bold text-blue-700 tabular-nums">{stats.recoveryRate}%</div>
+          <div className="hidden sm:block text-[11px] text-slate-400">Converted to mastery</div>
         </div>
-        <div className="bg-white rounded-xl border border-slate-200 p-3.5 sm:p-4">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Re-Tests Done</div>
-          <div className="text-xl sm:text-2xl font-bold text-slate-900 mt-1 tabular-nums">{stats.retestCount}</div>
-          <div className="text-[11px] text-slate-500 mt-0.5">
-            Avg: {stats.avgRetestAccuracy}%
+        <div className="p-3.5 sm:p-5 space-y-1">
+          <div className="text-[11px] sm:text-xs font-medium text-slate-500">Re-Tests Done</div>
+          <div className="flex items-baseline gap-2">
+            <span className="text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums">{stats.retestCount}</span>
+            <span className="text-[11px] text-slate-500">Avg {stats.avgRetestAccuracy}%</span>
           </div>
         </div>
       </div>
 
-      {/* 1-Click Re-Test Launch Bar */}
-      <div className="bg-slate-900 text-white rounded-xl sm:rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-3.5 sm:gap-4">
+      {/* 1-Click Re-Test Launch Bar — Unified Evalnium White Surface + Blue Accent */}
+      <div className="portal-card border-l-4 border-l-blue-700 p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-3.5 sm:gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-indigo-300">Auto Mistake Re-Practice</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-blue-700">Auto Mistake Re-Practice</span>
             {settings.timerMode !== 'off' && (
-              <span className="text-[10.5px] sm:text-[11px] bg-slate-800 border border-slate-700 px-2 py-0.5 rounded text-slate-300">
+              <span className="text-[11px] bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md text-slate-600 font-medium">
                 Timed ({settings.secondsPerQuestion}s/Q)
               </span>
             )}
           </div>
-          <h3 className="text-[15px] sm:text-lg font-bold mt-1 text-white">
+          <h3 className="text-[15px] sm:text-base font-bold mt-1 text-slate-900">
             {stats.activeCount > 0
               ? `Turn your ${stats.activeCount} past mistake${stats.activeCount > 1 ? 's' : ''} into exam-day strengths`
               : 'All caught up — zero pending mistakes!'}
           </h3>
-          <p className="hidden sm:block text-xs text-slate-300 mt-0.5">
-            Answer a question right {settings.masteryThreshold} time{settings.masteryThreshold > 1 ? 's' : ''} in a row to mark it Mastered. Does not affect official exam leaderboards.
+          <p className="hidden sm:block text-xs text-slate-500 mt-0.5">
+            Answer a question right {settings.masteryThreshold} time{settings.masteryThreshold > 1 ? 's' : ''} in a row to mark it Mastered. Does not affect official rankings.
           </p>
         </div>
         <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2 shrink-0">
           <button
             onClick={() => startRetest('all_active')}
             disabled={activeItems.length === 0}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-bold transition-colors"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-blue-700 hover:bg-blue-800 disabled:opacity-40 disabled:cursor-not-allowed text-white text-[13px] font-semibold transition-colors cursor-pointer"
           >
-            <Play className="w-4 h-4 fill-current shrink-0" />
+            <Play className="w-3.5 h-3.5 fill-current shrink-0" />
             Start Re-Test ({Math.min(activeItems.length, settings.maxQuestionsPerRetest)} Qs)
           </button>
           <div className="flex items-center gap-2">
             {activeItems.length > 10 && (
               <button
                 onClick={() => startRetest('top_10')}
-                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-xs font-semibold transition-colors"
+                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 text-xs font-semibold transition-colors cursor-pointer"
               >
-                Top 10 Most Missed
+                Top 10 Missed
               </button>
             )}
             {(data?.recentSessions?.length || 0) > 0 && (
               <button
                 onClick={() => setShowHistory((v) => !v)}
-                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition-colors"
+                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
               >
-                <History className="w-3.5 h-3.5 shrink-0" />
+                <History className="w-3.5 h-3.5 shrink-0 text-slate-500" />
                 History ({data?.recentSessions.length})
               </button>
             )}
@@ -557,9 +557,9 @@ export const MistakeNotebookSection: React.FC<MistakeNotebookSectionProps> = ({
             <button
               key={tab.id}
               onClick={() => setStatusFilter(tab.id)}
-              className={`px-2 sm:px-3 py-2 sm:py-1.5 rounded-lg text-[11.5px] sm:text-xs font-semibold transition-colors text-center truncate cursor-pointer ${
+              className={`px-2 sm:px-3 py-2 sm:py-1.5 rounded-lg text-[12px] font-semibold transition-colors text-center truncate cursor-pointer ${
                 statusFilter === tab.id
-                  ? 'bg-slate-900 text-white'
+                  ? 'bg-blue-700 text-white'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >

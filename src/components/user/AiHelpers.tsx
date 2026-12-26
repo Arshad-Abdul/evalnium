@@ -344,7 +344,7 @@ export const AiStudyPlanCard: React.FC = () => {
             onClick={() => generatePlan(Boolean(plan))}
             disabled={refreshDisabled}
             title={plan && meta?.refreshBlockedReason ? meta.refreshBlockedReason : undefined}
-            className={`w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 sm:py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-45 cursor-pointer disabled:cursor-not-allowed ${!plan ? 'col-span-2 sm:col-span-1' : ''}`}
+            className={`w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 sm:py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold disabled:opacity-45 cursor-pointer disabled:cursor-not-allowed transition-colors ${!plan ? 'col-span-2 sm:col-span-1' : ''}`}
           >
             {loading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
             <span>{loading ? 'Analyzing...' : plan ? 'Refresh Plan' : `Generate ${planDays}-Day Plan`}</span>
@@ -613,7 +613,7 @@ export const AiJobEligibilityCard: React.FC<AiJobEligibilityCardProps> = ({
           <button
             type="button"
             onClick={() => onRequireAuth?.()}
-            className="w-full px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            className="w-full px-3 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
           >
             <Lock className="w-3.5 h-3.5" />
             <span>Sign In to Check Eligibility</span>
@@ -1171,14 +1171,14 @@ export const AiMistakeFlashcardsCard: React.FC<{ activeMistakeCount: number }> =
               <button
                 type="button"
                 onClick={() => setLang('en')}
-                className={`px-2 py-1 cursor-pointer ${lang === 'en' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'}`}
+                className={`px-2 py-1 cursor-pointer ${lang === 'en' ? 'bg-blue-700 text-white' : 'text-slate-600 hover:text-slate-900'}`}
               >
                 EN
               </button>
               <button
                 type="button"
                 onClick={() => setLang('hi')}
-                className={`px-2 py-1 cursor-pointer ${lang === 'hi' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'}`}
+                className={`px-2 py-1 cursor-pointer ${lang === 'hi' ? 'bg-blue-700 text-white' : 'text-slate-600 hover:text-slate-900'}`}
               >
                 हिंदी
               </button>
@@ -1266,7 +1266,7 @@ export const AiMistakeFlashcardsCard: React.FC<{ activeMistakeCount: number }> =
           type="button"
           onClick={() => (deckMode === 'instant' ? loadInstantDeck() : generateAiFlashcards(true))}
           disabled={loading}
-          className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 sm:py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-50 cursor-pointer shrink-0"
+          className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 sm:py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer shrink-0 transition-colors"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
           <span>

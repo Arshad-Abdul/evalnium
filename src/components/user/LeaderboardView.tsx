@@ -314,107 +314,92 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   return (
     <div className="w-full space-y-6 animate-in fade-in duration-200">
       
-      {/* Header Bar — Unified 1:1 with Exams, Doubts, Resources & About */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
-        <div className="flex items-center gap-3 min-w-0">
-          {onNavigateToCatalog && (
-            <button
-              type="button"
-              onClick={onNavigateToCatalog}
-              className="p-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 transition-colors cursor-pointer shrink-0"
-              title="Return to Examination Catalog"
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </button>
-          )}
-          <div className="min-w-0">
-            <h1 className="text-[15px] sm:text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
-              <Trophy className="w-4 h-4 text-amber-500 shrink-0" />
-              <span>Candidate Rankings</span>
-            </h1>
-            <p className="hidden sm:block text-xs text-slate-500 font-medium mt-0.5">
-              Real-time standings ordered by score, accuracy, and completion speed.
-            </p>
-          </div>
+      {/* Unified Editorial Masthead */}
+      <header className="pb-3.5 sm:pb-4 border-b border-slate-200 flex items-end justify-between gap-3">
+        <div className="min-w-0 space-y-1">
+          <h1 className="text-xl sm:text-[24px] font-bold text-slate-900 tracking-tight">
+            Candidate Rankings
+          </h1>
+          <p className="hidden sm:block text-[13.5px] text-slate-500">
+            Real-time standings ordered by score, accuracy, and completion speed.
+          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           {isSuperAdmin && (
             <button
               type="button"
               onClick={() => exportLeaderboardToCSV(filteredEntries)}
-              className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="px-3 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
               title="Admin Only: Export Rankings CSV"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>Export CSV</span>
+              <span className="hidden sm:inline">Export CSV</span>
             </button>
           )}
 
-          <div className="px-3.5 py-2 rounded-lg bg-slate-50 border border-slate-200 flex items-center gap-2">
-            <Trophy className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-sm font-bold font-mono text-slate-900 tabular-nums">{entries.length}</span>
-              <span className="text-[11px] font-medium text-slate-500 uppercase tracking-wide">Attempts Logged</span>
-            </div>
+          <div className="px-3 py-2 rounded-lg bg-white border border-slate-200 flex items-center gap-1.5">
+            <Trophy className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+            <span className="text-xs font-bold text-slate-900 tabular-nums">{entries.length}</span>
+            <span className="hidden sm:inline text-[11px] font-medium text-slate-500">Attempts</span>
           </div>
         </div>
-      </div>
+      </header>
 
-      {/* Top 3 Podium Display */}
+      {/* Top 3 Podium Display — Compact 3-Column Strip on Mobile (saves 500px+ scroll!) */}
       {filteredEntries.length >= 3 && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 pt-2 items-end">
+        <div className="grid grid-cols-3 gap-2 sm:gap-5 pt-1 items-end">
           {/* Rank 2 (Silver) */}
-          <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs text-center space-y-3 relative md:order-1">
-            <div className="w-14 h-14 mx-auto rounded-2xl bg-slate-100 border border-slate-300 text-slate-600 flex items-center justify-center shadow-xs">
-              <Award className="w-7 h-7" />
+          <div className="bg-white p-2.5 sm:p-5 rounded-xl border border-slate-200 text-center space-y-1.5 sm:space-y-3 order-1">
+            <div className="w-8 h-8 sm:w-12 sm:h-12 mx-auto rounded-full bg-slate-100 border border-slate-200 text-slate-600 flex items-center justify-center">
+              <Award className="w-4 h-4 sm:w-6 sm:h-6" />
             </div>
-            <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-100 text-slate-700 uppercase tracking-wide">
-              Rank #2 • Silver 🥈
+            <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 uppercase">
+              #2 Silver
             </span>
-            <div>
-              <h3 className="font-bold text-slate-900 text-base truncate">{top2.candidateName}</h3>
-              <p className="text-xs text-slate-500 truncate mt-0.5">{top2.quizTitle}</p>
+            <div className="min-w-0">
+              <h3 className="font-bold text-slate-900 text-xs sm:text-base truncate">{top2.candidateName}</h3>
+              <p className="hidden sm:block text-xs text-slate-500 truncate mt-0.5">{top2.quizTitle}</p>
             </div>
-            <div className="pt-2.5 border-t border-slate-100">
-              <span className="text-2xl font-bold font-mono text-slate-900 tabular-nums">{top2.percentage}%</span>
-              <p className="text-[11px] text-slate-400 font-semibold font-mono tabular-nums">Time: {formatTime(top2.timeSpentSeconds)}</p>
+            <div className="pt-1.5 sm:pt-2 border-t border-slate-100">
+              <span className="text-base sm:text-2xl font-bold text-slate-900 tabular-nums">{top2.percentage}%</span>
+              <p className="text-[10px] sm:text-[11px] text-slate-500 tabular-nums">{formatTime(top2.timeSpentSeconds)}</p>
             </div>
           </div>
 
           {/* Rank 1 (Gold - Center & Elevated) */}
-          <div className="bg-gradient-to-b from-amber-500/10 to-white p-6 rounded-2xl border-2 border-amber-300 shadow-md text-center space-y-3 relative md:order-2 md:-translate-y-2">
-            <div className="w-16 h-16 mx-auto rounded-2xl bg-amber-500 text-white flex items-center justify-center shadow-md shadow-amber-500/30">
-              <Trophy className="w-8 h-8" />
+          <div className="bg-gradient-to-b from-amber-50 to-white p-3 sm:p-6 rounded-xl border-2 border-amber-300 text-center space-y-1.5 sm:space-y-3 order-2 sm:-translate-y-2">
+            <div className="w-9 h-9 sm:w-14 sm:h-14 mx-auto rounded-full bg-amber-500 text-white flex items-center justify-center">
+              <Trophy className="w-4 h-4 sm:w-7 sm:h-7" />
             </div>
-            <span className="inline-block px-3 py-1 rounded-full text-[11px] font-extrabold bg-amber-500 text-white uppercase tracking-wider shadow-xs">
-              👑 Rank #1 • Champion 🥇
+            <span className="inline-block px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold bg-amber-500 text-white uppercase">
+              #1 Top
             </span>
-            <div>
-              <h3 className="font-bold text-slate-900 text-lg truncate">{top1.candidateName}</h3>
-              <p className="text-xs text-slate-600 truncate font-medium mt-0.5">{top1.quizTitle}</p>
+            <div className="min-w-0">
+              <h3 className="font-bold text-slate-900 text-[13px] sm:text-lg truncate">{top1.candidateName}</h3>
+              <p className="hidden sm:block text-xs text-slate-600 truncate font-medium mt-0.5">{top1.quizTitle}</p>
             </div>
-            <div className="pt-2.5 border-t border-amber-200/60">
-              <span className="text-3xl font-bold font-mono text-amber-950 tabular-nums">{top1.percentage}%</span>
-              <p className="text-xs text-amber-700 font-semibold font-mono tabular-nums">Speed: {formatTime(top1.timeSpentSeconds)}</p>
+            <div className="pt-1.5 sm:pt-2 border-t border-amber-200/70">
+              <span className="text-lg sm:text-3xl font-bold text-amber-950 tabular-nums">{top1.percentage}%</span>
+              <p className="text-[10px] sm:text-xs text-amber-700 font-medium tabular-nums">{formatTime(top1.timeSpentSeconds)}</p>
             </div>
           </div>
 
           {/* Rank 3 (Bronze) */}
-          <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs text-center space-y-3 relative md:order-3">
-            <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center shadow-xs">
-              <Medal className="w-7 h-7" />
+          <div className="bg-white p-2.5 sm:p-5 rounded-xl border border-slate-200 text-center space-y-1.5 sm:space-y-3 order-3">
+            <div className="w-8 h-8 sm:w-12 sm:h-12 mx-auto rounded-full bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center">
+              <Medal className="w-4 h-4 sm:w-6 sm:h-6" />
             </div>
-            <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-900 uppercase tracking-wide">
-              Rank #3 • Bronze 🥉
+            <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 uppercase">
+              #3 Bronze
             </span>
-            <div>
-              <h3 className="font-bold text-slate-900 text-base truncate">{top3.candidateName}</h3>
-              <p className="text-xs text-slate-500 truncate mt-0.5">{top3.quizTitle}</p>
+            <div className="min-w-0">
+              <h3 className="font-bold text-slate-900 text-xs sm:text-base truncate">{top3.candidateName}</h3>
+              <p className="hidden sm:block text-xs text-slate-500 truncate mt-0.5">{top3.quizTitle}</p>
             </div>
-            <div className="pt-2.5 border-t border-slate-100">
-              <span className="text-2xl font-bold font-mono text-slate-900 tabular-nums">{top3.percentage}%</span>
-              <p className="text-[11px] text-slate-400 font-semibold font-mono tabular-nums">Time: {formatTime(top3.timeSpentSeconds)}</p>
+            <div className="pt-1.5 sm:pt-2 border-t border-slate-100">
+              <span className="text-base sm:text-2xl font-bold text-slate-900 tabular-nums">{top3.percentage}%</span>
+              <p className="text-[10px] sm:text-[11px] text-slate-500 tabular-nums">{formatTime(top3.timeSpentSeconds)}</p>
             </div>
           </div>
         </div>

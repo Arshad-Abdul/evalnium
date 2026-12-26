@@ -392,31 +392,19 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
   const uniqueQuizTitles = Array.from(new Set(threads.map((t) => t.quizTitle)));
 
   return (
-    <div className="w-full space-y-6 pb-12 animate-in fade-in duration-150">
-      
-      {/* Top Header & Breadcrumb Bar */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={onNavigateToCatalog}
-            className="p-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 transition-colors cursor-pointer shrink-0"
-            title="Return to Examination Catalog"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-          <div className="min-w-0">
-            <h1 className="text-[15px] sm:text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
-              <MessageSquare className="w-4 h-4 text-indigo-600 shrink-0" />
-              <span className="truncate">Doubts &amp; Discussion Hub</span>
-            </h1>
-            <p className="hidden sm:block text-xs text-slate-500 font-medium mt-0.5">
-              Ask doubts with images and links, view verified solutions, and check official Admin answers across all tests.
-            </p>
-          </div>
+    <div className="w-full space-y-4 sm:space-y-6 pb-8 sm:pb-12 animate-in fade-in duration-150">
+      {/* Unified Editorial Masthead */}
+      <header className="pb-3.5 sm:pb-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div className="min-w-0 space-y-1">
+          <h1 className="text-xl sm:text-[24px] font-bold text-slate-900 tracking-tight">
+            Doubts &amp; Discussions
+          </h1>
+          <p className="hidden sm:block text-[13.5px] text-slate-500">
+            Ask doubts with images and links, view verified solutions, and check official Admin answers.
+          </p>
         </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto">
+        <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -430,9 +418,9 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
               }
               setShowNewDoubtModal(true);
             }}
-            className="flex-1 sm:flex-none px-3.5 py-2 sm:py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+            className="flex-1 sm:flex-none px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-[13px] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Plus className="w-4 h-4" />
             <span>Ask a Doubt</span>
           </button>
 
@@ -440,70 +428,48 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
             type="button"
             onClick={fetchAllDiscussions}
             disabled={loading}
-            className="px-3 py-2 sm:py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0"
+            className="px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>Refresh</span>
           </button>
         </div>
-      </div>
+      </header>
 
-      {/* Tabs & Search Strip */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3 shadow-2xs">
-        
-        {/* Category Tabs */}
-        <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2 border-b border-slate-100 pb-3">
-          <button
-            type="button"
-            onClick={() => setActiveTab('all')}
-            className={`px-2 py-2 sm:px-3 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1 sm:gap-1.5 transition-colors cursor-pointer ${
-              activeTab === 'all'
-                ? 'bg-slate-900 text-white'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-            }`}
-          >
-            <span className="sm:hidden">All</span>
-            <span className="hidden sm:inline">All Question Doubts</span>
-            <span className="font-mono text-[10px] bg-white/20 px-1.5 py-0.2 rounded">
-              {threads.length}
-            </span>
-          </button>
+      {/* Unified Underline Tabs (X.com / Threads / LinkedIn style) */}
+      <nav aria-label="Doubt filter tabs" className="flex items-center gap-5 sm:gap-6 border-b border-slate-200 text-[13.5px] font-semibold overflow-x-auto no-scrollbar">
+        <button
+          type="button"
+          onClick={() => setActiveTab('all')}
+          className={`pb-2.5 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+            activeTab === 'all' ? 'border-blue-700 text-blue-700' : 'border-transparent text-slate-500 hover:text-slate-900'
+          }`}
+        >
+          All <span className="ml-1 font-mono text-[11px] opacity-75">{threads.length}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('my')}
+          className={`pb-2.5 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+            activeTab === 'my' ? 'border-blue-700 text-blue-700' : 'border-transparent text-slate-500 hover:text-slate-900'
+          }`}
+        >
+          My Doubts <span className="ml-1 font-mono text-[11px] opacity-75">{myThreadsCount}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('admin_answered')}
+          className={`pb-2.5 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+            activeTab === 'admin_answered' ? 'border-blue-700 text-blue-700' : 'border-transparent text-slate-500 hover:text-slate-900'
+          }`}
+        >
+          Admin Answered <span className="ml-1 font-mono text-[11px] opacity-75">{adminAnsweredCount}</span>
+        </button>
+      </nav>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('my')}
-            className={`px-2 py-2 sm:px-3 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1 sm:gap-1.5 transition-colors cursor-pointer ${
-              activeTab === 'my'
-                ? 'bg-slate-900 text-white'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-            }`}
-          >
-            <span className="sm:hidden">My Doubts</span>
-            <span className="hidden sm:inline">My Asked Doubts</span>
-            <span className="font-mono text-[10px] bg-white/20 px-1.5 py-0.2 rounded">
-              {myThreadsCount}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('admin_answered')}
-            className={`px-2 py-2 sm:px-3 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1 sm:gap-1.5 transition-colors cursor-pointer ${
-              activeTab === 'admin_answered'
-                ? 'bg-slate-900 text-white'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-            }`}
-          >
-            <span className="sm:hidden">Answered</span>
-            <span className="hidden sm:inline">Admin Answered</span>
-            <span className="font-mono text-[10px] bg-white/20 px-1.5 py-0.2 rounded">
-              {adminAnsweredCount}
-            </span>
-          </button>
-        </div>
-
-        {/* Search & Paper Filter */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+      {/* Search & Paper Filter Strip */}
+      <div className="bg-white border border-slate-200 rounded-xl p-3 sm:p-3.5">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
           <div className="relative flex-1">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
@@ -592,8 +558,9 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
                 {/* Thread Header: Exam Title & Question Context */}
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
                   <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span className="font-bold text-slate-900 bg-slate-100 px-2.5 py-1 rounded-md">
-                      📚 {thread.quizTitle}
+                    <span className="font-semibold text-slate-900 bg-slate-100 px-2.5 py-1 rounded-md inline-flex items-center gap-1.5">
+                      <BookOpen className="w-3.5 h-3.5 text-blue-700 shrink-0" />
+                      <span>{thread.quizTitle}</span>
                     </span>
                     {matchedQuestion ? (
                       <span className="font-mono text-indigo-700 bg-indigo-50 border border-indigo-100 px-2 py-0.5 rounded-md font-semibold text-[11px]">

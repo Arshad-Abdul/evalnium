@@ -114,6 +114,7 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
   const [panelStrictness, setPanelStrictness] = useState<'supportive' | 'standard' | 'strict'>('standard');
   const [includeWeakSubtopics, setIncludeWeakSubtopics] = useState<boolean>(true);
   const [language, setLanguage] = useState<'en' | 'hi'>('en');
+  const [showBoardSettings, setShowBoardSettings] = useState<boolean>(false);
 
   const [isListening, setIsListening] = useState<boolean>(false);
   const [qSeconds, setQSeconds] = useState<number>(0);
@@ -404,10 +405,11 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
         </div>
 
         {!activeSession && (
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Target Post / Board</label>
+          <div className="space-y-3.5">
+            {/* Primary Row: Target Post + Start Interview CTA */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end text-xs">
+              <div className="sm:col-span-2">
+                <label className="block font-semibold text-slate-700 mb-1">Target Post / Selection Board</label>
                 <select
                   value={isCustomPost ? '__custom__' : selectedJobId ? `job:${selectedJobId}` : targetPost}
                   onChange={(e) => {
@@ -429,7 +431,7 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
                       setTargetPost(val);
                     }
                   }}
-                  className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[13px] sm:text-xs text-slate-900"
+                  className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[13px] sm:text-xs text-slate-900 font-medium"
                 >
                   {initialTargetPost && !TARGET_POSTS.includes(initialTargetPost) && !selectedJobId && (
                     <option value={initialTargetPost}>{initialTargetPost}</option>
@@ -461,6 +463,42 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
                 )}
               </div>
 
+              <div>
+                <button
+                  type="button"
+                  onClick={handleStartInterview}
+                  disabled={starting || isLocked || (miConfig ? !miConfig.enabled || (!miConfig.isAdminBypass && miConfig.remainingToday <= 0) : false)}
+                  className="w-full px-4 py-2.5 sm:py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer transition-colors"
+                >
+                  {starting ? <RotateCcw className="w-3.5 h-3.5 animate-spin" /> : <Mic className="w-3.5 h-3.5" />}
+                  <span>{starting ? 'Convening Panel...' : `Start ${miConfig?.questionCount || 5}-Q Interview`}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Progressive Disclosure Summary Strip */}
+            <div className="rounded-lg bg-slate-50 border border-slate-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-slate-700 min-w-0">
+                <span className="font-semibold text-slate-900">{isCustomQual && customQualInput ? customQualInput : qualification}</span>
+                <span className="text-slate-300">·</span>
+                <span>{isCustomExp && customExpInput ? customExpInput : experience}</span>
+                <span className="text-slate-300">·</span>
+                <span className="capitalize">{panelStrictness} Board</span>
+                <span className="text-slate-300">·</span>
+                <span className="font-semibold text-blue-700">{language === 'hi' ? 'हिन्दी' : 'English'}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowBoardSettings((v) => !v)}
+                className="text-xs font-semibold text-blue-700 hover:text-blue-800 cursor-pointer shrink-0"
+              >
+                {showBoardSettings ? 'Hide Board Settings ▴' : 'Customize Board & Skills ▾'}
+              </button>
+            </div>
+
+            {showBoardSettings && (
+            <div className="space-y-3 pt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Panel Focus</label>
                 <select
@@ -547,7 +585,7 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
                 <select
                   value={panelStrictness}
                   onChange={(e) => setPanelStrictness(e.target.value as 'supportive' | 'standard' | 'strict')}
-                  className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-slate-800 font-medium"
+                  className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[13px] sm:text-xs text-slate-800 font-medium"
                 >
                   <option value="standard">Standard Govt Board</option>
                   <option value="supportive">Supportive / Trainee Friendly</option>
@@ -563,7 +601,7 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
                     onClick={() => setLanguage('en')}
                     className={`px-3 py-2 rounded-lg border text-xs font-semibold cursor-pointer ${
                       language === 'en'
-                        ? 'bg-slate-900 text-white border-slate-900'
+                        ? 'bg-blue-700 text-white border-blue-700'
                         : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                     }`}
                   >
@@ -574,7 +612,7 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
                     onClick={() => setLanguage('hi')}
                     className={`px-3 py-2 rounded-lg border text-xs font-semibold cursor-pointer ${
                       language === 'hi'
-                        ? 'bg-slate-900 text-white border-slate-900'
+                        ? 'bg-blue-700 text-white border-blue-700'
                         : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                     }`}
                   >
@@ -582,43 +620,7 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
                   </button>
                 </div>
               </div>
-
-              <div className="flex items-end">
-                <button
-                  type="button"
-                  onClick={handleStartInterview}
-                  disabled={starting || isLocked || (miConfig ? !miConfig.enabled || (!miConfig.isAdminBypass && miConfig.remainingToday <= 0) : false)}
-                  className="w-full px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
-                >
-                  {starting ? <RotateCcw className="w-3.5 h-3.5 animate-spin" /> : <Mic className="w-3.5 h-3.5" />}
-                  <span>{starting ? 'Convening Viva Panel...' : `Start ${miConfig?.questionCount || 5}-Question Interview`}</span>
-                </button>
-              </div>
             </div>
-
-            {isLocked && miConfig && (
-              <div className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 flex items-center gap-2">
-                <Lock className="w-4 h-4 text-amber-700 shrink-0" />
-                <span>
-                  Complete at least <strong>{miConfig.minExamsRequired}</strong> mock tests to unlock AI Mock Interview ({miConfig.completedExams || 0}/{miConfig.minExamsRequired} completed).
-                </span>
-              </div>
-            )}
-
-            {(miConfig?.topWeakSubtopics?.length || 0) > 0 && (
-              <label className="flex flex-wrap items-center gap-2 text-xs text-slate-700 cursor-pointer pt-1">
-                <input
-                  type="checkbox"
-                  checked={includeWeakSubtopics}
-                  onChange={(e) => setIncludeWeakSubtopics(e.target.checked)}
-                  className="rounded border-slate-300 text-blue-600"
-                />
-                <span className="font-semibold">Include cross-questions from my weak LIS subtopics</span>
-                <span className="text-[11px] text-slate-500">
-                  ({miConfig!.topWeakSubtopics!.slice(0, 3).join(', ')})
-                </span>
-              </label>
-            )}
 
             {/* Synced LIS Automation Skills + Extra Skills for Resume-Based Viva Cross-Questions */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-2 border-t border-slate-100 text-xs">
@@ -656,6 +658,32 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
                 />
               </div>
             </div>
+            </div>
+            )}
+
+            {isLocked && miConfig && (
+              <div className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 flex items-center gap-2">
+                <Lock className="w-4 h-4 text-amber-700 shrink-0" />
+                <span>
+                  Complete at least <strong>{miConfig.minExamsRequired}</strong> mock tests to unlock AI Mock Interview ({miConfig.completedExams || 0}/{miConfig.minExamsRequired} completed).
+                </span>
+              </div>
+            )}
+
+            {(miConfig?.topWeakSubtopics?.length || 0) > 0 && (
+              <label className="flex flex-wrap items-center gap-2 text-xs text-slate-700 cursor-pointer pt-1">
+                <input
+                  type="checkbox"
+                  checked={includeWeakSubtopics}
+                  onChange={(e) => setIncludeWeakSubtopics(e.target.checked)}
+                  className="rounded border-slate-300 text-blue-600"
+                />
+                <span className="font-semibold">Include cross-questions from my weak LIS subtopics</span>
+                <span className="text-[11px] text-slate-500">
+                  ({miConfig!.topWeakSubtopics!.slice(0, 3).join(', ')})
+                </span>
+              </label>
+            )}
 
             {error && (
               <div className="rounded-lg bg-rose-50 border border-rose-200 p-3 text-xs font-medium text-rose-700 flex items-center gap-2">

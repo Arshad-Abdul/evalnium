@@ -142,7 +142,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               </span>
             </a>
 
-            {/* Desktop Primary Navigation (1024px+ only — real crawlable anchor links) */}
+            {/* Desktop Primary Navigation (1024px+ — 100% Unified Evalnium Blue active grammar) */}
             <nav className="hidden lg:flex items-center gap-0.5 xl:gap-1 min-w-0 overflow-x-auto no-scrollbar" aria-label="Main navigation">
               <a
                 href="/exams"
@@ -150,14 +150,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                   e.preventDefault();
                   navigateTo('user');
                 }}
-                className={`px-2.5 xl:px-3 py-1.5 xl:py-2 rounded-lg text-xs xl:text-[13px] font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${activeTab === 'user'
-                    ? 'bg-slate-100 text-slate-900'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                className={`px-2.5 xl:px-3 py-1.5 xl:py-2 rounded-lg text-[13px] font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${activeTab === 'user'
+                    ? 'bg-blue-50 text-blue-700'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
                   }`}
               >
-                <BookOpen className={`w-4 h-4 ${activeTab === 'user' ? 'text-indigo-600' : 'text-slate-400'}`} />
+                <BookOpen className={`w-4 h-4 ${activeTab === 'user' ? 'text-blue-700' : 'text-slate-400'}`} />
                 <span>Exams</span>
-                <span className="ml-0.5 text-[10px] xl:text-[11px] font-mono font-semibold text-slate-500 bg-slate-200/70 px-1.5 py-0.2 rounded-md">
+                <span className={`ml-0.5 text-[11px] font-mono font-semibold px-1.5 py-0.2 rounded-md ${activeTab === 'user' ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-500'}`}>
                   {totalQuizzesCount}
                 </span>
               </a>
@@ -166,12 +166,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <button
                   type="button"
                   onClick={() => navigateTo('dashboard')}
-                  className={`px-2.5 xl:px-3 py-1.5 xl:py-2 rounded-lg text-xs xl:text-[13px] font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${activeTab === 'dashboard'
-                      ? 'bg-slate-100 text-slate-900'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                  className={`px-2.5 xl:px-3 py-1.5 xl:py-2 rounded-lg text-[13px] font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${activeTab === 'dashboard'
+                      ? 'bg-blue-50 text-blue-700'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
                     }`}
                 >
-                  <LayoutDashboard className={`w-4 h-4 ${activeTab === 'dashboard' ? 'text-indigo-600' : 'text-slate-400'}`} />
+                  <LayoutDashboard className={`w-4 h-4 ${activeTab === 'dashboard' ? 'text-blue-700' : 'text-slate-400'}`} />
                   <span>Dashboard</span>
                 </button>
               )}
@@ -182,12 +182,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                   e.preventDefault();
                   navigateTo('leaderboard');
                 }}
-                className={`px-2.5 xl:px-3 py-1.5 xl:py-2 rounded-lg text-xs xl:text-[13px] font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${activeTab === 'leaderboard'
-                    ? 'bg-slate-100 text-slate-900'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                className={`px-2.5 xl:px-3 py-1.5 xl:py-2 rounded-lg text-[13px] font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${activeTab === 'leaderboard'
+                    ? 'bg-blue-50 text-blue-700'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
                   }`}
               >
-                <Trophy className={`w-4 h-4 ${activeTab === 'leaderboard' ? 'text-amber-600' : 'text-slate-400'}`} />
+                <Trophy className={`w-4 h-4 ${activeTab === 'leaderboard' ? 'text-blue-700' : 'text-slate-400'}`} />
                 <span>Rankings</span>
                 {!currentUser && !isAdminAuthenticated && (
                   <Lock className="w-3 h-3 text-slate-400 shrink-0" />
@@ -200,13 +200,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                   e.preventDefault();
                   navigateTo('doubts');
                 }}
-                className={`px-2.5 xl:px-3 py-1.5 xl:py-2 rounded-lg text-xs xl:text-[13px] font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${activeTab === 'doubts'
-                    ? 'bg-indigo-50 text-indigo-700 border border-indigo-100'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                className={`px-2.5 xl:px-3 py-1.5 xl:py-2 rounded-lg text-[13px] font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${activeTab === 'doubts'
+                    ? 'bg-blue-50 text-blue-700'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
                   }`}
                 title="Student Questions & Doubts Discussion Hub"
               >
-                <MessageSquare className="w-4 h-4 text-indigo-500" />
+                <MessageSquare className={`w-4 h-4 ${activeTab === 'doubts' ? 'text-blue-700' : 'text-slate-400'}`} />
                 <span>Doubts</span>
               </a>
 
@@ -216,13 +216,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                   e.preventDefault();
                   navigateTo('resources');
                 }}
-                className={`px-2.5 xl:px-3 py-1.5 xl:py-2 rounded-lg text-xs xl:text-[13px] font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${activeTab === 'resources'
-                    ? 'bg-indigo-50 text-indigo-700 border border-indigo-100'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                className={`px-2.5 xl:px-3 py-1.5 xl:py-2 rounded-lg text-[13px] font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${activeTab === 'resources'
+                    ? 'bg-blue-50 text-blue-700'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
                   }`}
                 title="LIS Books, UGC NET Syllabus & Study Guides"
               >
-                <Library className="w-4 h-4 text-indigo-500" />
+                <Library className={`w-4 h-4 ${activeTab === 'resources' ? 'text-blue-700' : 'text-slate-400'}`} />
                 <span>Resources</span>
               </a>
 
@@ -232,13 +232,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                   e.preventDefault();
                   navigateTo('jobs');
                 }}
-                className={`px-2.5 xl:px-3 py-1.5 xl:py-2 rounded-lg text-xs xl:text-[13px] font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${activeTab === 'jobs'
-                    ? 'bg-indigo-50 text-indigo-700 border border-indigo-100'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                className={`px-2.5 xl:px-3 py-1.5 xl:py-2 rounded-lg text-[13px] font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${activeTab === 'jobs'
+                    ? 'bg-blue-50 text-blue-700'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
                   }`}
                 title="LIS Jobs, Traineeships, Notifications & Conferences"
               >
-                <Briefcase className="w-4 h-4 text-indigo-500" />
+                <Briefcase className={`w-4 h-4 ${activeTab === 'jobs' ? 'text-blue-700' : 'text-slate-400'}`} />
                 <span>Jobs</span>
               </a>
 
@@ -248,13 +248,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                   e.preventDefault();
                   navigateTo('about');
                 }}
-                className={`px-2.5 xl:px-3 py-1.5 xl:py-2 rounded-lg text-xs xl:text-[13px] font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${activeTab === 'about'
-                    ? 'bg-indigo-50 text-indigo-700 border border-indigo-100'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                className={`px-2.5 xl:px-3 py-1.5 xl:py-2 rounded-lg text-[13px] font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${activeTab === 'about'
+                    ? 'bg-blue-50 text-blue-700'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
                   }`}
                 title="About Evalnium Portal & Features"
               >
-                <Info className="w-4 h-4 text-indigo-500" />
+                <Info className={`w-4 h-4 ${activeTab === 'about' ? 'text-blue-700' : 'text-slate-400'}`} />
                 <span>About</span>
               </a>
 
@@ -278,18 +278,18 @@ export const Navbar: React.FC<NavbarProps> = ({
             </nav>
           </div>
 
-          {/* Right: Utility Controls, Account Menu, Mobile Drawer Trigger */}
-          <div className="flex items-center gap-2 shrink-0">
-            {/* Desktop Exit Admin shortcut when logged in purely as Admin (always compact icon so max-w-7xl navbar never clips) */}
+          {/* Right: Borderless Calm Utility Controls (X.com / LinkedIn style) */}
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+            {/* Desktop Exit Admin shortcut when logged in purely as Admin */}
             {!currentUser && isAdminAuthenticated && (
               <button
                 type="button"
                 onClick={onAdminLogout}
-                className="hidden sm:flex items-center justify-center p-2 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 transition-colors cursor-pointer shrink-0"
+                className="hidden sm:flex items-center justify-center p-2 rounded-full text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer shrink-0"
                 title="Exit Admin Studio"
                 aria-label="Exit Admin Studio"
               >
-                <LogOut className="w-4 h-4 shrink-0" />
+                <LogOut className="w-[18px] h-[18px] shrink-0" />
               </button>
             )}
 
@@ -297,15 +297,17 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={() => window.dispatchEvent(new CustomEvent('evalnium:open-quick-search'))}
-              className="p-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-900 transition-colors cursor-pointer inline-flex items-center justify-center shrink-0"
+              className="p-2 rounded-full text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors cursor-pointer inline-flex items-center justify-center shrink-0"
               title="Quick Search (Ctrl+K)"
               aria-label="Open Quick Search"
             >
-              <Search className="w-4 h-4" />
+              <Search className="w-[18px] h-[18px]" />
             </button>
 
-            {/* Eye-Comfort Reading Mode Toggle (Light / Sepia / Dark / Retro '95) */}
-            <ThemeToggle />
+            {/* Eye-Comfort Reading Mode Toggle (Desktop navbar; on mobile lives cleanly inside menu drawer) */}
+            <div className="hidden sm:inline-flex">
+              <ThemeToggle />
+            </div>
 
             {/* In-App Notification Bell (Strictly for Logged-In Users) */}
             {currentUser && <NotificationBell onNavigateTab={setActiveTab} />}
@@ -316,7 +318,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowUserDropdown((prev) => !prev)}
-                  className="flex items-center gap-2 p-1 pr-2 sm:pr-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 transition-colors cursor-pointer"
+                  className="flex items-center gap-1.5 p-1 sm:pr-2 rounded-full hover:bg-slate-100 transition-colors cursor-pointer"
                   aria-expanded={showUserDropdown}
                   aria-haspopup="menu"
                 >
@@ -326,19 +328,19 @@ export const Navbar: React.FC<NavbarProps> = ({
                       alt={currentUser.name}
                       width={28}
                       height={28}
-                      className="w-7 h-7 rounded-md object-cover border border-slate-200 shrink-0"
+                      className="w-7 h-7 rounded-full object-cover border border-slate-200 shrink-0"
                     />
                   ) : (
-                    <div className="w-7 h-7 rounded-md bg-slate-900 text-white font-bold text-xs flex items-center justify-center shrink-0">
+                    <div className="w-7 h-7 rounded-full bg-blue-700 text-white font-bold text-xs flex items-center justify-center shrink-0">
                       {currentUser.name ? currentUser.name.charAt(0).toUpperCase() : 'U'}
                     </div>
                   )}
                   <div className="hidden sm:block text-left max-w-[120px]">
-                    <p className="text-xs font-semibold text-slate-900 truncate leading-tight">
+                    <p className="text-[13px] font-semibold text-slate-900 truncate leading-tight">
                       {currentUser.name}
                     </p>
                   </div>
-                  <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <ChevronDown className="hidden sm:block w-3.5 h-3.5 text-slate-400 shrink-0" />
                 </button>
 
                 {showUserDropdown && (
@@ -395,7 +397,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <button
                 type="button"
                 onClick={() => setShowAuthModal(true)}
-                className="px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                className="px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-full bg-blue-700 hover:bg-blue-800 text-white font-semibold text-[13px] flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
               >
                 <LogIn className="w-3.5 h-3.5 shrink-0" />
                 <span>Sign In</span>
@@ -406,10 +408,10 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 flex items-center justify-center transition-colors cursor-pointer"
+              className="lg:hidden p-2 rounded-full text-slate-700 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
               aria-label="Open navigation menu"
             >
-              <Menu className="w-4 h-4" />
+              <Menu className="w-5 h-5" />
             </button>
           </div>
         </div>
@@ -434,14 +436,17 @@ export const Navbar: React.FC<NavbarProps> = ({
             {/* Drawer Header */}
             <div className="h-14 px-4 border-b border-slate-200 flex items-center justify-between shrink-0">
               <EvalniumLogo size="sm" showSubtext={false} />
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(false)}
-                className="p-2 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
-                aria-label="Close navigation menu"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-1">
+                <ThemeToggle />
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="p-2 rounded-full text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
+                  aria-label="Close navigation menu"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
             {/* Scrollable Navigation Links */}

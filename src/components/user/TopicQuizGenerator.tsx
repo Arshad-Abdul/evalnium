@@ -611,7 +611,7 @@ export const TopicQuizGenerator: React.FC<{
               type="button"
               onClick={() => launchTopicQuiz()}
               disabled={loading || isLockedByMinExams || isDailyLimitHit}
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[13px] sm:text-xs font-bold disabled:opacity-50 cursor-pointer shrink-0"
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-[13px] sm:text-xs font-semibold disabled:opacity-50 cursor-pointer shrink-0 transition-colors"
             >
               <Play className="w-3.5 h-3.5 fill-current" />
               <span>{loading ? 'Preparing...' : 'Start Practice'}</span>
