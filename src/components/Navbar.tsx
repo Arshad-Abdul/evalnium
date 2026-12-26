@@ -138,7 +138,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             </a>
 
             {/* Desktop Primary Navigation (1024px+ only — real crawlable anchor links) */}
-            <nav className="hidden lg:flex items-center gap-1 xl:gap-1.5 shrink-0" aria-label="Main navigation">
+            <nav className="hidden lg:flex items-center gap-0.5 xl:gap-1 min-w-0 overflow-x-auto no-scrollbar" aria-label="Main navigation">
               <a
                 href="/exams"
                 onClick={(e) => {
@@ -260,29 +260,30 @@ export const Navbar: React.FC<NavbarProps> = ({
                     e.preventDefault();
                     navigateTo('admin');
                   }}
-                  className={`px-2.5 xl:px-3 py-1.5 xl:py-2 rounded-lg text-xs xl:text-[13px] font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${activeTab === 'admin'
+                  title="Admin Studio"
+                  className={`px-2 xl:px-2.5 py-1.5 rounded-lg text-xs xl:text-[13px] font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${activeTab === 'admin'
                       ? 'bg-emerald-50 text-emerald-800 border border-emerald-200/80'
                       : 'text-emerald-700 hover:bg-emerald-50/70'
                     }`}
                 >
-                  <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                  <span>Admin Studio</span>
+                  <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>Admin</span>
                 </a>
               )}
             </nav>
           </div>
 
           {/* Right: Utility Controls, Account Menu, Mobile Drawer Trigger */}
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             {/* Desktop Exit Admin shortcut when logged in purely as Admin */}
             {!currentUser && isAdminAuthenticated && (
               <button
                 type="button"
                 onClick={onAdminLogout}
-                className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition-colors cursor-pointer"
+                className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 title="Lock Admin Studio"
               >
-                <LogOut className="w-3.5 h-3.5" />
+                <LogOut className="w-3.5 h-3.5 shrink-0" />
                 <span>Exit Admin</span>
               </button>
             )}

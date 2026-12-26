@@ -181,6 +181,11 @@ export const RetroPortalView: React.FC<RetroPortalViewProps> = ({
   }, [jobs, search]);
 
   const startRetroQuiz = async (quiz: Quiz) => {
+    if (!currentUser || !currentUser.email) {
+      setQuizError('Please sign in first to attempt exams and record your score.');
+      onRequireAuth();
+      return;
+    }
     setQuizError(null);
     setFinishedResult(null);
     setReviewQuestions([]);
@@ -210,6 +215,11 @@ export const RetroPortalView: React.FC<RetroPortalViewProps> = ({
 
   const handleSubmitRetroExam = async () => {
     if (!activeQuiz || submitting) return;
+    if (!currentUser || !currentUser.email) {
+      setQuizError('Sign in required to submit exam and save your score.');
+      onRequireAuth();
+      return;
+    }
     const qs = activeQuiz.questions || [];
     const answeredCount = Object.keys(answers).length;
     if (answeredCount < qs.length) {
@@ -313,7 +323,7 @@ export const RetroPortalView: React.FC<RetroPortalViewProps> = ({
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: '10px' }}>
           <div>
             <b style={{ fontSize: '21px' }}>Evalnium</b>{' '}
-            <i style={{ fontSize: '14px' }}>— Plain Text Web Edition</i>
+            <i style={{ fontSize: '14px' }}>— Plain Text · No-AI Mode</i>
           </div>
           <div style={{ fontSize: '14px' }}>
             {currentUser?.name ? (
@@ -621,6 +631,15 @@ export const RetroPortalView: React.FC<RetroPortalViewProps> = ({
            ============================================================ */}
         {!activeQuiz && section === 'exams' && (
           <div>
+            {!currentUser && (
+              <p style={{ margin: '0 0 10px', fontSize: '14px' }}>
+                <i>Note: </i>
+                <a href="#login-note" onClick={(e) => { e.preventDefault(); onRequireAuth(); }} style={linkStyle}>
+                  <b>Sign in</b>
+                </a>
+                <i> is required to start and submit exams.</i>
+              </p>
+            )}
             <p style={{ margin: '0 0 14px' }}>
               <b>Search Exams:</b>{' '}
               <input
@@ -869,7 +888,7 @@ export const RetroPortalView: React.FC<RetroPortalViewProps> = ({
 
         <hr style={{ border: 0, borderTop: '1px solid #cccccc', margin: '28px 0 10px' }} />
         <p style={{ fontSize: '13px', color: '#444444', margin: 0 }}>
-          <i>Evalnium Assessment Portal · Plain Text Mode · </i>
+          <i>Evalnium Assessment Portal · Plain Text · No-AI Mode · </i>
           <a href="#normal" onClick={(e) => { e.preventDefault(); setEvalniumTheme('light'); }} style={linkStyle}>
             Switch to Standard View
           </a>

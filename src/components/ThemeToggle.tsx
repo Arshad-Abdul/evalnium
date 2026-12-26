@@ -48,14 +48,14 @@ export const ThemeToggle: React.FC = () => {
     );
   };
 
-  const label = mode === 'light' ? 'Light' : mode === 'sepia' ? 'Sepia' : mode === 'dark' ? 'Dark' : "Retro '95";
+  const label = mode === 'light' ? 'Light' : mode === 'sepia' ? 'Sepia' : mode === 'dark' ? 'Dark' : 'No-AI Retro';
 
   return (
     <button
       type="button"
       onClick={cycleMode}
-      className="p-2 sm:px-2.5 sm:py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-900 transition-colors cursor-pointer inline-flex items-center gap-1.5 text-xs font-semibold"
-      title={`Reading Theme: ${label} (Click to switch Light / Sepia / Dark / Retro '95)`}
+      className="p-2 sm:px-2.5 sm:py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-900 transition-colors cursor-pointer inline-flex items-center gap-1.5 text-xs font-semibold shrink-0 whitespace-nowrap"
+      title={`Reading Theme: ${label} (Click to switch Light / Sepia / Dark / No-AI Retro)`}
       aria-label={`Switch reading theme (current: ${label})`}
     >
       {mode === 'light' ? (
