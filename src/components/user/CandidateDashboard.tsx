@@ -24,6 +24,7 @@ import { AiCareerCounselorView } from './AiCareerCounselorView';
 import { AiMockInterviewView } from './AiMockInterviewView';
 import { StudyConsistencyHeatmap, SyllabusMasteryTracker } from './DashboardConsistencyAndSyllabus';
 import { ExamCountdownWidget } from './ExamCountdownAndUpcomingBar';
+import { MobileCollapsibleSection } from '../common/MobileCollapsibleSection';
 
 const PDFCertificateModal = lazy(() => import('./PDFCertificateModal').then(m => ({ default: m.PDFCertificateModal })));
 const ExamResultView = lazy(() => import('./ExamResultView').then(m => ({ default: m.ExamResultView })));
@@ -538,13 +539,25 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
       {/* 365-Day Study Consistency Heatmap */}
       <ExamCountdownWidget />
 
-      <StudyConsistencyHeatmap />
+      <MobileCollapsibleSection
+        title="Study Consistency Heatmap"
+        subtitle="365-day daily streak & activity calendar"
+        badge="GitHub Grid"
+      >
+        <StudyConsistencyHeatmap />
+      </MobileCollapsibleSection>
 
       {/* Multi-Exam Syllabus Mastery Tracker */}
-      <SyllabusMasteryTracker
-        subtopicTimeStats={timeAnalytics?.subtopicTimeStats || []}
-        subtopicWeakStats={subtopicAnalytics}
-      />
+      <MobileCollapsibleSection
+        title="Syllabus Mastery Tracker"
+        subtitle="Strongest & weakest official exam syllabus units"
+        badge="Units"
+      >
+        <SyllabusMasteryTracker
+          subtopicTimeStats={timeAnalytics?.subtopicTimeStats || []}
+          subtopicWeakStats={subtopicAnalytics}
+        />
+      </MobileCollapsibleSection>
 
       {/* Subtopic Strength, Weakness & Mastery Breakdown (100% Coverage + Search + 9/page Pagination) */}
       {(subtopicAnalytics.length > 0 || (timeAnalytics && timeAnalytics.subtopicTimeStats.length > 0)) && (() => {
@@ -613,6 +626,11 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
         const pageSubs = filteredSubs.slice((safeSubPage - 1) * SUB_PER_PAGE, safeSubPage * SUB_PER_PAGE);
 
         return (
+          <MobileCollapsibleSection
+            title="LIS Subtopic Strength & Weakness"
+            subtitle="Search most weak, strong & mastered subtopics"
+            badge={`${allMergedSubs.length} topics`}
+          >
           <div className="portal-card p-5 sm:p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-100 pb-3">
               <div>
@@ -737,10 +755,16 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
               </div>
             )}
           </div>
+          </MobileCollapsibleSection>
         );
       })()}
 
       {/* Score History (Full-Width 100% Card) */}
+      <MobileCollapsibleSection
+        title="Score History"
+        subtitle="Test-by-test score progression chart"
+        badge={`${chronologicalAttempts.length} tests`}
+      >
       <div className="portal-card p-5 sm:p-6 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
             <div>
@@ -861,8 +885,14 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
             </div>
           )}
         </div>
+      </MobileCollapsibleSection>
 
       {/* Subject & Top Subtopic Breakdown (Full-Width 100% Card) */}
+      <MobileCollapsibleSection
+        title="Subject Breakdown"
+        subtitle="Average score by subject & top subtopics"
+        badge={`${topicMasteryList.length} subjects`}
+      >
       <div className="portal-card p-5 sm:p-6 space-y-4">
           <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
             <div>
@@ -1013,6 +1043,7 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
             </div>
           )}
       </div>
+      </MobileCollapsibleSection>
 
       {/* Sleek Horizontal Quick Practice Strip (Balanced Full-Width Row) */}
       {quizzes.length > 0 && (
@@ -1075,6 +1106,11 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
         const pageSlowQs = timeAnalytics.slowestQuestions.slice((safeSlowPage - 1) * SLOW_PER_PAGE, safeSlowPage * SLOW_PER_PAGE);
 
         return (
+          <MobileCollapsibleSection
+            title="Time & Question Speed Analytics"
+            subtitle="Seconds per question & slowest time-trap questions"
+            badge="Speed"
+          >
           <div id="time-analytics-section" className="portal-card p-5 sm:p-6 space-y-5 scroll-mt-20">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
               <div>
@@ -1259,10 +1295,17 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
               </div>
             )}
           </div>
+          </MobileCollapsibleSection>
         );
       })()}
 
       {/* Past Attempts Archive */}
+      <MobileCollapsibleSection
+        title="Attempt History"
+        subtitle="All recorded scorecards & detailed review"
+        badge={`${totalAttemptsCount} attempts`}
+        defaultOpenMobile={true}
+      >
       <div className="portal-card p-5 sm:p-6 space-y-4">
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
           <div>
@@ -1493,6 +1536,7 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
           );
         })()}
       </div>
+      </MobileCollapsibleSection>
 
       {/* PDF Certificate Download Modal */}
       </div>

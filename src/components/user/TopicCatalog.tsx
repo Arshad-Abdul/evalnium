@@ -11,6 +11,7 @@ import { CatalogAdCard } from './CatalogAdCard';
 import { DailyQuestionCard } from './DailyQuestionCard';
 import { TopicQuizGenerator } from './TopicQuizGenerator';
 import { UpcomingLiveTestsStrip } from './ExamCountdownAndUpcomingBar';
+import { MobileCollapsibleSection } from '../common/MobileCollapsibleSection';
 import { SubjectFilterBar } from '../common/SubjectFilterBar';
 import { ExamCountdownBadge, ExamCountdownAction } from '../common/ExamCountdownBadge';
 import { SmartQuizBadge } from '../common/SmartQuizBadge';
@@ -842,11 +843,17 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
             {/* Bank-First AI Custom Topic Practice Quiz Generator */}
             <UpcomingLiveTestsStrip onRequireAuth={onRequireAuth} />
 
-            <TopicQuizGenerator
-              onRequireAuth={onRequireAuth}
-              quizzes={quizzes}
-              onSelectQuiz={onSelectQuiz}
-            />
+            <MobileCollapsibleSection
+              title="Custom Topic Practice & PYQ Drills"
+              subtitle="Practice by Subtopic, Syllabus Unit, or Major Subject"
+              badge="Bank + AI"
+            >
+              <TopicQuizGenerator
+                onRequireAuth={onRequireAuth}
+                quizzes={quizzes}
+                onSelectQuiz={onSelectQuiz}
+              />
+            </MobileCollapsibleSection>
 
             {/* 3. Category Folders Grid */}
             <div className="space-y-2.5">
