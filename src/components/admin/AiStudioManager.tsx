@@ -605,6 +605,28 @@ export const AiStudioManager: React.FC = () => {
               />
             </div>
             <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Career Counselor: Follow-Ups / Report (1–20)</label>
+              <input
+                type="number"
+                min={1}
+                max={20}
+                value={form.careerFollowupLimitPerSession ?? 5}
+                onChange={(e) => setForm((p) => ({ ...p, careerFollowupLimitPerSession: Math.max(1, Math.min(20, Number(e.target.value) || 5)) }))}
+                className="w-full px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Career Counselor: Min Full Exams to Unlock (0–20)</label>
+              <input
+                type="number"
+                min={0}
+                max={20}
+                value={form.minExamsForCareerCounselor ?? 0}
+                onChange={(e) => setForm((p) => ({ ...p, minExamsForCareerCounselor: Math.max(0, Math.min(20, Number(e.target.value) || 0)) }))}
+                className="w-full px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-800"
+              />
+            </div>
+            <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Study Plan: Min Full Exams to Unlock (0–20)</label>
               <input
                 type="number"

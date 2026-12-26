@@ -51,9 +51,14 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
 }) => {
   const { currentUser } = useAuth();
   const [hubTab, setHubTab] = useState<'overview' | 'mistakes' | 'saved' | 'career' | 'interview'>(initialHubTab);
+  const [interviewPostOverride, setInterviewPostOverride] = useState<string | null>(initialInterviewPost);
   const [visitedHubTabs, setVisitedHubTabs] = useState<Set<'overview' | 'mistakes' | 'saved' | 'career' | 'interview'>>(
     () => new Set([initialHubTab])
   );
+
+  useEffect(() => {
+    if (initialInterviewPost) setInterviewPostOverride(initialInterviewPost);
+  }, [initialInterviewPost]);
 
   useEffect(() => {
     setHubTab(initialHubTab);
@@ -418,13 +423,19 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
 
       {visitedHubTabs.has('career') && (
         <div className={hubTab === 'career' ? '' : 'hidden'}>
-          <AiCareerCounselorView onOpenJob={onOpenJob} />
+          <AiCareerCounselorView
+            onOpenJob={onOpenJob}
+            onPracticeMockInterview={(postLabel) => {
+              setInterviewPostOverride(postLabel);
+              handleSelectHubTab('interview');
+            }}
+          />
         </div>
       )}
 
       {visitedHubTabs.has('interview') && (
         <div className={hubTab === 'interview' ? '' : 'hidden'}>
-          <AiMockInterviewView initialTargetPost={initialInterviewPost} />
+          <AiMockInterviewView initialTargetPost={interviewPostOverride || initialInterviewPost} />
         </div>
       )}
 

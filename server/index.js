@@ -7811,6 +7811,8 @@ const DEFAULT_AI_SETTINGS = {
   enableMockInterviewWebSearch: false,
   enableCareerCounselor: true,
   dailyCareerCounselorLimit: 3,
+  careerFollowupLimitPerSession: 5,
+  minExamsForCareerCounselor: 0,
   enableCareerWebSearch: false,
   enableQuestionTutor: true,
   enableFlashcards: true,
@@ -7840,6 +7842,8 @@ function sanitizeAiSettings(raw) {
   const mockLimitNum = Number(src.dailyMockInterviewLimit);
   const mockQCountNum = Number(src.mockInterviewQuestionCount);
   const careerLimitNum = Number(src.dailyCareerCounselorLimit);
+  const careerFollowupNum = Number(src.careerFollowupLimitPerSession);
+  const careerMinExamsNum = Number(src.minExamsForCareerCounselor);
   const minStudyExamsNum = Number(src.minExamsForStudyPlan);
   const studyCooldownNum = Number(src.studyPlanCooldownHours);
   const studyMinNewNum = Number(src.studyPlanMinNewExamsForRefresh);
@@ -7863,6 +7867,8 @@ function sanitizeAiSettings(raw) {
     enableMockInterviewWebSearch: src.enableMockInterviewWebSearch === true,
     enableCareerCounselor: src.enableCareerCounselor !== false,
     dailyCareerCounselorLimit: Number.isFinite(careerLimitNum) ? Math.min(50, Math.max(1, Math.round(careerLimitNum))) : 3,
+    careerFollowupLimitPerSession: Number.isFinite(careerFollowupNum) ? Math.min(20, Math.max(1, Math.round(careerFollowupNum))) : 5,
+    minExamsForCareerCounselor: Number.isFinite(careerMinExamsNum) ? Math.min(20, Math.max(0, Math.round(careerMinExamsNum))) : 0,
     enableCareerWebSearch: src.enableCareerWebSearch === true,
     enableQuestionTutor: src.enableQuestionTutor !== false,
     enableFlashcards: src.enableFlashcards !== false,
@@ -10350,7 +10356,7 @@ app.get('/api/ai/my-saved', async (req, res) => {
   }
 });
 
-// Fetch student's own AI Career Counseling history
+// Fetch student's own AI Career Counseling history + Live Jobs + Quota Meta
 app.get('/api/ai/career-counselor', async (req, res) => {
   const candidate = getAuthenticatedCandidate(req);
   if (!candidate || !candidate.email) {
@@ -10358,17 +10364,34 @@ app.get('/api/ai/career-counselor', async (req, res) => {
   }
   try {
     const normEmail = String(candidate.email).toLowerCase().trim();
-    const [rows] = await pool.query(
-      'SELECT id, profile_json, question_text, response_json, followups_json, model, created_at FROM ai_career_sessions WHERE user_email = ? ORDER BY id DESC LIMIT 15',
-      [normEmail]
-    );
+    const isAdmin = isAdminAuthenticatedRequest(req) || candidate.role === 'admin';
+    const todayPrefix = new Date().toISOString().slice(0, 10);
+    const [settings, [rows], [jobRows], [usedRows], [examCntRows]] = await Promise.all([
+      getAiSettings(),
+      pool.query(
+        'SELECT id, profile_json, question_text, response_json, followups_json, model, created_at FROM ai_career_sessions WHERE user_email = ? ORDER BY id DESC LIMIT 20',
+        [normEmail]
+      ),
+      pool.query(
+        'SELECT id, slug, title, organization, category, pay_scale, last_date FROM lis_jobs WHERE is_published = 1 ORDER BY created_at DESC LIMIT 40'
+      ),
+      pool.query(
+        'SELECT COUNT(*) AS cnt FROM ai_career_sessions WHERE user_email = ? AND created_at LIKE ?',
+        [normEmail, `${todayPrefix}%`]
+      ),
+      pool.query(
+        'SELECT COUNT(*) AS cnt FROM results WHERE LOWER(TRIM(COALESCE(candidate_email, ""))) = ?',
+        [normEmail]
+      ),
+    ]);
+
     const sessions = rows.map((r) => {
       let profile = {};
       let response = {};
-      try { profile = JSON.parse(r.profile_json || '{}'); } catch { /* ignore */ }
-      try { response = JSON.parse(r.response_json || '{}'); } catch { /* ignore */ }
       let followups = [];
-      try { followups = JSON.parse(r.followups_json || "[]"); } catch { followups = []; }
+      try { profile = JSON.parse(r.profile_json || '{}'); } catch {}
+      try { response = JSON.parse(r.response_json || '{}'); } catch {}
+      try { followups = JSON.parse(r.followups_json || '[]'); } catch {}
       return {
         id: r.id,
         profile,
@@ -10379,13 +10402,88 @@ app.get('/api/ai/career-counselor', async (req, res) => {
         createdAt: r.created_at,
       };
     });
-    return res.json({ sessions });
+
+    const usedToday = Number(usedRows[0]?.cnt || 0);
+    const completedExams = Number(examCntRows[0]?.cnt || 0);
+    const dailyLimit = settings.dailyCareerCounselorLimit || 3;
+    const minExamsRequired = settings.minExamsForCareerCounselor || 0;
+
+    return res.json({
+      sessions,
+      liveJobs: jobRows.map((j) => ({
+        id: j.id,
+        slug: j.slug || j.id,
+        title: j.title,
+        organization: j.organization || '',
+        category: j.category || '',
+        payScale: j.pay_scale || '',
+        lastDate: j.last_date || '',
+      })),
+      quota: {
+        enabled: Boolean(settings.enabled && settings.enableCareerCounselor),
+        dailyLimit,
+        usedToday,
+        remainingToday: isAdmin ? 999 : Math.max(0, dailyLimit - usedToday),
+        followupLimitPerSession: settings.careerFollowupLimitPerSession || 5,
+        minExamsRequired,
+        completedExams,
+        unlocked: isAdmin || completedExams >= minExamsRequired,
+        isAdminBypass: isAdmin,
+      },
+    });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
 });
 
-// Submit a detailed AI Career Counseling query (matches against live open LIS jobs in DB!)
+// Toggle 90-Day Action Plan step completion checkbox (MySQL, Zero AI Cost)
+app.post('/api/ai/career-counselor/:id/progress', async (req, res) => {
+  const candidate = getAuthenticatedCandidate(req);
+  if (!candidate || !candidate.email) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+  try {
+    const normEmail = String(candidate.email).toLowerCase().trim();
+    const sessionId = Number(req.params.id);
+    const stepIndex = Number(req.body?.stepIndex);
+    if (!sessionId || !Number.isInteger(stepIndex) || stepIndex < 0) {
+      return res.status(400).json({ error: 'Invalid session or step index.' });
+    }
+    const [rows] = await pool.query(
+      'SELECT response_json FROM ai_career_sessions WHERE id = ? AND user_email = ? LIMIT 1',
+      [sessionId, normEmail]
+    );
+    if (rows.length === 0) return res.status(404).json({ error: 'Session not found.' });
+    const respObj = JSON.parse(rows[0].response_json || '{}');
+    const current = Array.isArray(respObj.completedSteps) ? respObj.completedSteps.map(Number) : [];
+    respObj.completedSteps = current.includes(stepIndex)
+      ? current.filter((i) => i !== stepIndex)
+      : [...current, stepIndex];
+    await pool.query('UPDATE ai_career_sessions SET response_json = ? WHERE id = ?', [JSON.stringify(respObj), sessionId]);
+    return res.json({ success: true, completedSteps: respObj.completedSteps });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Delete a student's own saved Career Counseling session
+app.delete('/api/ai/career-counselor/:id', async (req, res) => {
+  const candidate = getAuthenticatedCandidate(req);
+  if (!candidate || !candidate.email) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+  try {
+    const normEmail = String(candidate.email).toLowerCase().trim();
+    const sessionId = Number(req.params.id);
+    if (!sessionId) return res.status(400).json({ error: 'Invalid session ID.' });
+    await pool.query('DELETE FROM ai_career_sessions WHERE id = ? AND user_email = ?', [sessionId, normEmail]);
+    return res.json({ success: true });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Submit a detailed AI Career Counseling query (matches live open LIS jobs + full strong/weak subjects & subtopics!)
 app.post('/api/ai/career-counselor', aiStudentLimiter, async (req, res) => {
   const candidate = getAuthenticatedCandidate(req);
   if (!candidate || !candidate.email) {
@@ -10397,27 +10495,49 @@ app.post('/api/ai/career-counselor', aiStudentLimiter, async (req, res) => {
       return res.status(403).json({ error: 'AI Career Counselor is currently paused by the administrator.' });
     }
     const normEmail = String(candidate.email).toLowerCase().trim();
-    const isAdmin = isAdminAuthenticatedRequest(req) || candidate.role === "admin";
+    const isAdmin = isAdminAuthenticatedRequest(req) || candidate.role === 'admin';
     const todayPrefix = new Date().toISOString().slice(0, 10);
+
     const [ccUsedRows] = await pool.query(
-      "SELECT COUNT(*) AS cnt FROM ai_career_sessions WHERE user_email = ? AND created_at LIKE ?",
+      'SELECT COUNT(*) AS cnt FROM ai_career_sessions WHERE user_email = ? AND created_at LIKE ?',
       [normEmail, `${todayPrefix}%`]
     );
-    if (!isAdmin && Number(ccUsedRows[0]?.cnt || 0) >= settings.dailyCareerCounselorLimit) {
-      return res.status(429).json({ error: `Daily Career Counselor limit reached (${settings.dailyCareerCounselorLimit}/day). Review your saved reports or ask a follow-up below.` });
+    if (!isAdmin && Number(ccUsedRows[0]?.cnt || 0) >= (settings.dailyCareerCounselorLimit || 3)) {
+      return res.status(429).json({ error: `Daily Career Counselor limit reached (${settings.dailyCareerCounselorLimit || 3}/day). Review your saved reports or ask a follow-up below.` });
     }
+
+    const deep = await buildStudentDeepAnalytics(normEmail, candidate.uid || null);
+    if (!isAdmin && (settings.minExamsForCareerCounselor || 0) > 0 && deep.totalAttempts < settings.minExamsForCareerCounselor) {
+      return res.status(403).json({
+        error: `Complete at least ${settings.minExamsForCareerCounselor} mock tests first to unlock AI Career Advisor (${deep.totalAttempts}/${settings.minExamsForCareerCounselor} completed).`,
+      });
+    }
+
     const quota = await checkStudentAiQuota(normEmail, settings.dailyLimitPerStudent, isAdmin);
     if (!quota.allowed) {
       return res.status(429).json({ error: `Daily AI limit reached (${settings.dailyLimitPerStudent}/day). Your past counseling reports remain saved below.` });
     }
 
+    const rawPhdStatus = String(req.body?.phdStatus || (req.body?.hasPhd ? 'completed' : 'none')).toLowerCase();
+    const phdStatus = ['none', 'pursuing', 'completed'].includes(rawPhdStatus) ? rawPhdStatus : 'none';
+    const skills = Array.isArray(req.body?.skills)
+      ? req.body.skills.map((s) => String(s).trim()).filter(Boolean).slice(0, 12)
+      : [];
+    const targetJobId = String(req.body?.targetJobId || '').trim().slice(0, 100);
+
     const profile = {
       degree: String(req.body?.degree || 'MLIS').slice(0, 80),
+      marksDivision: String(req.body?.marksDivision || '60%+ (First Class)').slice(0, 60),
+      age: String(req.body?.age || '26').slice(0, 10),
+      category: String(req.body?.category || 'UR').slice(0, 24),
       hasNet: Boolean(req.body?.hasNet),
-      hasPhd: Boolean(req.body?.hasPhd),
+      phdStatus,
+      hasPhd: phdStatus === 'completed',
       experienceYears: String(req.body?.experienceYears || '0').slice(0, 40),
       preferredSector: String(req.body?.preferredSector || 'IIT / NIT / Central University').slice(0, 100),
       targetLocation: String(req.body?.targetLocation || 'All India').slice(0, 80),
+      skills,
+      targetJobId,
       language: req.body?.language === 'hi' ? 'hi' : 'en',
     };
     const question = String(req.body?.question || '').trim().slice(0, 1200);
@@ -10425,41 +10545,41 @@ app.post('/api/ai/career-counselor', aiStudentLimiter, async (req, res) => {
       return res.status(400).json({ error: 'Please describe your career question or goal (at least 5 characters).' });
     }
 
-    // Fetch live open LIS jobs + student real Evalnium exam average + Top 10 weak LIS subtopics!
-    const [[openJobs], [examStatRows], [mistakeSubRows]] = await Promise.all([
-      pool.query("SELECT id, slug, title, organization, category, pay_scale, qualification, last_date FROM lis_jobs WHERE is_published = 1 ORDER BY created_at DESC LIMIT 15"),
-      pool.query("SELECT COUNT(*) AS cnt, ROUND(AVG(percentage), 1) AS avgPct FROM results WHERE LOWER(TRIM(COALESCE(candidate_email, ''))) = ?", [normEmail]),
-      pool.query(
-        `SELECT m.wrong_count, q.subtopic_tags
-         FROM user_mistakes m
-         LEFT JOIN questions q ON q.id = m.question_id
-         WHERE LOWER(TRIM(m.candidate_email)) = ? AND m.status = 'active'`,
-        [normEmail]
-      ),
-    ]);
-    const attemptsCount = Number(examStatRows[0]?.cnt || 0);
-    const avgScorePct = Number(examStatRows[0]?.avgPct || 0);
-    const genericSkip = new Set(["general", "library and information science", "library science", "lis", "ugc net", "ugc net lis", "general knowledge"]);
-    const subFreq = new Map();
-    const subDisp = new Map();
-    for (const mr of mistakeSubRows) {
-      const w = Math.max(1, Number(mr.wrong_count || 1));
-      const parts = String(mr.subtopic_tags || "").split(",").map((t) => t.trim()).filter((t) => t.length >= 2 && !genericSkip.has(t.toLowerCase()));
-      for (const t of parts.slice(0, 2)) {
-        const k = t.toLowerCase();
-        subFreq.set(k, (subFreq.get(k) || 0) + w);
-        if (!subDisp.has(k)) subDisp.set(k, t);
-      }
-    }
-    const top10WeakSubtopics = Array.from(subFreq.entries())
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 10)
-      .map(([k, wrongCount]) => ({ subtopic: subDisp.get(k) || k, wrongCount }));
+    // Sync saved career profile for seamless pre-fill across Jobs & Counselor
+    pool.query(
+      'INSERT INTO user_career_profiles (user_email, profile_json, updated_at) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE profile_json = VALUES(profile_json), updated_at = VALUES(updated_at)',
+      [normEmail, JSON.stringify({ degree: profile.degree, marksDivision: profile.marksDivision, age: profile.age, category: profile.category, hasNet: profile.hasNet, hasPhd: profile.hasPhd, phdStatus: profile.phdStatus, experienceYears: profile.experienceYears, skills: profile.skills }), new Date().toISOString()]
+    ).catch(() => {});
 
-    const examPerfContext = attemptsCount > 0
-      ? `- Evalnium CBT Performance: ${attemptsCount} mock tests completed, Average Score: ${avgScorePct}%
-- Top 10 Weak LIS Subtopics (from Mistake Notebook): ${top10WeakSubtopics.length > 0 ? top10WeakSubtopics.map((x) => `${x.subtopic} (${x.wrongCount} misses)`).join(", ") : "No weak subtopics recorded yet"}`
-      : "- Evalnium CBT Performance: No mock tests completed yet";
+    const [[openJobs], [selectedJobRows]] = await Promise.all([
+      pool.query('SELECT id, slug, title, organization, category, pay_scale, qualification, last_date FROM lis_jobs WHERE is_published = 1 ORDER BY created_at DESC LIMIT 18'),
+      targetJobId
+        ? pool.query('SELECT * FROM lis_jobs WHERE id = ? OR slug = ? LIMIT 1', [targetJobId, targetJobId])
+        : Promise.resolve([[]]),
+    ]);
+
+    const selectedJob = selectedJobRows[0] || null;
+    const selectedJobBlock = selectedJob
+      ? `\nSPECIFIC TARGET VACANCY SELECTED BY CANDIDATE (Evaluate fit & build roadmap specifically for this post!):\n- Title: ${selectedJob.title}\n- Organization: ${selectedJob.organization}\n- Category: ${selectedJob.category}\n- Qualification: ${selectedJob.qualification || 'Not specified'}\n- Age Limit: ${selectedJob.age_limit || 'Not specified'}\n- Pay Scale: ${selectedJob.pay_scale || 'Not specified'}\n- Selection Process: ${selectedJob.selection_process || 'Not specified'}\n- Summary: ${String(selectedJob.summary || selectedJob.description || '').slice(0, 1000)}\n`
+      : '';
+
+    const strongSubjects = deep.subjectBreakdown.filter((s) => s.avgPct >= 60);
+    const weakSubjects = deep.subjectBreakdown.filter((s) => s.avgPct < 60);
+    const topWeakSubtopics = deep.allWeakSubtopics.filter((s) => s.activeCount > 0).slice(0, 10);
+    const strongSubtopicsFromTime = deep.subtopicTimeStats.filter((s) => s.questionCount >= 2 && s.accuracyPct >= 65).sort((a, b) => b.accuracyPct - a.accuracyPct).slice(0, 8);
+    const masteredSubtopics = deep.allWeakSubtopics.filter((s) => s.masteredCount > 0).slice(0, 8);
+
+    const avgScorePct = deep.totalAttempts > 0
+      ? Math.round((deep.recentResults.reduce((acc, r) => acc + Number(r.percentage || 0), 0) / Math.max(1, deep.recentResults.length)) * 10) / 10
+      : 0;
+
+    const examPerfContext = deep.totalAttempts > 0
+      ? `- Evalnium CBT Performance: ${deep.totalAttempts} mock tests completed, Recent Avg: ${avgScorePct}%
+- Strong Broad Subjects (>=60%): ${strongSubjects.length > 0 ? strongSubjects.map((s) => `${s.subject} (${s.avgPct}%, ${s.attempts} exams)`).join(', ') : 'None yet'}
+- Weak Broad Subjects (<60%): ${weakSubjects.length > 0 ? weakSubjects.map((s) => `${s.subject} (${s.avgPct}%, ${s.attempts} exams)`).join(', ') : 'None'}
+- Strong / High-Accuracy LIS Subtopics: ${strongSubtopicsFromTime.length > 0 ? strongSubtopicsFromTime.map((s) => `${s.subtopic} (${s.accuracyPct}% acc, ${s.avgSeconds}s/Q)`).join(', ') : (masteredSubtopics.map((s) => s.tag).join(', ') || 'None yet')}
+- Top 10 Weak LIS Subtopics (Mistake Notebook): ${topWeakSubtopics.length > 0 ? topWeakSubtopics.map((x) => `${x.tag} (${x.activeCount} active weak, ${x.totalWrongCount}x missed)`).join(', ') : 'None recorded yet'}`
+      : '- Evalnium CBT Performance: No mock tests completed yet';
 
     const jobsContext = openJobs.map((j) => `- [${j.title}] at ${j.organization} | Cat: ${j.category} | Pay: ${j.pay_scale || 'N/A'} | Qual: ${(j.qualification || '').slice(0, 120)} | Last Date: ${j.last_date || 'Open'}`).join('\n');
 
@@ -10467,28 +10587,34 @@ app.post('/api/ai/career-counselor', aiStudentLimiter, async (req, res) => {
       ? 'Write all text in clear, practical Hindi (Devanagari) with standard LIS/exam terms in English brackets.'
       : 'Write in clear, encouraging, practical Indian academic career-counselor English.';
 
-    const ccSharedKey = `career_adv:${profile.degree.toLowerCase()}:${profile.hasNet ? 1 : 0}:${profile.hasPhd ? 1 : 0}:${profile.experienceYears.toLowerCase()}:${profile.preferredSector.toLowerCase()}:${profile.targetLocation.toLowerCase()}:${profile.language}:${attemptsCount > 0 ? normEmail : 'shared'}:${crypto.createHash('md5').update(question.toLowerCase()).digest('hex').slice(0, 12)}`;
+    const phdLabel = phdStatus === 'completed' ? 'PhD Completed (Awarded)' : phdStatus === 'pursuing' ? 'Pursuing PhD in LIS (Not yet awarded)' : 'No PhD';
+
+    const ccSharedKey = `career_adv_v2:${profile.degree.toLowerCase()}:${profile.marksDivision.toLowerCase()}:${profile.age}:${profile.category.toLowerCase()}:${profile.hasNet ? 1 : 0}:${phdStatus}:${profile.experienceYears.toLowerCase()}:${profile.preferredSector.toLowerCase()}:${targetJobId || 'none'}:${profile.language}:${deep.totalAttempts > 0 ? normEmail : 'shared'}:${crypto.createHash('md5').update(question.toLowerCase() + '|' + skills.join(',')).digest('hex').slice(0, 12)}`;
     const cachedCareer = await getAiCache(ccSharedKey, 7 * 24 * 60 * 60 * 1000);
     const parsed = cachedCareer || await callGeminiJson({
       model: settings.model,
       useWebSearch: Boolean(settings.enableCareerWebSearch),
-      systemInstruction: `You are a senior Indian Library & Information Science (LIS) Career Counselor (UGC NET/JRF, KVS/NVS/DSSSB/EMRS Librarian, IIT/NIT/AIIMS/Central University Assistant/Deputy Librarian, Library Trainee, Koha/DSpace/AI skills). ${langRule} Return STRICT JSON with keys:
+      systemInstruction: `You are a senior Indian Library & Information Science (LIS) Career Counselor (UGC NET/JRF, KVS/NVS/DSSSB/EMRS Librarian, IIT/NIT/AIIMS/Central University Assistant/Deputy Librarian, Library Trainee, Koha/DSpace/AI skills). ${langRule}
+CRITICAL GROUNDING RULE: Factor in Indian Govt reservation age relaxation (OBC-NCL +3 yrs, SC/ST +5 yrs, PwBD +10 yrs), minimum marks% rules (55%/60%), exact distinction between "Pursuing PhD" vs "PhD Completed (Awarded)", and the student's real strong & weak subjects/subtopics below.
+Return STRICT JSON with keys:
 "headline" (short 1-line summary),
-"detailedAdvice" (well-structured 3-5 sentence direct answer to their question),
+"detailedAdvice" (well-structured 3-5 sentence direct answer referencing their age/category/degree/strong & weak subjects/subtopics and target job if selected),
 "recommendedExams" (array of 3-5 exact Indian LIS exams/recruitments matching their profile),
 "skillRoadmap" (array of 4-5 high-value technical/LIS skills to build next with brief reason),
-"actionSteps" (array of 4 concrete step-by-step actions for the next 90 days),
+"actionSteps" (array of 4-5 concrete step-by-step actions for the next 90 days),
 "matchingLiveJobs" (array of up to 3 job titles from the provided live vacancies list that best fit them, or empty array if none fit).`,
       userPrompt: `Candidate Profile:
 - Name: ${candidate.name || 'Aspirant'}
-- Highest LIS Degree: ${profile.degree}
+- Highest LIS Degree: ${profile.degree} (${profile.marksDivision})
+- Age: ${profile.age} years | Reservation Category: ${profile.category}
 - UGC NET / SET: ${profile.hasNet ? 'Yes' : 'No'}
-- PhD: ${profile.hasPhd ? 'Yes' : 'No'}
+- PhD Status: ${phdLabel}
 - Library Experience: ${profile.experienceYears}
+- LIS Automation Skills: ${skills.length > 0 ? skills.join(', ') : 'None listed'}
 - Preferred Sector: ${profile.preferredSector}
 - Target Location: ${profile.targetLocation}
 ${examPerfContext}
-
+${selectedJobBlock}
 Candidate Career Question:
 ${question}
 
@@ -10502,17 +10628,26 @@ ${jobsContext || 'None currently listed'}`,
       recommendedExams: Array.isArray(parsed.recommendedExams) ? parsed.recommendedExams.map(String).slice(0, 6) : [],
       skillRoadmap: Array.isArray(parsed.skillRoadmap) ? parsed.skillRoadmap.map(String).slice(0, 6) : [],
       actionSteps: Array.isArray(parsed.actionSteps) ? parsed.actionSteps.map(String).slice(0, 6) : [],
+      completedSteps: [],
+      targetJob: selectedJob ? { id: selectedJob.id, slug: selectedJob.slug || selectedJob.id, title: selectedJob.title, organization: selectedJob.organization || '' } : null,
       matchingLiveJobs: Array.isArray(parsed.matchingLiveJobs)
         ? parsed.matchingLiveJobs.map((rawTitle) => {
-            const titleStr = String(rawTitle || "").trim();
+            const titleStr = String(rawTitle || '').trim();
             const lower = titleStr.toLowerCase();
-            const found = openJobs.find((j) => lower.includes(String(j.title || "").toLowerCase()) || String(j.title || "").toLowerCase().includes(lower));
+            const found = openJobs.find((j) => lower.includes(String(j.title || '').toLowerCase()) || String(j.title || '').toLowerCase().includes(lower));
             return found
-              ? { title: found.title, slug: found.slug || found.id, organization: found.organization || "" }
-              : { title: titleStr, slug: "", organization: "" };
+              ? { title: found.title, slug: found.slug || found.id, organization: found.organization || '' }
+              : { title: titleStr, slug: '', organization: '' };
           }).slice(0, 4)
         : [],
-      examContext: { attemptsCount, avgScorePct, topWeakSubtopics: top10WeakSubtopics.slice(0, 10) },
+      examContext: {
+        attemptsCount: deep.totalAttempts,
+        avgScorePct,
+        strongSubjects: strongSubjects.slice(0, 4).map((s) => ({ subject: s.subject, avgPct: s.avgPct })),
+        weakSubjects: weakSubjects.slice(0, 4).map((s) => ({ subject: s.subject, avgPct: s.avgPct })),
+        topStrongSubtopics: strongSubtopicsFromTime.slice(0, 5).map((s) => ({ subtopic: s.subtopic, accuracyPct: s.accuracyPct })),
+        topWeakSubtopics: topWeakSubtopics.slice(0, 6).map((s) => ({ subtopic: s.tag, wrongCount: s.totalWrongCount })),
+      },
     };
 
     const nowIso = new Date().toISOString();
@@ -10524,16 +10659,25 @@ ${jobsContext || 'None currently listed'}`,
     if (!cachedCareer) {
       await setAiCache(ccSharedKey, 'career_counselor', settings.model, parsed);
     }
-    await logAiUsage({ feature: 'career_counselor', actorEmail: normEmail, actorRole: isAdmin ? 'admin' : 'student', model: settings.model, cached: Boolean(cachedCareer), promptSummary: question.slice(0, 120), requestPayload: { profile, question }, responsePayload: responseObj });
+    await logAiUsage({
+      feature: 'career_counselor',
+      actorEmail: normEmail,
+      actorRole: isAdmin ? 'admin' : 'student',
+      model: settings.model,
+      cached: Boolean(cachedCareer),
+      promptSummary: question.slice(0, 120),
+      requestPayload: { profile, question, targetJobId },
+      responsePayload: responseObj,
+    });
 
     recordAuditLog({
       eventType: 'ai_career_counselor',
       severity: 'info',
       actorName: candidate.name || 'Student',
       actorEmail: normEmail,
-      actorRole: 'student',
+      actorRole: isAdmin ? 'admin' : 'student',
       actionTitle: `AI Career Counselor Session: ${candidate.name || normEmail}`,
-      detailsText: `Profile: ${profile.degree}, NET: ${profile.hasNet ? 'Yes' : 'No'}, Exp: ${profile.experienceYears} | Q: ${question.slice(0, 150)}`,
+      detailsText: `Profile: ${profile.degree} (${profile.category}, ${profile.age}y), NET: ${profile.hasNet ? 'Yes' : 'No'}, PhD: ${phdStatus} | Q: ${question.slice(0, 140)}`,
       ipAddress: req.ip || '127.0.0.1',
     });
 
@@ -10594,6 +10738,11 @@ app.post("/api/ai/career-counselor/followup", aiStudentLimiter, async (req, res)
     try { followups = JSON.parse(row.followups_json || "[]"); } catch {}
     if (!Array.isArray(followups)) followups = [];
 
+    const maxFollowups = settings.careerFollowupLimitPerSession || 5;
+    if (!isAdmin && followups.length >= maxFollowups) {
+      return res.status(429).json({ error: `Follow-up limit reached for this report (${maxFollowups}/${maxFollowups}). Start a new Career Counseling session for more questions.` });
+    }
+
     const langRule = profile.language === "hi"
       ? "Reply in clear, practical Hindi (Devanagari) with standard LIS/govt terms in English."
       : "Reply in crisp, accurate Indian academic/govt recruitment counselor English.";
@@ -10619,20 +10768,19 @@ ${followupQuestion}`,
       answer: String(parsed.answer || "").trim(),
       createdAt: new Date().toISOString(),
     };
-    const nextFollowups = [...followups, newItem].slice(-10);
+    const nextFollowups = [...followups, newItem].slice(-20);
 
     await pool.query(
       "UPDATE ai_career_sessions SET followups_json = ? WHERE id = ?",
       [JSON.stringify(nextFollowups), sessionId]
     );
-    await logAiUsage({ feature: "career_followup", actorEmail: normEmail, actorRole: isAdmin ? "admin" : "student", model: settings.model, cached: false, promptSummary: followupQuestion.slice(0, 120) });
+    await logAiUsage({ feature: "career_followup", actorEmail: normEmail, actorRole: isAdmin ? "admin" : "student", model: settings.model, cached: false, promptSummary: followupQuestion.slice(0, 120), requestPayload: { sessionId, followupQuestion }, responsePayload: newItem });
 
     return res.json({ success: true, followups: nextFollowups });
   } catch (err) {
     return res.status(err.statusCode || 500).json({ error: err.message });
   }
 });
-
 
 // =========================================================================
 // AI Mock Interview Simulator (LIS Librarian & Trainee Viva Panel)

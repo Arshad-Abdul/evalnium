@@ -12,6 +12,8 @@ export interface AiSuiteSettings {
   enableMockInterviewWebSearch: boolean;
   enableCareerCounselor: boolean;
   dailyCareerCounselorLimit: number;
+  careerFollowupLimitPerSession: number;
+  minExamsForCareerCounselor: number;
   enableCareerWebSearch: boolean;
   enableQuestionTutor: boolean;
   enableFlashcards: boolean;
@@ -44,6 +46,8 @@ export const DEFAULT_AI_SETTINGS: AiSuiteSettings = {
   enableMockInterviewWebSearch: false,
   enableCareerCounselor: true,
   dailyCareerCounselorLimit: 3,
+  careerFollowupLimitPerSession: 5,
+  minExamsForCareerCounselor: 0,
   enableCareerWebSearch: false,
   enableQuestionTutor: true,
   enableFlashcards: true,
