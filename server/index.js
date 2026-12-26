@@ -6341,11 +6341,46 @@ async function getUserStreakSummary(email, settings) {
   };
 }
 
+const qotdResolveLocks = new Map();
+
+function dedupeQotdRows(rows) {
+  const seenSource = new Set();
+  const seenText = new Set();
+  const unique = [];
+  for (const r of rows) {
+    const srcKey = r.source_question_id ? String(r.source_question_id).trim() : '';
+    const txtKey = String(r.question_english || '').trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 220);
+    if ((srcKey && seenSource.has(srcKey)) || (txtKey && seenText.has(txtKey))) {
+      continue;
+    }
+    if (srcKey) seenSource.add(srcKey);
+    if (txtKey) seenText.add(txtKey);
+    unique.push(r);
+  }
+  return unique;
+}
+
 async function resolveQotdItemsForDate(dateStr, settings, allowAutoFill = true) {
-  const [existingRows] = await pool.query(
+  if (!allowAutoFill) {
+    return _resolveQotdItemsForDateImpl(dateStr, settings, false);
+  }
+  const lockKey = `${dateStr}:${Math.max(1, Math.min(10, Number(settings.questionsPerDay || 1)))}`;
+  if (qotdResolveLocks.has(lockKey)) {
+    return qotdResolveLocks.get(lockKey);
+  }
+  const promise = _resolveQotdItemsForDateImpl(dateStr, settings, true).finally(() => {
+    qotdResolveLocks.delete(lockKey);
+  });
+  qotdResolveLocks.set(lockKey, promise);
+  return promise;
+}
+
+async function _resolveQotdItemsForDateImpl(dateStr, settings, allowAutoFill = true) {
+  const [rawExistingRows] = await pool.query(
     'SELECT * FROM qotd_items WHERE scheduled_date = ? AND is_active = 1 ORDER BY display_order ASC, created_at ASC',
     [dateStr]
   );
+  const existingRows = dedupeQotdRows(rawExistingRows);
 
   const targetCount = Math.max(1, Math.min(10, Number(settings.questionsPerDay || 1)));
   if (existingRows.length >= targetCount || !settings.autoFillFromBank || !allowAutoFill) {
@@ -6356,10 +6391,15 @@ async function resolveQotdItemsForDate(dateStr, settings, allowAutoFill = true) 
   const needed = targetCount - existingRows.length;
   const cutoffDate = getISTDateString(-90);
   const [recentUsedRows] = await pool.query(
-    'SELECT source_question_id FROM qotd_items WHERE source_question_id IS NOT NULL AND scheduled_date >= ?',
+    'SELECT source_question_id, question_english FROM qotd_items WHERE scheduled_date >= ? AND is_active = 1',
     [cutoffDate]
   );
-  const usedIds = new Set(recentUsedRows.map((r) => String(r.source_question_id)));
+  const usedIds = new Set(recentUsedRows.map((r) => String(r.source_question_id || '')).filter(Boolean));
+  const usedTexts = new Set(
+    recentUsedRows
+      .map((r) => String(r.question_english || '').trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 220))
+      .filter(Boolean)
+  );
 
   const [candidateQs] = await pool.query(
     `SELECT q.id, q.topic, q.question_text, q.question_english, q.question_hindi, q.correct_option_id, q.explanation, q.explanation_english, q.explanation_hindi
@@ -6370,14 +6410,17 @@ async function resolveQotdItemsForDate(dateStr, settings, allowAutoFill = true) 
        AND q.correct_option_id IS NOT NULL AND q.correct_option_id != ''
        AND (q.passage IS NULL OR q.passage = '')
      ORDER BY CRC32(CONCAT(?, ':', q.id)) ASC
-     LIMIT 60`,
+     LIMIT 80`,
     [dateStr]
   );
 
   const picked = [];
   for (const cand of candidateQs) {
     if (picked.length >= needed) break;
-    if (usedIds.has(String(cand.id))) continue;
+    const candIdStr = String(cand.id);
+    const candTextNorm = String(cand.question_english || cand.question_text || '').trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 220);
+    if (usedIds.has(candIdStr) || (candTextNorm && usedTexts.has(candTextNorm))) continue;
+
     const [optRows] = await pool.query(
       'SELECT option_letter, option_text FROM options WHERE question_id = ? ORDER BY option_letter ASC',
       [cand.id]
@@ -6386,7 +6429,9 @@ async function resolveQotdItemsForDate(dateStr, settings, allowAutoFill = true) 
     const options = optRows.map((o) => ({ id: String(o.option_letter || '').trim(), text: String(o.option_text || '').trim() })).filter((o) => o.id && o.text);
     if (options.length < 2) continue;
 
-    const newId = `qotd_auto_${dateStr.replace(/-/g, '')}_${existingRows.length + picked.length + 1}_${crypto.randomBytes(2).toString('hex')}`;
+    // Deterministic primary key per (date, source_question_id) prevents race-condition duplicates at DB level
+    const deterministicHash = crypto.createHash('md5').update(candIdStr).digest('hex').slice(0, 12);
+    const newId = `qotd_auto_${dateStr.replace(/-/g, '')}_${deterministicHash}`;
     const nowIso = new Date().toISOString();
     const displayOrder = existingRows.length + picked.length + 1;
     const rowObj = {
@@ -6407,8 +6452,8 @@ async function resolveQotdItemsForDate(dateStr, settings, allowAutoFill = true) 
       updated_at: nowIso,
     };
     try {
-      await pool.query(
-        `INSERT INTO qotd_items (id, scheduled_date, display_order, source_question_id, topic, question_english, question_hindi, options_json, correct_option_id, explanation_english, explanation_hindi, is_active, is_auto_picked, created_at, updated_at)
+      const [insRes] = await pool.query(
+        `INSERT IGNORE INTO qotd_items (id, scheduled_date, display_order, source_question_id, topic, question_english, question_hindi, options_json, correct_option_id, explanation_english, explanation_hindi, is_active, is_auto_picked, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?)`,
         [
           rowObj.id, rowObj.scheduled_date, rowObj.display_order, rowObj.source_question_id, rowObj.topic,
@@ -6416,12 +6461,15 @@ async function resolveQotdItemsForDate(dateStr, settings, allowAutoFill = true) 
           rowObj.explanation_english, rowObj.explanation_hindi, rowObj.created_at, rowObj.updated_at,
         ]
       );
-      picked.push(rowObj);
-      usedIds.add(String(cand.id));
+      if (insRes.affectedRows > 0) {
+        picked.push(rowObj);
+        usedIds.add(candIdStr);
+        if (candTextNorm) usedTexts.add(candTextNorm);
+      }
     } catch { }
   }
 
-  return [...existingRows, ...picked].slice(0, targetCount);
+  return dedupeQotdRows([...existingRows, ...picked]).slice(0, targetCount);
 }
 
 async function getQotdStatsMap(qotdIds) {
