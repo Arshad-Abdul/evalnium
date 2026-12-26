@@ -58,8 +58,7 @@ const LisResourcesPage = lazyWithRetry(() => import('./components/user/LisResour
 const LisJobsPage = lazyWithRetry(() => import('./components/user/LisJobsPage').then(m => ({ default: m.LisJobsPage })));
 const AdminLockModal = lazyWithRetry(() => import('./components/admin/AdminLockModal').then(m => ({ default: m.AdminLockModal })));
 const EditProfileModal = lazyWithRetry(() => import('./components/auth/EditProfileModal').then(m => ({ default: m.EditProfileModal })));
-const LegalPolicyModal = lazyWithRetry(() => import('./components/common/LegalPolicyModal').then(m => ({ default: m.LegalPolicyModal })));
-const LegalPolicyPage = lazyWithRetry(() => import('./components/common/LegalPolicyModal').then(m => ({ default: m.LegalPolicyPage })));
+import { LegalPolicyModal, LegalPolicyPage } from './components/common/LegalPolicyModal';
 
 function MainAppContent() {
   const { isAdminAuthenticated, logoutAdmin, currentUser } = useAuth();

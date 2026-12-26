@@ -16,6 +16,9 @@ import { QotdManager } from './QotdManager';
 import { MistakeNotebookManager } from './MistakeNotebookManager';
 import { AiStudioManager } from './AiStudioManager';
 import { SyllabusManager } from './SyllabusManager';
+import { ExamCountdownManager } from './ExamCountdownManager';
+import { LiveRemindersManager } from './LiveRemindersManager';
+import { QuizPreviewModal } from './QuizPreviewModal';
 import { StudentDoubtsManager } from './StudentDoubtsManager';
 import { BannerManager } from './BannerManager';
 import { AnnouncementManager } from './AnnouncementManager';
@@ -27,8 +30,7 @@ import { AuditLogsManager } from './AuditLogsManager';
 const QuizImporter = lazyWithRetry(() => import('./QuizImporter').then(m => ({ default: m.QuizImporter })));
 const CandidateResponseModal = lazyWithRetry(() => import('./CandidateResponseModal').then(m => ({ default: m.CandidateResponseModal })));
 const CandidateBookmarksModal = lazyWithRetry(() => import('./CandidateBookmarksModal').then(m => ({ default: m.CandidateBookmarksModal })));
-const QuizPreviewModal = lazyWithRetry(() => import('./QuizPreviewModal').then(m => ({ default: m.QuizPreviewModal })));
-export type AdminSubTab = 'overview' | 'import' | 'manage' | 'exam_responses' | 'candidates' | 'announcements' | 'mysql' | 'live' | 'users' | 'visitors' | 'banners' | 'catalog_display' | 'qotd' | 'mistakes' | 'ai_studio' | 'syllabus' | 'audit' | 'emails' | 'discussions' | 'resources' | 'jobs';
+export type AdminSubTab = 'overview' | 'import' | 'manage' | 'exam_responses' | 'candidates' | 'announcements' | 'mysql' | 'live' | 'users' | 'visitors' | 'banners' | 'catalog_display' | 'qotd' | 'mistakes' | 'ai_studio' | 'syllabus' | 'exam_countdowns' | 'live_reminders' | 'audit' | 'emails' | 'discussions' | 'resources' | 'jobs';
 
 interface AdminDashboardProps {
   quizzes: Quiz[];
@@ -953,6 +955,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               { id: 'mistakes', label: 'Mistake Notebook' },
               { id: 'ai_studio', label: 'AI Studio' },
               { id: 'syllabus', label: 'Syllabus & Mapper' },
+              { id: 'exam_countdowns', label: 'Exam Countdowns' },
+              { id: 'live_reminders', label: 'Live Reminders' },
               { id: 'catalog_display', label: 'Home Discovery' },
               { id: 'banners', label: 'Banners & Ads' },
               { id: 'announcements', label: 'Bulletins & Notices', count: announcements.length },
@@ -2923,6 +2927,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 {visitedSubTabs.has('syllabus') && (
                   <div className={activeSubTab === 'syllabus' ? '' : 'hidden'}>
                     <SyllabusManager />
+                  </div>
+                )}
+
+                {visitedSubTabs.has('exam_countdowns') && (
+                  <div className={activeSubTab === 'exam_countdowns' ? '' : 'hidden'}>
+                    <ExamCountdownManager />
+                  </div>
+                )}
+
+                {visitedSubTabs.has('live_reminders') && (
+                  <div className={activeSubTab === 'live_reminders' ? '' : 'hidden'}>
+                    <LiveRemindersManager />
                   </div>
                 )}
 

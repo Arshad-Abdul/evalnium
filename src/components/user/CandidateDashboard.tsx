@@ -23,6 +23,7 @@ import { RevisionHubView } from './RevisionHubView';
 import { AiCareerCounselorView } from './AiCareerCounselorView';
 import { AiMockInterviewView } from './AiMockInterviewView';
 import { StudyConsistencyHeatmap, SyllabusMasteryTracker } from './DashboardConsistencyAndSyllabus';
+import { ExamCountdownWidget } from './ExamCountdownAndUpcomingBar';
 
 const PDFCertificateModal = lazy(() => import('./PDFCertificateModal').then(m => ({ default: m.PDFCertificateModal })));
 const ExamResultView = lazy(() => import('./ExamResultView').then(m => ({ default: m.ExamResultView })));
@@ -532,6 +533,8 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
       <AiStudyPlanCard />
 
       {/* 365-Day Study Consistency Heatmap */}
+      <ExamCountdownWidget />
+
       <StudyConsistencyHeatmap />
 
       {/* Multi-Exam Syllabus Mastery Tracker */}

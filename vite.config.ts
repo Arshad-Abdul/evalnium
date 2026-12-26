@@ -16,9 +16,19 @@ export default defineConfig({
         codeSplitting: {
           groups: [
             {
+              name: 'vendor-react',
+              test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+              priority: 30,
+            },
+            {
               name: 'lucide-icons',
               test: /node_modules[\\/]lucide-react/,
               priority: 20,
+            },
+            {
+              name: 'pdf-export',
+              test: /node_modules[\\/](jspdf|html2canvas|canvg)[\\/]/,
+              priority: 25,
             },
           ],
         },

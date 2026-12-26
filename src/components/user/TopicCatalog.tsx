@@ -10,6 +10,7 @@ import { HeroBannerCarousel } from '../home/HeroBannerCarousel';
 import { CatalogAdCard } from './CatalogAdCard';
 import { DailyQuestionCard } from './DailyQuestionCard';
 import { TopicQuizGenerator } from './TopicQuizGenerator';
+import { UpcomingLiveTestsStrip } from './ExamCountdownAndUpcomingBar';
 import { SubjectFilterBar } from '../common/SubjectFilterBar';
 import { ExamCountdownBadge, ExamCountdownAction } from '../common/ExamCountdownBadge';
 import { SmartQuizBadge } from '../common/SmartQuizBadge';
@@ -839,6 +840,8 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
             <DailyQuestionCard placement="above_folders" onRequireAuth={onRequireAuth} />
 
             {/* Bank-First AI Custom Topic Practice Quiz Generator */}
+            <UpcomingLiveTestsStrip onRequireAuth={onRequireAuth} />
+
             <TopicQuizGenerator
               onRequireAuth={onRequireAuth}
               quizzes={quizzes}

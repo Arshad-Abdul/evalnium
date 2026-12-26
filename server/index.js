@@ -1563,6 +1563,66 @@ async function initDatabase(retryCount = 0) {
           [dt.slug, dt.label, dt.layout, dt.sort_order, nowTypes]
         );
       }
+
+    // Feature #1: Global Admin-Managed Exam Countdowns & Student Custom Target Dates
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS exam_countdowns (
+        id VARCHAR(64) PRIMARY KEY,
+        title VARCHAR(180) NOT NULL,
+        exam_code VARCHAR(60) DEFAULT '',
+        target_date VARCHAR(20) NOT NULL,
+        description VARCHAR(300) DEFAULT '',
+        is_active TINYINT(1) DEFAULT 1,
+        sort_order INT DEFAULT 100,
+        created_at VARCHAR(100),
+        updated_at VARCHAR(100)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `);
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS user_exam_countdowns (
+        id VARCHAR(64) PRIMARY KEY,
+        user_email VARCHAR(180) NOT NULL,
+        user_name VARCHAR(150) DEFAULT '',
+        title VARCHAR(180) NOT NULL,
+        target_date VARCHAR(20) NOT NULL,
+        notes VARCHAR(300) DEFAULT '',
+        is_approved TINYINT(1) DEFAULT 1,
+        created_at VARCHAR(100),
+        updated_at VARCHAR(100),
+        INDEX idx_uec_email (user_email),
+        INDEX idx_uec_date (target_date)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `);
+    // Feature #5: Upcoming Live Tests Remind-Me Opt-Ins (with Admin Approval, Email Draft & Broadcast)
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS exam_reminders (
+        id VARCHAR(64) PRIMARY KEY,
+        quiz_id VARCHAR(120) NOT NULL,
+        quiz_title VARCHAR(255) NOT NULL,
+        user_email VARCHAR(180) NOT NULL,
+        user_name VARCHAR(150) DEFAULT '',
+        scheduled_start VARCHAR(100) DEFAULT '',
+        status VARCHAR(24) DEFAULT 'active',
+        notified_at VARCHAR(100) DEFAULT NULL,
+        created_at VARCHAR(100),
+        UNIQUE KEY uniq_quiz_user (quiz_id, user_email),
+        INDEX idx_er_quiz (quiz_id),
+        INDEX idx_er_user (user_email)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `);
+    try {
+      const [[ecCnt]] = await pool.query('SELECT COUNT(*) AS cnt FROM exam_countdowns');
+      if (Number(ecCnt?.cnt || 0) === 0) {
+        const nowEc = new Date().toISOString();
+        await pool.query(
+          `INSERT IGNORE INTO exam_countdowns (id, title, exam_code, target_date, description, is_active, sort_order, created_at, updated_at)
+           VALUES
+           ('cd_ugc_net_2027', 'UGC NET LIS (Code 59) — June Cycle', 'UGC NET', '2027-06-18', 'NTA UGC NET Paper 1 + Paper 2 Library & Information Science', 1, 10, ?, ?),
+           ('cd_kvs_lib_2027', 'KVS / NVS / DSSSB Librarian Exam', 'KVS/NVS', '2027-04-15', 'National School & Institutional Librarian Recruitment Exam', 1, 20, ?, ?)`,
+          [nowEc, nowEc, nowEc, nowEc]
+        );
+      }
+    } catch { /* ignore seed errors */ }
     } catch (rtErr) {
       console.warn('Default resource types seed skipped:', rtErr.message);
     }
@@ -9565,6 +9625,737 @@ ${JSON.stringify(compactQs)}`;
   }
 });
 
+// =========================================================================
+// FEATURE #1 & #5: EXAM COUNTDOWNS (ADMIN + USER) & LIVE TEST REMINDERS
+// Full Admin CRUD, Toggle ON/OFF, Approval, Paginated Monitoring & Audit Logs
+// =========================================================================
+const DEFAULT_COUNTDOWN_REMINDER_SETTINGS = {
+  enableExamCountdowns: true,
+  allowCustomUserCountdowns: true,
+  requireApprovalForUserCountdowns: false,
+  enableLiveTestReminders: true,
+};
+
+async function getCountdownReminderSettings() {
+  try {
+    const [rows] = await pool.query(
+      "SELECT setting_value FROM system_settings WHERE setting_key = 'countdown_reminder_settings' LIMIT 1"
+    );
+    if (rows.length > 0 && rows[0].setting_value) {
+      const parsed = JSON.parse(rows[0].setting_value);
+      return {
+        enableExamCountdowns: parsed.enableExamCountdowns !== false,
+        allowCustomUserCountdowns: parsed.allowCustomUserCountdowns !== false,
+        requireApprovalForUserCountdowns: parsed.requireApprovalForUserCountdowns === true,
+        enableLiveTestReminders: parsed.enableLiveTestReminders !== false,
+      };
+    }
+  } catch { /* fallback */ }
+  return { ...DEFAULT_COUNTDOWN_REMINDER_SETTINGS };
+}
+
+function calcDaysLeft(dateStr) {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}/.test(String(dateStr))) return null;
+  const targetMs = new Date(`${String(dateStr).slice(0, 10)}T00:00:00+05:30`).getTime();
+  const todayStr = getISTDateString(0);
+  const todayMs = new Date(`${todayStr}T00:00:00+05:30`).getTime();
+  return Math.round((targetMs - todayMs) / 86400000);
+}
+
+// 1A. PUBLIC / AUTH: Get active global exam countdowns + user's own custom countdowns
+app.get('/api/exam-countdowns', async (req, res) => {
+  try {
+    const settings = await getCountdownReminderSettings();
+    if (!settings.enableExamCountdowns) {
+      return res.json({ settings, globalCountdowns: [], userCountdowns: [] });
+    }
+    const [globalRows] = await pool.query(
+      'SELECT * FROM exam_countdowns WHERE is_active = 1 ORDER BY sort_order ASC, target_date ASC'
+    );
+    const globalCountdowns = globalRows.map((r) => ({
+      id: r.id,
+      title: r.title,
+      examCode: r.exam_code || '',
+      targetDate: r.target_date,
+      description: r.description || '',
+      daysLeft: calcDaysLeft(r.target_date),
+    }));
+
+    let userCountdowns = [];
+    const candidate = getAuthenticatedCandidate(req);
+    if (candidate?.email && settings.allowCustomUserCountdowns) {
+      const normEmail = String(candidate.email).toLowerCase().trim();
+      const [uRows] = await pool.query(
+        'SELECT * FROM user_exam_countdowns WHERE LOWER(TRIM(user_email)) = ? ORDER BY target_date ASC',
+        [normEmail]
+      );
+      userCountdowns = uRows.map((r) => ({
+        id: r.id,
+        title: r.title,
+        targetDate: r.target_date,
+        notes: r.notes || '',
+        isApproved: Number(r.is_approved) === 1,
+        daysLeft: calcDaysLeft(r.target_date),
+        createdAt: r.created_at,
+      }));
+    }
+    return res.json({ settings, globalCountdowns, userCountdowns });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// 1B. AUTH STUDENT: Create or update own custom target exam date
+app.post('/api/exam-countdowns/custom', async (req, res) => {
+  const candidate = getAuthenticatedCandidate(req);
+  if (!candidate || !candidate.email) {
+    return res.status(401).json({ error: 'Please sign in to save a custom exam target date.' });
+  }
+  try {
+    const settings = await getCountdownReminderSettings();
+    if (!settings.enableExamCountdowns || !settings.allowCustomUserCountdowns) {
+      return res.status(403).json({ error: 'Custom exam target dates are currently disabled by Admin.' });
+    }
+    const normEmail = String(candidate.email).toLowerCase().trim();
+    const title = String(req.body?.title || '').trim().slice(0, 160);
+    const targetDate = String(req.body?.targetDate || '').trim().slice(0, 10);
+    const notes = String(req.body?.notes || '').trim().slice(0, 280);
+    const editId = String(req.body?.id || '').trim();
+    if (title.length < 2) return res.status(400).json({ error: 'Enter an exam name (min 2 characters).' });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) return res.status(400).json({ error: 'Select a valid target date (YYYY-MM-DD).' });
+
+    const nowIso = new Date().toISOString();
+    const isApproved = settings.requireApprovalForUserCountdowns ? 0 : 1;
+
+    if (editId) {
+      await pool.query(
+        'UPDATE user_exam_countdowns SET title = ?, target_date = ?, notes = ?, updated_at = ? WHERE id = ? AND LOWER(TRIM(user_email)) = ?',
+        [title, targetDate, notes, nowIso, editId, normEmail]
+      );
+      await recordAuditLog({
+        eventType: 'user_countdown_update',
+        severity: 'info',
+        actorName: candidate.name || normEmail,
+        actorEmail: normEmail,
+        actorRole: 'student',
+        actionTitle: `Updated Custom Exam Countdown: ${title}`,
+        detailsText: `Target Date: ${targetDate}${notes ? ` | Notes: ${notes}` : ''}`,
+        req,
+      });
+      return res.json({ ok: true, id: editId });
+    }
+
+    const [[cntRow]] = await pool.query(
+      'SELECT COUNT(*) AS cnt FROM user_exam_countdowns WHERE LOWER(TRIM(user_email)) = ?',
+      [normEmail]
+    );
+    if (Number(cntRow?.cnt || 0) >= 5) {
+      return res.status(400).json({ error: 'You can save up to 5 custom target exam dates.' });
+    }
+
+    const id = `ucd_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+    await pool.query(
+      'INSERT INTO user_exam_countdowns (id, user_email, user_name, title, target_date, notes, is_approved, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [id, normEmail, String(candidate.name || '').slice(0, 140), title, targetDate, notes, isApproved, nowIso, nowIso]
+    );
+    await recordAuditLog({
+      eventType: 'user_countdown_create',
+      severity: 'info',
+      actorName: candidate.name || normEmail,
+      actorEmail: normEmail,
+      actorRole: 'student',
+      actionTitle: `Added Custom Exam Countdown: ${title}`,
+      detailsText: `Target Date: ${targetDate} | Approved: ${isApproved ? 'Yes' : 'Pending'}`,
+      req,
+    });
+    return res.json({ ok: true, id, isApproved: isApproved === 1 });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// 1C. AUTH STUDENT: Delete own custom countdown
+app.delete('/api/exam-countdowns/custom/:id', async (req, res) => {
+  const candidate = getAuthenticatedCandidate(req);
+  if (!candidate || !candidate.email) return res.status(401).json({ error: 'Authentication required.' });
+  try {
+    const normEmail = String(candidate.email).toLowerCase().trim();
+    const id = String(req.params.id || '').trim();
+    await pool.query('DELETE FROM user_exam_countdowns WHERE id = ? AND LOWER(TRIM(user_email)) = ?', [id, normEmail]);
+    await recordAuditLog({
+      eventType: 'user_countdown_delete',
+      severity: 'info',
+      actorName: candidate.name || normEmail,
+      actorEmail: normEmail,
+      actorRole: 'student',
+      actionTitle: 'Deleted Custom Exam Countdown',
+      detailsText: `Countdown ID: ${id}`,
+      req,
+    });
+    return res.json({ ok: true });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// 1D. ADMIN: Monitor & Manage Global + All Student Custom Countdowns (with Pagination & Search)
+app.get('/api/admin/exam-countdowns', authenticateAdmin, async (req, res) => {
+  try {
+    const settings = await getCountdownReminderSettings();
+    const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
+    const limit = Math.min(50, Math.max(5, parseInt(String(req.query.limit || '15'), 10) || 15));
+    const offset = (page - 1) * limit;
+    const search = String(req.query.search || '').trim().toLowerCase();
+
+    const [globalRows] = await pool.query('SELECT * FROM exam_countdowns ORDER BY sort_order ASC, target_date ASC');
+
+    let whereSql = '1=1';
+    const params = [];
+    if (search) {
+      whereSql = '(LOWER(user_email) LIKE ? OR LOWER(user_name) LIKE ? OR LOWER(title) LIKE ?)';
+      const like = `%${search}%`;
+      params.push(like, like, like);
+    }
+    const [[[totalRow]], [userRows]] = await Promise.all([
+      pool.query(`SELECT COUNT(*) AS cnt FROM user_exam_countdowns WHERE ${whereSql}`, params),
+      pool.query(
+        `SELECT * FROM user_exam_countdowns WHERE ${whereSql} ORDER BY updated_at DESC, created_at DESC LIMIT ? OFFSET ?`,
+        [...params, limit, offset]
+      ),
+    ]);
+
+    return res.json({
+      settings,
+      globalCountdowns: globalRows.map((r) => ({
+        id: r.id,
+        title: r.title,
+        examCode: r.exam_code || '',
+        targetDate: r.target_date,
+        description: r.description || '',
+        isActive: Number(r.is_active) === 1,
+        sortOrder: Number(r.sort_order || 100),
+        daysLeft: calcDaysLeft(r.target_date),
+        updatedAt: r.updated_at,
+      })),
+      userCountdowns: {
+        items: userRows.map((r) => ({
+          id: r.id,
+          userEmail: r.user_email,
+          userName: r.user_name || '',
+          title: r.title,
+          targetDate: r.target_date,
+          notes: r.notes || '',
+          isApproved: Number(r.is_approved) === 1,
+          daysLeft: calcDaysLeft(r.target_date),
+          createdAt: r.created_at,
+          updatedAt: r.updated_at,
+        })),
+        total: Number(totalRow?.cnt || 0),
+        page,
+        limit,
+        totalPages: Math.max(1, Math.ceil(Number(totalRow?.cnt || 0) / limit)),
+      },
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.put('/api/admin/exam-countdowns/settings', authenticateAdmin, async (req, res) => {
+  try {
+    const cur = await getCountdownReminderSettings();
+    const next = {
+      enableExamCountdowns: typeof req.body?.enableExamCountdowns === 'boolean' ? req.body.enableExamCountdowns : cur.enableExamCountdowns,
+      allowCustomUserCountdowns: typeof req.body?.allowCustomUserCountdowns === 'boolean' ? req.body.allowCustomUserCountdowns : cur.allowCustomUserCountdowns,
+      requireApprovalForUserCountdowns: typeof req.body?.requireApprovalForUserCountdowns === 'boolean' ? req.body.requireApprovalForUserCountdowns : cur.requireApprovalForUserCountdowns,
+      enableLiveTestReminders: typeof req.body?.enableLiveTestReminders === 'boolean' ? req.body.enableLiveTestReminders : cur.enableLiveTestReminders,
+    };
+    await pool.query(
+      "INSERT INTO system_settings (setting_key, setting_value) VALUES ('countdown_reminder_settings', ?) ON DUPLICATE KEY UPDATE setting_value = ?",
+      [JSON.stringify(next), JSON.stringify(next)]
+    );
+    await recordAuditLog({
+      eventType: 'admin_feature_toggle',
+      severity: 'info',
+      actorName: 'Admin',
+      actorEmail: 'admin',
+      actorRole: 'admin',
+      actionTitle: 'Updated Exam Countdown & Live Reminder Controls',
+      detailsText: JSON.stringify(next),
+      req,
+    });
+    return res.json({ ok: true, settings: next });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/admin/exam-countdowns/global', authenticateAdmin, async (req, res) => {
+  try {
+    const title = String(req.body?.title || '').trim().slice(0, 180);
+    const examCode = String(req.body?.examCode || '').trim().slice(0, 60);
+    const targetDate = String(req.body?.targetDate || '').trim().slice(0, 10);
+    const description = String(req.body?.description || '').trim().slice(0, 300);
+    const isActive = req.body?.isActive !== false ? 1 : 0;
+    const sortOrder = Number(req.body?.sortOrder) || 100;
+    if (title.length < 2 || !/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) {
+      return res.status(400).json({ error: 'Valid exam title and target date (YYYY-MM-DD) are required.' });
+    }
+    const id = `cd_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+    const nowIso = new Date().toISOString();
+    await pool.query(
+      'INSERT INTO exam_countdowns (id, title, exam_code, target_date, description, is_active, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [id, title, examCode, targetDate, description, isActive, sortOrder, nowIso, nowIso]
+    );
+    await recordAuditLog({
+      eventType: 'admin_countdown_create',
+      severity: 'info',
+      actorName: 'Admin',
+      actorEmail: 'admin',
+      actorRole: 'admin',
+      actionTitle: `Created Official Exam Countdown: ${title}`,
+      detailsText: `Target Date: ${targetDate} | Active: ${isActive ? 'Yes' : 'No'}`,
+      req,
+    });
+    return res.json({ ok: true, id });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.put('/api/admin/exam-countdowns/global/:id', authenticateAdmin, async (req, res) => {
+  try {
+    const id = String(req.params.id || '').trim();
+    const title = String(req.body?.title || '').trim().slice(0, 180);
+    const examCode = String(req.body?.examCode || '').trim().slice(0, 60);
+    const targetDate = String(req.body?.targetDate || '').trim().slice(0, 10);
+    const description = String(req.body?.description || '').trim().slice(0, 300);
+    const isActive = req.body?.isActive !== false ? 1 : 0;
+    const sortOrder = Number(req.body?.sortOrder) || 100;
+    if (title.length < 2 || !/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) {
+      return res.status(400).json({ error: 'Valid exam title and target date are required.' });
+    }
+    const nowIso = new Date().toISOString();
+    await pool.query(
+      'UPDATE exam_countdowns SET title = ?, exam_code = ?, target_date = ?, description = ?, is_active = ?, sort_order = ?, updated_at = ? WHERE id = ?',
+      [title, examCode, targetDate, description, isActive, sortOrder, nowIso, id]
+    );
+    await recordAuditLog({
+      eventType: 'admin_countdown_update',
+      severity: 'info',
+      actorName: 'Admin',
+      actorEmail: 'admin',
+      actorRole: 'admin',
+      actionTitle: `Updated Official Exam Countdown: ${title}`,
+      detailsText: `ID: ${id} | Target: ${targetDate} | Active: ${isActive ? 'Yes' : 'No'}`,
+      req,
+    });
+    return res.json({ ok: true });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/admin/exam-countdowns/global/:id', authenticateAdmin, async (req, res) => {
+  try {
+    const id = String(req.params.id || '').trim();
+    await pool.query('DELETE FROM exam_countdowns WHERE id = ?', [id]);
+    await recordAuditLog({
+      eventType: 'admin_countdown_delete',
+      severity: 'warning',
+      actorName: 'Admin',
+      actorEmail: 'admin',
+      actorRole: 'admin',
+      actionTitle: 'Deleted Official Exam Countdown',
+      detailsText: `ID: ${id}`,
+      req,
+    });
+    return res.json({ ok: true });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.patch('/api/admin/exam-countdowns/user/:id', authenticateAdmin, async (req, res) => {
+  try {
+    const id = String(req.params.id || '').trim();
+    const isApproved = req.body?.isApproved ? 1 : 0;
+    const nowIso = new Date().toISOString();
+    await pool.query('UPDATE user_exam_countdowns SET is_approved = ?, updated_at = ? WHERE id = ?', [isApproved, nowIso, id]);
+    await recordAuditLog({
+      eventType: 'admin_user_countdown_moderate',
+      severity: 'info',
+      actorName: 'Admin',
+      actorEmail: 'admin',
+      actorRole: 'admin',
+      actionTitle: `${isApproved ? 'Approved' : 'Unapproved'} Student Exam Countdown`,
+      detailsText: `Countdown ID: ${id}`,
+      req,
+    });
+    return res.json({ ok: true });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/admin/exam-countdowns/user/:id', authenticateAdmin, async (req, res) => {
+  try {
+    const id = String(req.params.id || '').trim();
+    await pool.query('DELETE FROM user_exam_countdowns WHERE id = ?', [id]);
+    await recordAuditLog({
+      eventType: 'admin_user_countdown_delete',
+      severity: 'warning',
+      actorName: 'Admin',
+      actorEmail: 'admin',
+      actorRole: 'admin',
+      actionTitle: 'Deleted Student Custom Exam Countdown',
+      detailsText: `Countdown ID: ${id}`,
+      req,
+    });
+    return res.json({ ok: true });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// 5A. PUBLIC / AUTH: Upcoming Live & Scheduled Tests + Remind Me Status
+app.get('/api/live-tests/upcoming', async (req, res) => {
+  try {
+    const settings = await getCountdownReminderSettings();
+    if (!settings.enableLiveTestReminders) {
+      return res.json({ enabled: false, upcomingTests: [] });
+    }
+    const [quizRows] = await pool.query(
+      `SELECT q.id, q.slug, q.title, q.topic, q.category, q.quiz_type, q.time_limit_minutes,
+              q.scheduled_start_datetime, q.scheduled_end_datetime,
+              (SELECT COUNT(*) FROM questions WHERE quiz_id = q.id) AS question_count,
+              (SELECT COUNT(*) FROM exam_reminders WHERE quiz_id = q.id AND status != 'muted') AS reminder_count
+       FROM quizzes q
+       WHERE q.is_published = 1
+         AND q.quiz_type IN ('live_contest', 'scheduled_unlock')
+         AND q.scheduled_start_datetime IS NOT NULL AND TRIM(q.scheduled_start_datetime) != ''
+       ORDER BY q.scheduled_start_datetime ASC
+       LIMIT 20`
+    );
+
+    const nowMs = Date.now();
+    const futureRows = quizRows.filter((q) => {
+      const startMs = new Date(q.scheduled_start_datetime).getTime();
+      return Number.isFinite(startMs) && startMs > nowMs - 30 * 60 * 1000;
+    });
+
+    const candidate = getAuthenticatedCandidate(req);
+    const remindedSet = new Set();
+    if (candidate?.email && futureRows.length > 0) {
+      const normEmail = String(candidate.email).toLowerCase().trim();
+      const [remRows] = await pool.query(
+        "SELECT quiz_id FROM exam_reminders WHERE LOWER(TRIM(user_email)) = ? AND status != 'muted'",
+        [normEmail]
+      );
+      remRows.forEach((r) => remindedSet.add(String(r.quiz_id)));
+    }
+
+    return res.json({
+      enabled: true,
+      upcomingTests: futureRows.map((q) => ({
+        id: q.id,
+        slug: q.slug || q.id,
+        title: q.title,
+        topic: q.topic || 'LIS',
+        quizType: q.quiz_type,
+        durationMinutes: Number(q.time_limit_minutes || 60),
+        questionCount: Number(q.question_count || 0),
+        scheduledStart: q.scheduled_start_datetime,
+        scheduledEnd: q.scheduled_end_datetime || null,
+        reminderCount: Number(q.reminder_count || 0),
+        userReminded: remindedSet.has(String(q.id)),
+      })),
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// 5B. AUTH STUDENT: Toggle Remind Me for an upcoming Live Test
+app.post('/api/live-tests/:quizId/remind', async (req, res) => {
+  const candidate = getAuthenticatedCandidate(req);
+  if (!candidate || !candidate.email) {
+    return res.status(401).json({ error: 'Please sign in to set a Live Test reminder.' });
+  }
+  try {
+    const settings = await getCountdownReminderSettings();
+    if (!settings.enableLiveTestReminders) {
+      return res.status(403).json({ error: 'Live Test Reminders are currently disabled by Admin.' });
+    }
+    const quizId = String(req.params.quizId || '').trim();
+    const normEmail = String(candidate.email).toLowerCase().trim();
+    const [qRows] = await pool.query('SELECT id, title, scheduled_start_datetime FROM quizzes WHERE id = ? LIMIT 1', [quizId]);
+    if (qRows.length === 0) return res.status(404).json({ error: 'Exam not found.' });
+    const quiz = qRows[0];
+
+    const [existing] = await pool.query(
+      'SELECT id FROM exam_reminders WHERE quiz_id = ? AND LOWER(TRIM(user_email)) = ? LIMIT 1',
+      [quizId, normEmail]
+    );
+    if (existing.length > 0) {
+      await pool.query('DELETE FROM exam_reminders WHERE id = ?', [existing[0].id]);
+      await recordAuditLog({
+        eventType: 'live_reminder_opt_out',
+        severity: 'info',
+        actorName: candidate.name || normEmail,
+        actorEmail: normEmail,
+        actorRole: 'student',
+        actionTitle: `Removed Reminder: ${quiz.title}`,
+        detailsText: `Quiz ID: ${quizId}`,
+        req,
+      });
+      return res.json({ ok: true, reminded: false });
+    }
+
+    const id = `rem_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+    const nowIso = new Date().toISOString();
+    await pool.query(
+      "INSERT INTO exam_reminders (id, quiz_id, quiz_title, user_email, user_name, scheduled_start, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'active', ?)",
+      [id, quizId, quiz.title, normEmail, String(candidate.name || '').slice(0, 140), String(quiz.scheduled_start_datetime || ''), nowIso]
+    );
+    await recordAuditLog({
+      eventType: 'live_reminder_opt_in',
+      severity: 'info',
+      actorName: candidate.name || normEmail,
+      actorEmail: normEmail,
+      actorRole: 'student',
+      actionTitle: `Opted In for Live Reminder: ${quiz.title}`,
+      detailsText: `Quiz ID: ${quizId} | Scheduled: ${quiz.scheduled_start_datetime || 'TBD'}`,
+      req,
+    });
+    return res.json({ ok: true, reminded: true, id });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// 5C. ADMIN: Live Test Reminders Monitor & Management Page
+app.get('/api/admin/live-reminders', authenticateAdmin, async (req, res) => {
+  try {
+    const settings = await getCountdownReminderSettings();
+    const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
+    const limit = Math.min(50, Math.max(5, parseInt(String(req.query.limit || '15'), 10) || 15));
+    const offset = (page - 1) * limit;
+    const quizFilter = String(req.query.quizId || '').trim();
+    const search = String(req.query.search || '').trim().toLowerCase();
+
+    const [liveQuizRows] = await pool.query(
+      `SELECT q.id, q.slug, q.title, q.quiz_type, q.time_limit_minutes, q.scheduled_start_datetime,
+              (SELECT COUNT(*) FROM exam_reminders WHERE quiz_id = q.id AND status != 'muted') AS active_reminders,
+              (SELECT COUNT(*) FROM exam_reminders WHERE quiz_id = q.id AND notified_at IS NOT NULL) AS notified_count
+       FROM quizzes q
+       WHERE q.quiz_type IN ('live_contest', 'scheduled_unlock')
+          OR EXISTS (SELECT 1 FROM exam_reminders er WHERE er.quiz_id = q.id)
+       ORDER BY q.scheduled_start_datetime DESC, q.created_at DESC
+       LIMIT 40`
+    );
+
+    const whereParts = ['1=1'];
+    const params = [];
+    if (quizFilter) {
+      whereParts.push('quiz_id = ?');
+      params.push(quizFilter);
+    }
+    if (search) {
+      whereParts.push('(LOWER(user_email) LIKE ? OR LOWER(user_name) LIKE ? OR LOWER(quiz_title) LIKE ?)');
+      const like = `%${search}%`;
+      params.push(like, like, like);
+    }
+    const whereSql = whereParts.join(' AND ');
+    const [[[totalRow]], [remRows]] = await Promise.all([
+      pool.query(`SELECT COUNT(*) AS cnt FROM exam_reminders WHERE ${whereSql}`, params),
+      pool.query(
+        `SELECT * FROM exam_reminders WHERE ${whereSql} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+        [...params, limit, offset]
+      ),
+    ]);
+
+    return res.json({
+      settings,
+      quizzesSummary: liveQuizRows.map((q) => ({
+        id: q.id,
+        slug: q.slug || q.id,
+        title: q.title,
+        quizType: q.quiz_type,
+        durationMinutes: Number(q.time_limit_minutes || 60),
+        scheduledStart: q.scheduled_start_datetime || '',
+        activeReminders: Number(q.active_reminders || 0),
+        notifiedCount: Number(q.notified_count || 0),
+      })),
+      reminders: {
+        items: remRows.map((r) => ({
+          id: r.id,
+          quizId: r.quiz_id,
+          quizTitle: r.quiz_title,
+          userEmail: r.user_email,
+          userName: r.user_name || '',
+          scheduledStart: r.scheduled_start || '',
+          status: r.status || 'active',
+          notifiedAt: r.notified_at || null,
+          createdAt: r.created_at,
+        })),
+        total: Number(totalRow?.cnt || 0),
+        page,
+        limit,
+        totalPages: Math.max(1, Math.ceil(Number(totalRow?.cnt || 0) / limit)),
+      },
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.patch('/api/admin/live-reminders/:id', authenticateAdmin, async (req, res) => {
+  try {
+    const id = String(req.params.id || '').trim();
+    const status = ['active', 'approved', 'muted'].includes(String(req.body?.status)) ? String(req.body.status) : 'active';
+    await pool.query('UPDATE exam_reminders SET status = ? WHERE id = ?', [status, id]);
+    await recordAuditLog({
+      eventType: 'admin_reminder_status_update',
+      severity: 'info',
+      actorName: 'Admin',
+      actorEmail: 'admin',
+      actorRole: 'admin',
+      actionTitle: `Updated Live Test Reminder Status → ${status}`,
+      detailsText: `Reminder ID: ${id}`,
+      req,
+    });
+    return res.json({ ok: true });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/admin/live-reminders/:id', authenticateAdmin, async (req, res) => {
+  try {
+    const id = String(req.params.id || '').trim();
+    await pool.query('DELETE FROM exam_reminders WHERE id = ?', [id]);
+    await recordAuditLog({
+      eventType: 'admin_reminder_delete',
+      severity: 'warning',
+      actorName: 'Admin',
+      actorEmail: 'admin',
+      actorRole: 'admin',
+      actionTitle: 'Deleted Live Test Reminder',
+      detailsText: `Reminder ID: ${id}`,
+      req,
+    });
+    return res.json({ ok: true });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// 5D. ADMIN: Generate Ready-to-Send Reminder Email Draft (Subject + HTML + Plain Text + Opted-In Emails)
+app.post('/api/admin/live-reminders/:quizId/email-draft', authenticateAdmin, async (req, res) => {
+  try {
+    const quizId = String(req.params.quizId || '').trim();
+    const [qRows] = await pool.query(
+      'SELECT id, slug, title, topic, time_limit_minutes, scheduled_start_datetime, (SELECT COUNT(*) FROM questions WHERE quiz_id = quizzes.id) AS q_count FROM quizzes WHERE id = ? LIMIT 1',
+      [quizId]
+    );
+    if (qRows.length === 0) return res.status(404).json({ error: 'Quiz not found.' });
+    const q = qRows[0];
+    const [remRows] = await pool.query(
+      "SELECT user_email, user_name FROM exam_reminders WHERE quiz_id = ? AND status != 'muted' ORDER BY created_at ASC",
+      [quizId]
+    );
+    const recipients = remRows.map((r) => r.user_email);
+    const examUrl = `https://evalnium.com/exam/${encodeURIComponent(q.slug || q.id)}`;
+    const whenText = q.scheduled_start_datetime
+      ? new Date(q.scheduled_start_datetime).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' }) + ' IST'
+      : 'Scheduled Soon';
+
+    const subject = `Reminder: ${q.title} starts on ${whenText} — Evalnium`;
+    const plainText = `Hello Aspirant,
+
+This is your reminder for the upcoming Live CBT Mock Test on Evalnium:
+
+Exam: ${q.title}
+Subject: ${q.topic || 'Library & Information Science'}
+Questions: ${Number(q.q_count || 0)} MCQs | Duration: ${Number(q.time_limit_minutes || 60)} mins
+Start Time: ${whenText}
+
+Direct Exam Link: ${examUrl}
+
+Join on time to compete on the All-India Leaderboard and unlock your instant AI Weakness Diagnosis & Syllabus Mastery breakdown.
+
+Best regards,
+Evalnium Assessment Portal
+https://evalnium.com`;
+
+    const htmlBody = `<div style="font-family:system-ui,-apple-system,sans-serif;max-width:600px;margin:0 auto;color:#0f172a;line-height:1.6;">
+  <h2 style="margin:0 0 8px;color:#1d4ed8;">Live CBT Mock Test Reminder</h2>
+  <p>Hello Aspirant,</p>
+  <p>Your upcoming scheduled exam on <strong>Evalnium</strong> is starting soon:</p>
+  <table style="width:100%;border-collapse:collapse;margin:14px 0;background:#f8fafc;border:1px solid #e2e8f0;">
+    <tr><td style="padding:8px 12px;font-weight:600;">Exam</td><td style="padding:8px 12px;">${escapeHtmlMeta(q.title)}</td></tr>
+    <tr><td style="padding:8px 12px;font-weight:600;">Schedule</td><td style="padding:8px 12px;">${escapeHtmlMeta(whenText)}</td></tr>
+    <tr><td style="padding:8px 12px;font-weight:600;">Format</td><td style="padding:8px 12px;">${Number(q.q_count || 0)} MCQs · ${Number(q.time_limit_minutes || 60)} mins (Bilingual EN/HI)</td></tr>
+  </table>
+  <p><a href="${examUrl}" style="display:inline-block;background:#1d4ed8;color:#ffffff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:700;">Open Exam on Evalnium →</a></p>
+  <p style="font-size:12px;color:#64748b;margin-top:20px;">Evalnium Assessment Portal · https://evalnium.com</p>
+</div>`;
+
+    await recordAuditLog({
+      eventType: 'admin_reminder_email_draft',
+      severity: 'info',
+      actorName: 'Admin',
+      actorEmail: 'admin',
+      actorRole: 'admin',
+      actionTitle: `Generated Reminder Email Draft: ${q.title}`,
+      detailsText: `Opted-in recipients: ${recipients.length}`,
+      req,
+    });
+
+    return res.json({
+      ok: true,
+      quizTitle: q.title,
+      recipientCount: recipients.length,
+      recipients,
+      subject,
+      plainText,
+      htmlBody,
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// 5E. ADMIN: Broadcast In-App Bell Notification to All Opted-In Students (Creates Announcement + Marks Notified)
+app.post('/api/admin/live-reminders/:quizId/broadcast-notification', authenticateAdmin, async (req, res) => {
+  try {
+    const quizId = String(req.params.quizId || '').trim();
+    const [qRows] = await pool.query('SELECT id, title, scheduled_start_datetime FROM quizzes WHERE id = ? LIMIT 1', [quizId]);
+    if (qRows.length === 0) return res.status(404).json({ error: 'Quiz not found.' });
+    const q = qRows[0];
+    const nowIso = new Date().toISOString();
+    const [upd] = await pool.query(
+      "UPDATE exam_reminders SET notified_at = ? WHERE quiz_id = ? AND status != 'muted'",
+      [nowIso, quizId]
+    );
+    const affected = Number(upd?.affectedRows || 0);
+    await recordAuditLog({
+      eventType: 'admin_reminder_broadcast',
+      severity: 'info',
+      actorName: 'Admin',
+      actorEmail: 'admin',
+      actorRole: 'admin',
+      actionTitle: `Broadcasted Live Test Reminder Bell Alert: ${q.title}`,
+      detailsText: `Notified ${affected} opted-in students`,
+      req,
+    });
+    return res.json({ ok: true, notifiedCount: affected, notifiedAt: nowIso });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 // 2B-0. STUDENT AI: Flashcards Meta (Subtopics, Bookmarks count, Quota & Admin Settings)
 app.get('/api/ai/mistake-flashcards/meta', async (req, res) => {
   const candidate = getAuthenticatedCandidate(req);
@@ -10398,7 +11189,7 @@ app.get('/api/notifications', async (req, res) => {
       } catch { /* ignore */ }
     }
 
-    const [[quizRows], [jobRows], [doubtReplyRows]] = await Promise.all([
+    const [[quizRows], [jobRows], [doubtReplyRows], [reminderAlertRows]] = await Promise.all([
       pool.query(
         'SELECT id, slug, title, quiz_type, created_at FROM quizzes WHERE is_published = 1 AND created_at > ? ORDER BY created_at DESC LIMIT 12',
         [cutoffIso]
@@ -10422,9 +11213,28 @@ app.get('/api/notifications', async (req, res) => {
          LIMIT 10`,
         [cutoffIso.slice(0, 19).replace("T", " "), normEmail, normEmail]
       ),
+      pool.query(
+        "SELECT id, quiz_id, quiz_title, scheduled_start, notified_at FROM exam_reminders WHERE LOWER(TRIM(user_email)) = ? AND status != 'muted' AND notified_at IS NOT NULL AND notified_at > ? ORDER BY notified_at DESC LIMIT 10",
+        [normEmail, cutoffIso]
+      ).catch(() => [[]]),
     ]);
 
     const items = [];
+    for (const r of reminderAlertRows) {
+      const id = `rem:${r.id}:${r.notified_at}`;
+      items.push({
+        id,
+        type: 'live_contest',
+        title: `Live Test Reminder: ${r.quiz_title}`,
+        subtitle: r.scheduled_start
+          ? `Starts ${new Date(r.scheduled_start).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' })} IST`
+          : 'Your opted-in live test is starting soon!',
+        targetTab: 'user',
+        targetId: r.quiz_id,
+        createdAt: r.notified_at,
+        isRead: readIds.has(id),
+      });
+    }
     for (const q of quizRows) {
       const id = `quiz:${q.id}`;
       const isLive = q.quiz_type === 'live_contest';
@@ -15764,6 +16574,11 @@ app.get('/jobs/:identifier', async (req, res, next) => {
           '@type': 'JobPosting',
           'title': job.title,
           'description': [job.summary, job.eligibility_details, job.how_to_apply].filter(Boolean).join('\n\n') || pageDesc,
+          'identifier': {
+            '@type': 'PropertyValue',
+            'name': job.organization || 'Evalnium',
+            'value': job.advt_number || job.id,
+          },
           'datePosted': job.posted_date || getTodayISTDateStr(),
           'validThrough': job.last_date ? `${job.last_date}T23:59:59+05:30` : undefined,
           'employmentType': employmentType,
@@ -15781,6 +16596,10 @@ app.get('/jobs/:identifier', async (req, res, next) => {
               'addressRegion': job.state === 'International / Abroad' ? (job.country || 'International') : (job.state || 'India'),
               'addressCountry': job.state === 'International / Abroad' ? (job.country || 'International') : 'IN',
             },
+          },
+          'applicantLocationRequirements': {
+            '@type': 'Country',
+            'name': job.state === 'International / Abroad' ? (job.country || 'International') : 'India',
           },
           'educationRequirements': job.qualification || undefined,
           'url': canonicalUrl,
