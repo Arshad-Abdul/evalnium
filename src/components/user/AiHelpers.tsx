@@ -1552,7 +1552,7 @@ export const AiDoubtAssistButton: React.FC<AiDoubtAssistButtonProps> = ({
             <>
               <div className="flex items-center justify-between gap-2 pb-1 border-b border-indigo-100">
                 <span className="font-bold text-indigo-800 text-[11px] uppercase tracking-wider">
-                  AI Assisted Explanation (Verify with Official Faculty Reply)
+                  AI Assisted Explanation (Verify with Official Admin Team Reply)
                 </span>
                 {result.cached && <span className="text-[10px] font-mono text-slate-400">Cached</span>}
               </div>
