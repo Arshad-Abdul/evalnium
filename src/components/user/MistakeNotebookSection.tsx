@@ -475,7 +475,7 @@ export const MistakeNotebookSection: React.FC<MistakeNotebookSectionProps> = ({
             className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-bold transition-colors"
           >
             <Play className="w-4 h-4 fill-current shrink-0" />
-            Re-Test All ({Math.min(activeItems.length, settings.maxQuestionsPerRetest)})
+            Start Re-Test ({Math.min(activeItems.length, settings.maxQuestionsPerRetest)} Qs)
           </button>
           <div className="flex items-center gap-2">
             {activeItems.length > 10 && (

@@ -6,7 +6,7 @@ import {
   DEFAULT_CATALOG_DISPLAY_SETTINGS,
 } from '../../types/catalogSettings';
 import { ConfirmModal } from '../common/ConfirmModal';
-import { Plus, Trash2, FileDown, Layers, Clock, Megaphone, Database, CheckCircle, Users, Edit, AlertCircle, CheckCircle2, WifiOff, Activity, ChevronDown, ChevronRight, Eye, EyeOff, Trophy, LogOut, Globe, Radio, Laptop, Smartphone, Monitor, ShieldCheck, UserCheck, Search, Filter, RefreshCw, Compass, MapPin, Download, Image as ImageIcon, BarChart2, Calendar, TrendingUp, History, Terminal, Mail, Phone, Briefcase, Building2, GraduationCap, KeyRound, Copy, ExternalLink, ShieldAlert, Bookmark, Share2, Check, X } from 'lucide-react';
+import { Plus, Trash2, FileDown, Layers, Clock, Megaphone, BookOpen, Database, CheckCircle, Users, Edit, AlertCircle, CheckCircle2, WifiOff, Activity, ChevronDown, ChevronRight, Eye, EyeOff, Trophy, LogOut, Globe, Radio, Laptop, Smartphone, Monitor, ShieldCheck, UserCheck, Search, Filter, RefreshCw, Compass, MapPin, Download, Image as ImageIcon, BarChart2, Calendar, TrendingUp, History, Terminal, Mail, Phone, Briefcase, Building2, GraduationCap, KeyRound, Copy, ExternalLink, ShieldAlert, Bookmark, Share2, Check, X } from 'lucide-react';
 import { getStoredResults, fetchResultsFromServer, fetchQuizPaperFromCloud } from '../../utils/storage';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
 
@@ -907,7 +907,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       }
 
       const navGroups: Array<{
-        id: 'overview' | 'exams' | 'candidates_group' | 'comms' | 'monitoring';
+        id: 'overview' | 'exams' | 'candidates_group' | 'learning_ai' | 'comms' | 'monitoring';
         label: string;
         icon: React.ReactNode;
         defaultTab: AdminSubTab;
@@ -945,24 +945,32 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             ],
           },
           {
+            id: 'learning_ai',
+            label: 'Learning & AI',
+            icon: <BookOpen className="w-4 h-4" />,
+            defaultTab: 'ai_studio',
+            items: [
+              { id: 'ai_studio', label: 'AI Studio' },
+              { id: 'syllabus', label: 'Syllabus & Mapper' },
+              { id: 'qotd', label: 'Daily Questions' },
+              { id: 'mistakes', label: 'Mistake Notebook' },
+              { id: 'exam_countdowns', label: 'Exam Countdowns' },
+              { id: 'live_reminders', label: 'Live Reminders' },
+            ],
+          },
+          {
             id: 'comms',
-            label: 'Content & Comms',
+            label: 'Portal & Comms',
             icon: <Megaphone className="w-4 h-4" />,
             defaultTab: 'discussions',
             items: [
               { id: 'discussions', label: 'Student Doubts Hub' },
-              { id: 'qotd', label: 'Daily Questions' },
-              { id: 'mistakes', label: 'Mistake Notebook' },
-              { id: 'ai_studio', label: 'AI Studio' },
-              { id: 'syllabus', label: 'Syllabus & Mapper' },
-              { id: 'exam_countdowns', label: 'Exam Countdowns' },
-              { id: 'live_reminders', label: 'Live Reminders' },
+              { id: 'jobs', label: 'Jobs & Events' },
+              { id: 'resources', label: 'Books & Resources' },
               { id: 'catalog_display', label: 'Home Discovery' },
               { id: 'banners', label: 'Banners & Ads' },
               { id: 'announcements', label: 'Bulletins & Notices', count: announcements.length },
               { id: 'emails', label: 'Email Campaigns' },
-              { id: 'resources', label: 'Books & Resources' },
-              { id: 'jobs', label: 'Jobs & Events' },
             ],
           },
           {

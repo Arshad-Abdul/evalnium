@@ -8946,7 +8946,7 @@ app.get('/api/dashboard/activity-heatmap', async (req, res) => {
         [normEmail]
       ),
       pool.query(
-        'SELECT LEFT(completed_at, 10) AS d, total_questions, correct_count FROM mistake_practice_sessions WHERE LOWER(TRIM(candidate_email)) = ? ORDER BY completed_at DESC LIMIT 1000',
+        'SELECT LEFT(completed_at, 10) AS d, total_questions, correct_count, mastered_count FROM mistake_retest_sessions WHERE LOWER(TRIM(candidate_email)) = ? ORDER BY completed_at DESC LIMIT 1000',
         [normEmail]
       ).catch(() => [[]]),
     ]);
@@ -9012,8 +9012,8 @@ app.get('/api/dashboard/activity-heatmap', async (req, res) => {
       if (detailsMap[key].items.length < 15) {
         detailsMap[key].items.push({
           type: 'mistake_review',
-          title: 'Mistake Notebook Review',
-          meta: `${Number(r.correct_count || 0)}/${Number(r.total_questions || 0)} mastered`,
+          title: 'Mistake Notebook Re-Test',
+          meta: `${Number(r.correct_count || 0)}/${Number(r.total_questions || 0)} right${Number(r.mastered_count || 0) > 0 ? ` · ${Number(r.mastered_count)} mastered` : ''}`,
         });
       }
     }
