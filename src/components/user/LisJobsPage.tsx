@@ -571,7 +571,7 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
       .slice(0, 3);
 
     return (
-      <div className="space-y-4 sm:space-y-5 pb-10 animate-in fade-in duration-150">
+      <div className="space-y-4 sm:space-y-5 animate-in fade-in duration-150">
         {/* Top Detail Header */}
         <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -949,7 +949,7 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
 
         {/* Related Active Jobs Strip */}
         {relatedJobs.length > 0 && (
-          <section className="space-y-2.5 pt-2 pb-16 lg:pb-4">
+          <section className="space-y-2.5 pt-2 pb-14 lg:pb-0">
             <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
               Related Active Openings
             </h2>
@@ -1056,7 +1056,7 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
   const visibleSidebarCategories = showEmptyCategories ? sortedCategories : nonEmptyCategories;
 
   return (
-    <div className="space-y-4 sm:space-y-7 pb-6 sm:pb-14">
+    <div className="space-y-4 sm:space-y-7">
       {/* Editorial Masthead — Airy Typography, No Floating Box */}
       <header className="pb-4 sm:pb-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4">
         <div className="space-y-1 min-w-0">

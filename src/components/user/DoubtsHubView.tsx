@@ -392,7 +392,7 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
   const uniqueQuizTitles = Array.from(new Set(threads.map((t) => t.quizTitle)));
 
   return (
-    <div className="w-full space-y-4 sm:space-y-6 pb-8 sm:pb-12 animate-in fade-in duration-150">
+    <div className="w-full space-y-4 sm:space-y-6 animate-in fade-in duration-150">
       {/* Unified Editorial Masthead */}
       <header className="pb-3.5 sm:pb-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div className="min-w-0 space-y-1">

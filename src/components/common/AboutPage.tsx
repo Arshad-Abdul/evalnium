@@ -25,7 +25,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigateToCatalog }) => 
   };
 
   return (
-    <div className="w-full space-y-5 pb-10 animate-in fade-in duration-150">
+    <div className="w-full space-y-5 animate-in fade-in duration-150">
       {/* Unified Editorial Masthead */}
       <header className="pb-3.5 sm:pb-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div className="min-w-0 space-y-1">

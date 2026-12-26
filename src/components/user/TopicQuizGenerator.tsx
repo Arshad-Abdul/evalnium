@@ -469,7 +469,7 @@ export const TopicQuizGenerator: React.FC<{
       <section className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <h2 className="text-sm sm:text-[15px] font-bold text-slate-900 tracking-tight">
+            <h2 className="hidden sm:block text-sm sm:text-[15px] font-bold text-slate-900 tracking-tight">
               Topic Practice
             </h2>
             <button

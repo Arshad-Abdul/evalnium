@@ -536,13 +536,13 @@ export const SyllabusMasteryTracker: React.FC<{
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <BookOpen className="w-4 h-4 text-blue-600 shrink-0" />
-            <h2 className="text-sm font-bold text-slate-900">Syllabus Mastery Tracker</h2>
-            <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10.5px] font-mono font-semibold text-slate-600">
+            <BookOpen className="hidden sm:block w-4 h-4 text-blue-600 shrink-0" />
+            <h2 className="hidden sm:block text-sm font-bold text-slate-900">Syllabus Mastery Tracker</h2>
+            <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-[11px] font-mono font-semibold text-slate-600">
               {coveredCount}/{computedUnits.length} units practiced{coveredCount > 0 ? ` · ${overallAvg}% avg` : ''}
             </span>
           </div>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="hidden sm:block text-xs text-slate-500 mt-0.5">
             Maps your tagged exam performance &amp; mistakes across admin-curated exam syllabus units
           </p>
         </div>

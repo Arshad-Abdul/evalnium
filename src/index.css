@@ -46,9 +46,8 @@
     min-height: 100vh;
     min-height: 100dvh;
     overflow-x: hidden;
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: auto;
+    -moz-osx-font-smoothing: auto;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     line-height: 1.5;
   }
@@ -202,7 +201,7 @@
   }
 }
 
-/* Mobile (< 640px) Visual Polish: Zero horizontal overflow, crisp card headings (no forced padding on overflow-hidden cards!) */
+/* Mobile (< 640px) Visual Polish: Zero horizontal overflow, crisp card headings, & seamless single-card collapsibles */
 @media (max-width: 639px) {
   html, body {
     overflow-x: hidden;
@@ -214,6 +213,38 @@
     font-size: 0.9375rem;
     line-height: 1.35;
   }
+  /* Guarantee ZERO double boxes inside MobileCollapsibleSection (overrides .portal-card and raw border utilities) */
+  .mobile-collapsible-body > .portal-card,
+  .mobile-collapsible-body > section,
+  .mobile-collapsible-body > div {
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    padding: 0.875rem !important;
+  }
+}
+
+/* =========================================================================
+   LIGHT-MODE JET-SHARP TEXT CONTRAST BOOST (LinkedIn / X.com Ink Standard)
+   Strictly scoped to default Light theme — Dark, Sepia & Retro stay 100% untouched
+   ========================================================================= */
+html:not([data-theme="dark"]):not([data-theme="sepia"]):not([data-theme="retro"]) .text-slate-900 {
+  color: #090d16;
+}
+html:not([data-theme="dark"]):not([data-theme="sepia"]):not([data-theme="retro"]) .text-slate-800 {
+  color: #0f172a;
+}
+html:not([data-theme="dark"]):not([data-theme="sepia"]):not([data-theme="retro"]) .text-slate-700 {
+  color: #1e293b;
+}
+html:not([data-theme="dark"]):not([data-theme="sepia"]):not([data-theme="retro"]) .text-slate-600 {
+  color: #334155;
+}
+html:not([data-theme="dark"]):not([data-theme="sepia"]):not([data-theme="retro"]) .text-slate-500 {
+  color: #475569;
+}
+html:not([data-theme="dark"]):not([data-theme="sepia"]):not([data-theme="retro"]) .text-slate-400 {
+  color: #64748b;
 }
 
 /* =========================================================================

@@ -273,7 +273,7 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
   if (reviewAttempt) {
     const reviewQuiz = quizzes.find((q) => q.id === reviewAttempt.quizId);
     return (
-      <div className="space-y-4 pb-12">
+      <div className="space-y-4">
         <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -646,15 +646,15 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
             grouped
           >
           <div className="portal-card p-5 sm:p-6 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-100 pb-3">
-              <div>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:border-b sm:border-slate-100 sm:pb-3">
+              <div className="hidden sm:block">
                 <div className="flex items-center gap-2">
                   <h2 className="text-sm font-bold text-slate-900">LIS Subtopic Strength, Weakness &amp; Mastery</h2>
                   <span className="px-2 py-0.5 rounded bg-slate-100 text-[10.5px] font-mono font-semibold text-slate-600">
                     {allMergedSubs.length} subtopics
                   </span>
                 </div>
-                <p className="hidden sm:block text-xs text-slate-500 mt-0.5">
+                <p className="text-xs text-slate-500 mt-0.5">
                   {subtopicSort === 'strong'
                     ? 'Your strongest LIS subtopics ranked by exam accuracy & correct answers'
                     : 'Complete subtopic breakdown across all your practiced LIS questions & mistakes (100% coverage)'}
@@ -781,8 +781,8 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
         grouped
       >
       <div className="portal-card p-5 sm:p-6 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
-            <div>
+          <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3 sm:border-b sm:border-slate-100 sm:pb-3">
+            <div className="hidden sm:block">
               <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
                 <TrendingUp className="w-4 h-4 text-blue-600" />
                 <span>Score History</span>
@@ -910,8 +910,8 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
         grouped
       >
       <div className="portal-card p-5 sm:p-6 space-y-4">
-          <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
-            <div>
+          <div className="flex items-center justify-between gap-2 sm:border-b sm:border-slate-100 sm:pb-3">
+            <div className="hidden sm:block">
               <h2 className="text-sm font-bold text-slate-900">Subject Breakdown</h2>
               <p className="text-xs text-slate-500 mt-0.5">
                 {subjectCardTab === 'subjects' ? 'Average score by subject' : 'Top 6 subtopics by time spent'}
@@ -1129,8 +1129,8 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
             badge="Speed"
           >
           <div id="time-analytics-section" className="portal-card p-5 sm:p-6 space-y-5 scroll-mt-20">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-              <div>
+            <div className="flex flex-wrap items-center justify-between gap-2 sm:border-b sm:border-slate-100 sm:pb-3">
+              <div className="hidden sm:block">
                 <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
                   <Clock className="w-4 h-4 text-blue-600" />
                   <span>Time &amp; Question Speed Analytics</span>
@@ -1324,7 +1324,7 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
         defaultOpenMobile={true}
       >
       <div className="portal-card p-5 sm:p-6 space-y-4">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div className="hidden sm:flex items-center justify-between border-b border-slate-100 pb-3">
           <div>
             <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
               <Award className="w-4 h-4 text-blue-600" />

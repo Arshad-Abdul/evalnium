@@ -192,7 +192,7 @@ export const RevisionHubView: React.FC<RevisionHubViewProps> = ({
   }
 
   return (
-    <div className="w-full space-y-5 pb-12 animate-in fade-in duration-150">
+    <div className="w-full space-y-5 animate-in fade-in duration-150">
       
       {/* Top Editorial Masthead (hidden when embedded inside Dashboard Study Hub) */}
       {!embedded && (

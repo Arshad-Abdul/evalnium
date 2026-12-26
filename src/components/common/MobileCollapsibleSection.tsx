@@ -26,7 +26,13 @@ export const MobileCollapsibleSection: React.FC<MobileCollapsibleSectionProps> =
   const [openMobile, setOpenMobile] = useState(defaultOpenMobile);
 
   return (
-    <div className="w-full">
+    <div
+      className={
+        grouped
+          ? 'w-full'
+          : 'w-full bg-white border border-slate-200 rounded-xl overflow-hidden sm:bg-transparent sm:border-0 sm:rounded-none sm:overflow-visible'
+      }
+    >
       {/* Mobile (< 640px): Identical Symmetrical Header Bar for BOTH Collapsed (View ⌄) and Expanded (Hide ⌃) states */}
       <div className="sm:hidden">
         <button
@@ -34,13 +40,7 @@ export const MobileCollapsibleSection: React.FC<MobileCollapsibleSectionProps> =
           onClick={() => setOpenMobile((v) => !v)}
           aria-expanded={openMobile}
           className={`w-full bg-white px-3.5 py-3 flex items-center justify-between gap-2.5 text-left active:bg-slate-50 cursor-pointer transition-colors ${
-            grouped
-              ? openMobile
-                ? 'border-b border-slate-100 bg-slate-50/50'
-                : ''
-              : openMobile
-                ? 'border border-slate-200 rounded-t-xl border-b-slate-100'
-                : 'border border-slate-200 rounded-xl'
+            openMobile ? 'border-b border-slate-100 bg-slate-50/50' : ''
           }`}
         >
           <div className="min-w-0 flex-1">
@@ -63,16 +63,8 @@ export const MobileCollapsibleSection: React.FC<MobileCollapsibleSectionProps> =
         </button>
       </div>
 
-      {/* Single-Mounted Content: Always visible on sm+, attaches seamlessly below the header bar on mobile for 0ms instant open */}
-      <div
-        className={
-          openMobile
-            ? grouped
-              ? 'block [&>.portal-card]:rounded-none [&>.portal-card]:border-0 sm:[&>.portal-card]:rounded-xl sm:[&>.portal-card]:border'
-              : 'block [&>.portal-card]:rounded-t-none [&>.portal-card]:border-t-0 sm:[&>.portal-card]:rounded-xl sm:[&>.portal-card]:border-t'
-            : 'hidden sm:block'
-        }
-      >
+      {/* Single-Mounted Content: Always visible on sm+, zero-border seamless body on mobile */}
+      <div className={openMobile ? 'mobile-collapsible-body block' : 'mobile-collapsible-body hidden sm:block'}>
         {children}
       </div>
     </div>
