@@ -8635,6 +8635,14 @@ app.post('/api/ai/study-plan', aiStudentLimiter, async (req, res) => {
       ? `${deep.careerProfile.degree || 'MLIS'} | ${deep.careerProfile.marksDivision || ''} | NET: ${deep.careerProfile.hasNet ? 'Yes' : 'No'} | Exp: ${deep.careerProfile.experienceYears || '0'} yrs | Skills: ${(deep.careerProfile.skills || []).join(', ') || 'Standard LIS'}`
       : 'Not saved yet';
 
+    const sylSummary = await computeStudentSyllabusSummary(deep.subtopicTimeStats, deep.allWeakSubtopics, deep.targetExam);
+    const sylStrongText = sylSummary.strongestUnits.length > 0
+      ? sylSummary.strongestUnits.map((u) => `${u.code}: ${u.title} (${u.accuracyPct}% acc, ${u.practicedCount} Qs)`).join('; ')
+      : 'None yet';
+    const sylWeakText = sylSummary.weakestUnits.length > 0
+      ? sylSummary.weakestUnits.map((u) => `${u.code}: ${u.title} (${u.accuracyPct}% acc, ${u.practicedCount} Qs, ${u.activeWeak} active weak)`).join('; ')
+      : 'None yet';
+
     const parsed = await callGeminiJson({
       model: settings.model,
       systemInstruction: `You are a senior UGC NET LIS (Code 59), KVS/NVS/DSSSB & IIT/NIT Librarian Recruitment mentor.
@@ -8672,7 +8680,11 @@ ${slowSubSummary || 'Not enough timed data yet'}
 ${slowQSummary || 'None'}
 
 7. Recent Exam Attempts:
-${resultSummary || 'None'}`,
+${resultSummary || 'None'}
+
+8. Official Syllabus Unit Mastery (${sylSummary.examLabel}):
+- Strongest Units: ${sylStrongText}
+- Weakest Units (Prioritize these official units in the day-by-day plan): ${sylWeakText}`,
     });
 
     const nowIso = new Date().toISOString();
@@ -9105,6 +9117,64 @@ function doesTagMatchUnit(tagStr, unit) {
     return true;
   }
   return false;
+}
+
+async function computeStudentSyllabusSummary(subtopicTimeStats = [], allWeakSubtopics = [], targetExamLabel = '') {
+  try {
+    const presets = await getSyllabusPresets();
+    if (!presets || presets.length === 0) {
+      return { examLabel: 'LIS Syllabus', strongestUnits: [], weakestUnits: [] };
+    }
+    const lowerTarget = String(targetExamLabel || '').toLowerCase();
+    let examObj = presets[0];
+    if (lowerTarget.includes('paper 1') || lowerTarget.includes('aptitude')) {
+      examObj = presets.find((p) => p.id.includes('p1') || p.label.toLowerCase().includes('paper 1')) || presets[0];
+    } else if (lowerTarget.includes('kvs') || lowerTarget.includes('nvs') || lowerTarget.includes('dsssb')) {
+      examObj = presets.find((p) => p.id.includes('kvs') || p.label.toLowerCase().includes('kvs')) || presets[0];
+    }
+
+    const scored = examObj.units.map((u) => {
+      let qCount = 0;
+      let correct = 0;
+      let wrong = 0;
+      let activeWeak = 0;
+      for (const st of subtopicTimeStats) {
+        if (doesTagMatchUnit(st.subtopic, u)) {
+          qCount += Number(st.questionCount || 0);
+          correct += Number(st.correctCount || 0);
+          wrong += Number(st.wrongCount || 0);
+        }
+      }
+      for (const wk of allWeakSubtopics) {
+        if (doesTagMatchUnit(wk.tag, u)) {
+          activeWeak += Number(wk.activeCount || 0);
+        }
+      }
+      const attempted = correct + wrong;
+      const accuracyPct = attempted > 0 ? Math.round((correct / attempted) * 100) : 0;
+      return {
+        id: u.id,
+        code: u.code,
+        title: u.title,
+        practicedCount: qCount,
+        accuracyPct,
+        activeWeak,
+      };
+    });
+
+    const practiced = scored.filter((u) => u.practicedCount > 0 || u.activeWeak > 0);
+    const strongestUnits = practiced
+      .filter((u) => u.practicedCount > 0 && u.accuracyPct >= 55)
+      .sort((a, b) => b.accuracyPct - a.accuracyPct || b.practicedCount - a.practicedCount)
+      .slice(0, 3);
+    const weakestUnits = practiced
+      .sort((a, b) => a.accuracyPct - b.accuracyPct || b.activeWeak - a.activeWeak)
+      .slice(0, 3);
+
+    return { examLabel: examObj.label, strongestUnits, weakestUnits };
+  } catch {
+    return { examLabel: 'LIS Syllabus', strongestUnits: [], weakestUnits: [] };
+  }
 }
 
 async function computeSyllabusCoverage(examObj) {
@@ -10524,12 +10594,29 @@ async function getPopularSubtopicsCached() {
 
 app.get("/api/ai/topic-quiz/meta", async (req, res) => {
   try {
-    const [settings, popularTopics] = await Promise.all([getAiSettings(), getPopularSubtopicsCached()]);
+    const [settings, popularTopics, syllabusPresets, [majorRows]] = await Promise.all([
+      getAiSettings(),
+      getPopularSubtopicsCached(),
+      getSyllabusPresets(),
+      pool.query(
+        `SELECT COALESCE(NULLIF(TRIM(qz.topic), ''), NULLIF(TRIM(q.topic), '')) AS subj, COUNT(*) AS cnt
+         FROM questions q
+         INNER JOIN quizzes qz ON qz.id = q.quiz_id
+         WHERE qz.is_published = 1 AND (qz.hide_result_questions IS NULL OR qz.hide_result_questions = 0)
+         GROUP BY subj
+         HAVING subj IS NOT NULL AND CHAR_LENGTH(subj) >= 2
+         ORDER BY cnt DESC
+         LIMIT 25`
+      ),
+    ]);
+    const majorSubjects = majorRows.map((r) => ({ subject: String(r.subj), count: Number(r.cnt || 0) }));
     const candidate = getAuthenticatedCandidate(req);
     if (!candidate || !candidate.email) {
       return res.json({
         maxQuestions: settings.maxTopicPracticeQuestions,
         popularTopics,
+        majorSubjects,
+        syllabusPresets,
         bankOnlyDefault: settings.topicPracticeBankOnlyDefault,
         exemptBankOnlyPyqFromLimit: Boolean(settings.exemptBankOnlyPyqFromLimit),
         dailyLimit: settings.dailyTopicPracticeLimit,
@@ -10600,6 +10687,8 @@ app.get("/api/ai/topic-quiz/meta", async (req, res) => {
       completedFullExams,
       weakestTopic,
       popularTopics,
+      majorSubjects,
+      syllabusPresets,
     });
   } catch (err) {
     return res.status(500).json({ error: err.message });
@@ -10708,7 +10797,22 @@ app.post('/api/ai/topic-quiz', aiStudentLimiter, async (req, res) => {
     const normEmail = String(candidate.email).toLowerCase().trim();
     const isAdmin = isAdminAuthenticatedRequest(req) || candidate.role === 'admin';
     const settings = await getAiSettings();
-    const rawTopic = String(req.body?.topic || '').trim().slice(0, 120);
+    const practiceMode = ['subtopic', 'subject', 'syllabus_unit'].includes(String(req.body?.mode || ''))
+      ? String(req.body.mode)
+      : 'subtopic';
+    const syllabusExamId = String(req.body?.syllabusExamId || '').trim();
+    const syllabusUnitId = String(req.body?.syllabusUnitId || '').trim();
+    let rawTopic = String(req.body?.topic || '').trim().slice(0, 120);
+    let resolvedSyllabusUnit = null;
+    let resolvedSyllabusExam = null;
+    if (practiceMode === 'syllabus_unit' && syllabusExamId && syllabusUnitId) {
+      const allPresets = await getSyllabusPresets();
+      resolvedSyllabusExam = allPresets.find((p) => p.id === syllabusExamId) || null;
+      resolvedSyllabusUnit = resolvedSyllabusExam?.units.find((u) => u.id === syllabusUnitId) || null;
+      if (resolvedSyllabusUnit) {
+        rawTopic = `${resolvedSyllabusUnit.code}: ${resolvedSyllabusUnit.title}`.slice(0, 120);
+      }
+    }
     const maxAllowedQ = settings.maxTopicPracticeQuestions || 15;
     const requestedCount = Math.min(maxAllowedQ, Math.max(5, Math.round(Number(req.body?.count) || Math.min(10, maxAllowedQ))));
     const bankOnly = req.body?.bankOnly === true;
@@ -10812,6 +10916,68 @@ app.post('/api/ai/topic-quiz', aiStudentLimiter, async (req, res) => {
       params.push(like, like, like, like, like);
     }
 
+    let selectedRows = [];
+
+    // Direct fast path for Syllabus Unit or Major Subject Practice Mode
+    if (practiceMode === 'syllabus_unit' && resolvedSyllabusUnit && resolvedSyllabusExam) {
+      const [allPubRows] = await pool.query(
+        `SELECT q.id, q.quiz_id, q.topic, q.subtopic_tags, q.syllabus_unit, q.question_text, q.question_english, q.question_hindi,
+                q.correct_option_id, q.explanation, q.explanation_english, q.explanation_hindi,
+                qz.title AS quiz_title
+         FROM questions q
+         INNER JOIN quizzes qz ON qz.id = q.quiz_id
+         WHERE qz.is_published = 1
+           AND (qz.hide_result_questions IS NULL OR qz.hide_result_questions = 0)
+           AND (
+             qz.quiz_type NOT IN ('live_contest', 'scheduled_unlock')
+             OR EXISTS (
+               SELECT 1 FROM results r_done
+               WHERE r_done.quiz_id = qz.id AND LOWER(TRIM(COALESCE(r_done.candidate_email, ''))) = ?
+             )
+           )
+           AND (q.question_type IS NULL OR q.question_type = 'mcq')
+           AND q.correct_option_id IS NOT NULL AND q.correct_option_id != ''`,
+        [normEmail]
+      );
+      const targetKey = `${resolvedSyllabusExam.id.toLowerCase()}::${resolvedSyllabusUnit.id.toLowerCase()}`;
+      const matched = allPubRows.filter((r) => {
+        const expU = String(r.syllabus_unit || '').trim().toLowerCase();
+        if (expU && (expU === targetKey || expU === resolvedSyllabusUnit.id.toLowerCase())) return true;
+        const tags = String(r.subtopic_tags || '').split(',').map((t) => t.trim()).filter(Boolean);
+        return tags.some((t) => doesTagMatchUnit(t, resolvedSyllabusUnit));
+      });
+      for (let i = matched.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [matched[i], matched[j]] = [matched[j], matched[i]];
+      }
+      selectedRows = matched.slice(0, requestedCount);
+    } else if (practiceMode === 'subject') {
+      const [subjRows] = await pool.query(
+        `SELECT q.id, q.quiz_id, q.topic, q.subtopic_tags, q.question_text, q.question_english, q.question_hindi,
+                q.correct_option_id, q.explanation, q.explanation_english, q.explanation_hindi,
+                qz.title AS quiz_title
+         FROM questions q
+         INNER JOIN quizzes qz ON qz.id = q.quiz_id
+         WHERE qz.is_published = 1
+           AND (qz.hide_result_questions IS NULL OR qz.hide_result_questions = 0)
+           AND (
+             qz.quiz_type NOT IN ('live_contest', 'scheduled_unlock')
+             OR EXISTS (
+               SELECT 1 FROM results r_done
+               WHERE r_done.quiz_id = qz.id AND LOWER(TRIM(COALESCE(r_done.candidate_email, ''))) = ?
+             )
+           )
+           AND (q.question_type IS NULL OR q.question_type = 'mcq')
+           AND q.correct_option_id IS NOT NULL AND q.correct_option_id != ''
+           AND (LOWER(TRIM(COALESCE(qz.topic, ''))) = LOWER(?) OR LOWER(TRIM(COALESCE(q.topic, ''))) = LOWER(?))
+         ORDER BY RAND()
+         LIMIT ?`,
+        [normEmail, rawTopic, rawTopic, requestedCount]
+      );
+      selectedRows = subjRows;
+    }
+
+    if (selectedRows.length === 0 && practiceMode === 'subtopic') {
     // Step 1: Fetch up to 60 candidate questions from Admin uploaded Question Bank
     const [rawBankRows] = await pool.query(
       `SELECT q.id, q.quiz_id, q.topic, q.subtopic_tags, q.question_text, q.question_english, q.question_hindi,
@@ -10868,7 +11034,7 @@ app.post('/api/ai/topic-quiz', aiStudentLimiter, async (req, res) => {
 
     // Step 1B: Fast-path if Admin-tagged subtopic_tags already satisfy requestedCount (5ms, 0 AI cost!)
     const taggedDirectRows = scoredCandidates.filter((x) => x.isTagMatch).map((x) => x.row);
-    let selectedRows = scoredCandidates.map((x) => x.row);
+    selectedRows = scoredCandidates.map((x) => x.row);
 
     if (taggedDirectRows.length >= requestedCount) {
       selectedRows = taggedDirectRows.slice(0, requestedCount);
@@ -10936,6 +11102,7 @@ ${JSON.stringify(compactPool)}`,
         console.warn("[AI Topic Bank Selector fallback]", aiSelErr.message);
         selectedRows = scoredCandidates.slice(0, requestedCount).map((x) => x.row);
       }
+    }
     }
 
     const bankRows = selectedRows.slice(0, requestedCount);
@@ -11333,10 +11500,13 @@ app.post('/api/ai/career-counselor', aiStudentLimiter, async (req, res) => {
       ? Math.round((deep.recentResults.reduce((acc, r) => acc + Number(r.percentage || 0), 0) / Math.max(1, deep.recentResults.length)) * 10) / 10
       : 0;
 
+    const sylSummary = await computeStudentSyllabusSummary(deep.subtopicTimeStats, deep.allWeakSubtopics, deep.targetExam);
     const examPerfContext = deep.totalAttempts > 0
       ? `- Evalnium CBT Performance: ${deep.totalAttempts} mock tests completed, Recent Avg: ${avgScorePct}%
 - Strong Broad Subjects (>=60%): ${strongSubjects.length > 0 ? strongSubjects.map((s) => `${s.subject} (${s.avgPct}%, ${s.attempts} exams)`).join(', ') : 'None yet'}
 - Weak Broad Subjects (<60%): ${weakSubjects.length > 0 ? weakSubjects.map((s) => `${s.subject} (${s.avgPct}%, ${s.attempts} exams)`).join(', ') : 'None'}
+- Strongest Official Syllabus Units (${sylSummary.examLabel}): ${sylSummary.strongestUnits.length > 0 ? sylSummary.strongestUnits.map((u) => `${u.code} ${u.title} (${u.accuracyPct}%)`).join(', ') : 'None yet'}
+- Weakest Official Syllabus Units (${sylSummary.examLabel}): ${sylSummary.weakestUnits.length > 0 ? sylSummary.weakestUnits.map((u) => `${u.code} ${u.title} (${u.accuracyPct}%, ${u.activeWeak} weak)`).join(', ') : 'None yet'}
 - Strong / High-Accuracy LIS Subtopics: ${strongSubtopicsFromTime.length > 0 ? strongSubtopicsFromTime.map((s) => `${s.subtopic} (${s.accuracyPct}% acc, ${s.avgSeconds}s/Q)`).join(', ') : (masteredSubtopics.map((s) => s.tag).join(', ') || 'None yet')}
 - Top 10 Weak LIS Subtopics (Mistake Notebook): ${topWeakSubtopics.length > 0 ? topWeakSubtopics.map((x) => `${x.tag} (${x.activeCount} active weak, ${x.totalWrongCount}x missed)`).join(', ') : 'None recorded yet'}`
       : '- Evalnium CBT Performance: No mock tests completed yet';
@@ -11690,6 +11860,10 @@ app.post("/api/ai/mock-interview/start", aiStudentLimiter, async (req, res) => {
       weakSubtopicsList = Array.from(wMap.entries()).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([s]) => s);
       if (weakSubtopicsList.length > 0) {
         weakSubtopicsBlock = `\nCandidate Weak LIS Subtopics (From Evalnium Mistake Notebook — include 1-2 probing cross-questions specifically on these): ${weakSubtopicsList.join(", ")}`;
+      }
+      const miSylSummary = await computeStudentSyllabusSummary([], weakSubtopicsList.map((tag) => ({ tag, activeCount: 1 })), targetPost);
+      if (miSylSummary.weakestUnits.length > 0) {
+        weakSubtopicsBlock += `\nCandidate Weakest Official Syllabus Units (${miSylSummary.examLabel}): ${miSylSummary.weakestUnits.map((u) => `${u.code}: ${u.title}`).join('; ')}`;
       }
     }
 

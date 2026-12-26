@@ -127,6 +127,21 @@ function MainAppContent() {
     window.addEventListener('evalnium:theme-change', onTheme);
     return () => window.removeEventListener('evalnium:theme-change', onTheme);
   }, []);
+
+  useEffect(() => {
+    const onDashboardUnitLaunch = (evt: Event) => {
+      const detail = (evt as CustomEvent<Record<string, unknown>>).detail;
+      if (detail?.source === 'dashboard_syllabus') {
+        setActiveTab('user');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        setTimeout(() => {
+          window.dispatchEvent(new CustomEvent('evalnium:launch-topic-practice', { detail: { ...detail, source: 'dashboard_syllabus_routed' } }));
+        }, 120);
+      }
+    };
+    window.addEventListener('evalnium:launch-topic-practice', onDashboardUnitLaunch);
+    return () => window.removeEventListener('evalnium:launch-topic-practice', onDashboardUnitLaunch);
+  }, []);
   const [showCompleteProfileModal, setShowCompleteProfileModal] = useState<boolean>(false);
 
   useEffect(() => {

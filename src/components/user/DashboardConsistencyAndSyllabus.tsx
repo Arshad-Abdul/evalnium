@@ -486,10 +486,31 @@ export const SyllabusMasteryTracker: React.FC<{
     return { computedUnits: units, unmappedPracticedCount: unmapped };
   }, [presetKey, presets, subtopicTimeStats, subtopicWeakStats]);
 
-  const coveredCount = computedUnits.filter((u) => u.questionsPracticed > 0).length;
+  const coveredUnits = computedUnits.filter((u) => u.questionsPracticed > 0);
+  const coveredCount = coveredUnits.length;
   const overallAvg = coveredCount > 0
-    ? Math.round(computedUnits.filter((u) => u.questionsPracticed > 0).reduce((acc, u) => acc + u.accuracyPct, 0) / coveredCount)
+    ? Math.round(coveredUnits.reduce((acc, u) => acc + u.accuracyPct, 0) / coveredCount)
     : 0;
+  const strongestUnit = coveredCount > 0
+    ? [...coveredUnits].sort((a, b) => b.accuracyPct - a.accuracyPct || b.questionsPracticed - a.questionsPracticed)[0]
+    : null;
+  const weakestUnit = coveredCount > 1
+    ? [...coveredUnits].sort((a, b) => a.accuracyPct - b.accuracyPct || b.activeWeak - a.activeWeak)[0]
+    : (coveredCount === 1 && coveredUnits[0].accuracyPct < 70 ? coveredUnits[0] : null);
+
+  const launchUnitPractice = (unitId: string, label: string) => {
+    window.dispatchEvent(
+      new CustomEvent('evalnium:launch-topic-practice', {
+        detail: {
+          mode: presetKey === 'dynamic' ? 'subtopic' : 'syllabus_unit',
+          syllabusExamId: presetKey,
+          syllabusUnitId: unitId,
+          topic: label,
+          source: 'dashboard_syllabus',
+        },
+      })
+    );
+  };
 
   return (
     <div className="portal-card p-5 sm:p-6 space-y-4">
@@ -519,6 +540,37 @@ export const SyllabusMasteryTracker: React.FC<{
           <option value="dynamic">All Practiced Subtopics (Dynamic)</option>
         </select>
       </div>
+
+      {/* Strongest & Weakest Syllabus Unit Highlights */}
+      {(strongestUnit || weakestUnit) && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          {strongestUnit && (
+            <div className="px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 inline-flex items-center gap-1.5">
+              <span className="font-semibold">Strongest:</span>
+              <span className="font-mono font-bold">{strongestUnit.code}</span>
+              <span className="truncate max-w-[200px]">{strongestUnit.title}</span>
+              <span className="font-mono font-bold text-emerald-700">({strongestUnit.accuracyPct}%)</span>
+            </div>
+          )}
+          {weakestUnit && (!strongestUnit || weakestUnit.id !== strongestUnit.id) && (
+            <div className="px-3 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-900 inline-flex flex-wrap items-center gap-1.5">
+              <span className="font-semibold">Weakest:</span>
+              <span className="font-mono font-bold">{weakestUnit.code}</span>
+              <span className="truncate max-w-[200px]">{weakestUnit.title}</span>
+              <span className="font-mono font-bold text-rose-700">({weakestUnit.accuracyPct}%)</span>
+              {presetKey !== 'dynamic' && (
+                <button
+                  type="button"
+                  onClick={() => launchUnitPractice(weakestUnit.id, `${weakestUnit.code}: ${weakestUnit.title}`)}
+                  className="ml-1 text-[11px] font-bold text-rose-800 underline hover:text-rose-950 cursor-pointer"
+                >
+                  Practice →
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {computedUnits.map((u) => {

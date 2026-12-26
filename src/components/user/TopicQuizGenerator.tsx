@@ -58,6 +58,12 @@ interface TopicQuizMeta {
   completedFullExams: number;
   weakestTopic: { topic: string; wrongCount: number } | null;
   popularTopics?: Array<{ topic: string; count: number }>;
+  majorSubjects?: Array<{ subject: string; count: number }>;
+  syllabusPresets?: Array<{
+    id: string;
+    label: string;
+    units: Array<{ id: string; code: string; title: string }>;
+  }>;
 }
 
 const PRESET_TOPICS = [
@@ -76,6 +82,10 @@ export const TopicQuizGenerator: React.FC<{
 }> = ({ onRequireAuth, quizzes = [], onSelectQuiz }) => {
   const { currentUser } = useAuth();
   const [meta, setMeta] = useState<TopicQuizMeta | null>(null);
+  const [practiceMode, setPracticeMode] = useState<'subtopic' | 'syllabus_unit' | 'subject'>('subtopic');
+  const [selectedSyllabusExamId, setSelectedSyllabusExamId] = useState<string>('');
+  const [selectedSyllabusUnitId, setSelectedSyllabusUnitId] = useState<string>('');
+  const [selectedSubject, setSelectedSubject] = useState<string>('');
   const [topic, setTopic] = useState('');
   const [count, setCount] = useState<number>(10);
   const [bankOnly, setBankOnly] = useState<boolean>(true);
@@ -260,6 +270,13 @@ export const TopicQuizGenerator: React.FC<{
         setMeta(d);
         setBankOnly(Boolean(d.bankOnlyDefault));
         setCount((prev) => Math.min(prev, d.maxQuestions || 15));
+        if (d.syllabusPresets && d.syllabusPresets.length > 0) {
+          setSelectedSyllabusExamId((prev) => prev || d.syllabusPresets![0].id);
+          setSelectedSyllabusUnitId((prev) => prev || d.syllabusPresets![0].units[0]?.id || '');
+        }
+        if (d.majorSubjects && d.majorSubjects.length > 0) {
+          setSelectedSubject((prev) => prev || d.majorSubjects![0].subject);
+        }
       })
       .catch(() => {});
     return () => { active = false; };
@@ -275,8 +292,23 @@ export const TopicQuizGenerator: React.FC<{
 
   useEffect(() => {
     const onExternalLaunch = (evt: Event) => {
-      const detail = (evt as CustomEvent<{ topic?: string; source?: string }>).detail;
-      if (detail?.topic) {
+      const detail = (evt as CustomEvent<{
+        topic?: string;
+        source?: string;
+        mode?: 'subtopic' | 'syllabus_unit' | 'subject';
+        syllabusExamId?: string;
+        syllabusUnitId?: string;
+      }>).detail;
+      if (detail?.mode === 'syllabus_unit' && detail.syllabusExamId && detail.syllabusUnitId) {
+        setPracticeMode('syllabus_unit');
+        setSelectedSyllabusExamId(detail.syllabusExamId);
+        setSelectedSyllabusUnitId(detail.syllabusUnitId);
+        launchTopicQuiz(detail.topic || '', detail.source || 'dashboard_syllabus', {
+          mode: 'syllabus_unit',
+          syllabusExamId: detail.syllabusExamId,
+          syllabusUnitId: detail.syllabusUnitId,
+        });
+      } else if (detail?.topic) {
         launchTopicQuiz(detail.topic, detail.source || 'quick_search');
       }
     };
@@ -290,20 +322,42 @@ export const TopicQuizGenerator: React.FC<{
   );
   const isDailyLimitHit = Boolean(currentUser && meta && meta.remainingToday <= 0);
 
-  const launchTopicQuiz = async (overrideTopic?: string, sourceTag: string = 'topic_search') => {
-    const targetTopic = (overrideTopic ?? topic).trim();
+  const launchTopicQuiz = async (
+    overrideTopic?: string,
+    sourceTag: string = 'topic_search',
+    modeOverride?: { mode: 'subtopic' | 'syllabus_unit' | 'subject'; syllabusExamId?: string; syllabusUnitId?: string }
+  ) => {
+    const activeMode = modeOverride?.mode || (overrideTopic ? 'subtopic' : practiceMode);
+    const activeExamId = modeOverride?.syllabusExamId || selectedSyllabusExamId;
+    const activeUnitId = modeOverride?.syllabusUnitId || selectedSyllabusUnitId;
+
+    let targetTopic = (overrideTopic ?? topic).trim();
+    if (activeMode === 'subject' && !overrideTopic) {
+      targetTopic = selectedSubject.trim();
+    } else if (activeMode === 'syllabus_unit' && !overrideTopic) {
+      const ex = meta?.syllabusPresets?.find((p) => p.id === activeExamId);
+      const un = ex?.units.find((u) => u.id === activeUnitId);
+      targetTopic = un ? `${un.code}: ${un.title}` : '';
+    }
+
     if (!currentUser) {
       onRequireAuth?.();
       return;
     }
     if (targetTopic.length < 2) {
-      setError('Enter any LIS or UGC NET topic (e.g. Colon Classification, MARC 21, Five Laws).');
+      setError(
+        activeMode === 'syllabus_unit'
+          ? 'Please select an Exam Syllabus and Unit.'
+          : activeMode === 'subject'
+            ? 'Please select a Major Subject.'
+            : 'Enter any LIS or UGC NET topic (e.g. Colon Classification, MARC 21, Five Laws).'
+      );
       return;
     }
     drillSourceRef.current = sourceTag;
     drillStartedAtRef.current = Date.now();
     completionLoggedRef.current = false;
-    setTopic(targetTopic);
+    if (activeMode === 'subtopic') setTopic(targetTopic);
     setLoading(true);
     setError(null);
     setSyncedMistakesCount(null);
@@ -313,7 +367,15 @@ export const TopicQuizGenerator: React.FC<{
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ topic: targetTopic, count, bankOnly: effectiveBankOnly, source: sourceTag }),
+        body: JSON.stringify({
+          topic: targetTopic,
+          count,
+          bankOnly: effectiveBankOnly,
+          source: sourceTag,
+          mode: activeMode,
+          syllabusExamId: activeMode === 'syllabus_unit' ? activeExamId : undefined,
+          syllabusUnitId: activeMode === 'syllabus_unit' ? activeUnitId : undefined,
+        }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || 'Could not build topic practice quiz.');
@@ -451,18 +513,88 @@ export const TopicQuizGenerator: React.FC<{
           </div>
         )}
 
+        {/* Mode Selector: Subtopic / Syllabus Unit / Major Subject */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {([
+            { id: 'subtopic', label: 'Subtopic / Free Search' },
+            ...(meta?.syllabusPresets && meta.syllabusPresets.length > 0 ? [{ id: 'syllabus_unit', label: 'By Syllabus Unit' }] : []),
+            ...(meta?.majorSubjects && meta.majorSubjects.length > 0 ? [{ id: 'subject', label: 'By Major Subject' }] : []),
+          ] as Array<{ id: 'subtopic' | 'syllabus_unit' | 'subject'; label: string }>).map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              onClick={() => { setPracticeMode(m.id); setError(null); }}
+              className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer ${
+                practiceMode === m.id
+                  ? 'bg-blue-700 border-blue-700 text-white'
+                  : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-          <input
-            type="text"
-            value={topic}
-            onChange={(e) => setTopic(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !isLockedByMinExams && !isDailyLimitHit) launchTopicQuiz();
-            }}
-            disabled={isLockedByMinExams}
-            placeholder="Search any LIS topic (e.g. DDC, MARC 21, Five Laws...)"
-            className="flex-1 px-3.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-900 focus:outline-none focus:bg-white focus:border-blue-600 disabled:opacity-60"
-          />
+          {practiceMode === 'subtopic' && (
+            <input
+              type="text"
+              value={topic}
+              onChange={(e) => setTopic(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !isLockedByMinExams && !isDailyLimitHit) launchTopicQuiz();
+              }}
+              disabled={isLockedByMinExams}
+              placeholder="Search any LIS topic (e.g. DDC, MARC 21, Five Laws...)"
+              className="flex-1 px-3.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs text-slate-900 focus:outline-none focus:bg-white focus:border-blue-600 disabled:opacity-60"
+            />
+          )}
+
+          {practiceMode === 'syllabus_unit' && meta?.syllabusPresets && (
+            <>
+              <select
+                value={selectedSyllabusExamId}
+                onChange={(e) => {
+                  const nextExId = e.target.value;
+                  setSelectedSyllabusExamId(nextExId);
+                  const nextEx = meta.syllabusPresets?.find((p) => p.id === nextExId);
+                  setSelectedSyllabusUnitId(nextEx?.units[0]?.id || '');
+                }}
+                disabled={isLockedByMinExams}
+                className="sm:w-56 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs font-semibold text-slate-800 disabled:opacity-60"
+              >
+                {meta.syllabusPresets.map((p) => (
+                  <option key={p.id} value={p.id}>{p.label}</option>
+                ))}
+              </select>
+              <select
+                value={selectedSyllabusUnitId}
+                onChange={(e) => setSelectedSyllabusUnitId(e.target.value)}
+                disabled={isLockedByMinExams}
+                className="flex-1 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs font-semibold text-slate-800 disabled:opacity-60"
+              >
+                {(meta.syllabusPresets.find((p) => p.id === selectedSyllabusExamId)?.units || []).map((u) => (
+                  <option key={u.id} value={u.id}>{u.code}: {u.title}</option>
+                ))}
+              </select>
+            </>
+          )}
+
+          {practiceMode === 'subject' && meta?.majorSubjects && (
+            <select
+              value={selectedSubject}
+              onChange={(e) => setSelectedSubject(e.target.value)}
+              disabled={isLockedByMinExams}
+              className="flex-1 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-base sm:text-xs font-semibold text-slate-800 disabled:opacity-60"
+            >
+              {meta.majorSubjects.map((s) => (
+                <option key={s.subject} value={s.subject}>
+                  {s.subject} ({s.count} Qs)
+                </option>
+              ))}
+            </select>
+          )}
+
           <select
             value={count}
             onChange={(e) => setCount(Number(e.target.value))}
