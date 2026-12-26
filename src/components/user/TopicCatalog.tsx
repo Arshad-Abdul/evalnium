@@ -442,21 +442,25 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
   const remainingQuizzes = featuredQuiz ? filteredQuizzes.slice(1) : filteredQuizzes;
 
   return (
-    <div className="space-y-5 sm:space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* Dynamic Hero Showcase Carousel */}
       <HeroBannerCarousel quizzes={publishedQuizzes} onSelectQuiz={handleStartExamAttempt} />
 
       {/* Top Header Card — Unified across Exams, Rankings, Doubts, Resources & About */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
-        <div className="flex items-center gap-3 min-w-0">
+      <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 shadow-2xs">
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
           <div className="p-2 rounded-lg border border-slate-200 bg-slate-50 text-indigo-600 shrink-0">
             <BookOpen className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <h1 id="catalog-heading" className="text-base sm:text-lg font-bold tracking-tight text-slate-900">
-              NTA-Style CBT Mock Tests &amp; PYQ Bank for LIS &amp; UGC NET
+            <h1 id="catalog-heading" className="text-[15px] sm:text-lg font-bold tracking-tight text-slate-900 leading-snug">
+              <span className="sm:hidden">LIS &amp; UGC NET Mock Tests</span>
+              <span className="hidden sm:inline">NTA-Style CBT Mock Tests &amp; PYQ Bank for LIS &amp; UGC NET</span>
             </h1>
-            <p className="seo-lead text-xs text-slate-500 font-medium mt-0.5">
+            <p className="sm:hidden text-[11.5px] text-slate-500 mt-0.5">
+              {publishedQuizzes.length} free timed {publishedQuizzes.length === 1 ? 'paper' : 'papers'} · UGC NET, KVS &amp; SET
+            </p>
+            <p className="seo-lead hidden sm:block text-xs text-slate-500 font-medium mt-0.5">
               {publishedQuizzes.length} free timed {publishedQuizzes.length === 1 ? 'paper' : 'papers'} for UGC NET (Paper 1 &amp; LIS Code 59), KVS/NVS/DSSSB Librarian &amp; State SET — with instant analytics &amp; Mistake Notebook
             </p>
           </div>
@@ -471,7 +475,7 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
             }
             setShowHistoryModal(true);
           }}
-          className="px-3.5 py-2 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-800 border border-slate-200 text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer self-start sm:self-auto shrink-0"
+          className="px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-800 border border-slate-200 text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer self-start sm:self-auto shrink-0"
         >
           <History className="w-3.5 h-3.5 text-slate-500" />
           <span>My Scorecards</span>
@@ -844,8 +848,8 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
             <UpcomingLiveTestsStrip onRequireAuth={onRequireAuth} />
 
             <MobileCollapsibleSection
-              title="Custom Topic Practice & PYQ Drills"
-              subtitle="Practice by Subtopic, Syllabus Unit, or Major Subject"
+              title="Topic Practice & PYQ Drills"
+              subtitle="By Subtopic, Syllabus Unit, or Subject"
               badge="Bank + AI"
             >
               <TopicQuizGenerator

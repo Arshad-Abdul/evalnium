@@ -380,25 +380,23 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
         </div>
       </div>
 
-      {/* Unified Study Hub Navigation Tabs — 100% visible 2-col pill grid on mobile (zero hidden horizontal scroll), crisp underline bar on desktop */}
-      <nav aria-label="Study Hub sections" className="grid grid-cols-2 gap-2 sm:flex sm:items-center sm:gap-6 sm:border-b sm:border-slate-200 text-xs sm:text-[13px] font-semibold">
+      {/* Unified Study Hub Navigation Tabs — Clean X.com / LinkedIn single-row underline bar on mobile & desktop */}
+      <nav aria-label="Study Hub sections" className="flex items-center gap-1 sm:gap-6 overflow-x-auto no-scrollbar border-b border-slate-200 -mx-1 px-1 text-[13px] font-semibold">
         {([
-          { id: 'overview', label: 'Performance & AI Plan', shortLabel: 'Performance & AI' },
-          { id: 'mistakes', label: 'Mistake Notebook', shortLabel: 'Mistake Notebook' },
-          { id: 'saved', label: 'Saved Questions', shortLabel: 'Saved Questions' },
-          { id: 'career', label: 'AI Career Advisor', shortLabel: 'AI Career Advisor' },
-          { id: 'interview', label: 'Mock Interview', shortLabel: 'AI Mock Interview' },
-        ] as const).map((tab, idx) => (
+          { id: 'overview', label: 'Performance & AI Plan', shortLabel: 'Overview' },
+          { id: 'mistakes', label: 'Mistake Notebook', shortLabel: 'Mistakes' },
+          { id: 'saved', label: 'Saved Questions', shortLabel: 'Saved' },
+          { id: 'career', label: 'AI Career Advisor', shortLabel: 'Career AI' },
+          { id: 'interview', label: 'Mock Interview', shortLabel: 'Interview' },
+        ] as const).map((tab) => (
           <button
             key={tab.id}
             type="button"
             onClick={() => handleSelectHubTab(tab.id)}
-            className={`px-3 py-2.5 sm:px-0 sm:py-0 sm:pb-3 rounded-xl sm:rounded-none border sm:border-0 sm:border-b-2 transition-colors text-center sm:text-left whitespace-nowrap cursor-pointer ${
-              idx === 4 ? 'col-span-2 sm:col-span-1' : ''
-            } ${
+            className={`px-3 py-2.5 sm:px-0 sm:pt-0 sm:pb-3 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               hubTab === tab.id
-                ? 'bg-slate-900 text-white border-slate-900 sm:bg-transparent sm:text-slate-900 sm:border-slate-900'
-                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50 sm:bg-transparent sm:border-transparent sm:text-slate-500 sm:hover:text-slate-800'
+                ? 'text-slate-900 border-slate-900 font-bold'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
             <span className="sm:hidden">{tab.shortLabel}</span>
@@ -510,10 +508,21 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
 
       {/* Benchmark Strip */}
       {totalAttemptsCount > 0 && (
-        <div className="portal-card px-4 py-3 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-2.5 text-slate-700">
-            <Activity className="w-4 h-4 text-blue-600 shrink-0" />
-            <p>
+        <div className="portal-card px-3.5 py-2.5 sm:px-4 sm:py-3 bg-slate-50/70 flex items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 text-slate-700 min-w-0">
+            <Activity className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-blue-600 shrink-0" />
+            <p className="sm:hidden truncate text-[12px]">
+              {averagePercentage >= platformAvgPercentage ? (
+                <>
+                  <strong className="font-semibold text-emerald-700">+{(averagePercentage - platformAvgPercentage).toFixed(1)}%</strong> vs platform avg
+                </>
+              ) : (
+                <>
+                  <strong className="font-semibold text-slate-900">-{(platformAvgPercentage - averagePercentage).toFixed(1)}%</strong> vs platform avg
+                </>
+              )}
+            </p>
+            <p className="hidden sm:block">
               {averagePercentage >= platformAvgPercentage ? (
                 <>
                   Your average is <strong className="font-semibold text-slate-900">{(averagePercentage - platformAvgPercentage).toFixed(1)}% above</strong> the platform average ({platformAvgPercentage}%).
@@ -525,7 +534,7 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
               )}
             </p>
           </div>
-          <div className="flex items-center gap-3 font-mono text-[11px] text-slate-500 tabular-nums pl-6 sm:pl-0">
+          <div className="flex items-center gap-2 sm:gap-3 font-mono text-[11px] text-slate-500 tabular-nums shrink-0">
             <span>You: <strong className="text-slate-800">{averagePercentage}%</strong></span>
             <span>·</span>
             <span>Avg: <strong className="text-slate-800">{platformAvgPercentage}%</strong></span>
@@ -542,7 +551,7 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
       <MobileCollapsibleSection
         title="Study Consistency Heatmap"
         subtitle="365-day daily streak & activity calendar"
-        badge="GitHub Grid"
+        badge="365d"
       >
         <StudyConsistencyHeatmap />
       </MobileCollapsibleSection>
@@ -627,7 +636,7 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
 
         return (
           <MobileCollapsibleSection
-            title="LIS Subtopic Strength & Weakness"
+            title="Subtopic Mastery"
             subtitle="Search most weak, strong & mastered subtopics"
             badge={`${allMergedSubs.length} topics`}
           >
@@ -640,7 +649,7 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
                     {allMergedSubs.length} subtopics
                   </span>
                 </div>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="hidden sm:block text-xs text-slate-500 mt-0.5">
                   {subtopicSort === 'strong'
                     ? 'Your strongest LIS subtopics ranked by exam accuracy & correct answers'
                     : 'Complete subtopic breakdown across all your practiced LIS questions & mistakes (100% coverage)'}
@@ -891,7 +900,7 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
       <MobileCollapsibleSection
         title="Subject Breakdown"
         subtitle="Average score by subject & top subtopics"
-        badge={`${topicMasteryList.length} subjects`}
+        badge={`${topicMasteryList.length} ${topicMasteryList.length === 1 ? 'subject' : 'subjects'}`}
       >
       <div className="portal-card p-5 sm:p-6 space-y-4">
           <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">

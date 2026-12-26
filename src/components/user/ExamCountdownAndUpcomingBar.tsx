@@ -95,13 +95,13 @@ export const ExamCountdownWidget: React.FC = () => {
 
   return (
     <div className="portal-card p-5 sm:p-6 space-y-3.5">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-        <div>
-          <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-            <CalendarClock className="w-4 h-4 text-blue-700" />
-            <span>Exam Countdown &amp; Target Dates</span>
+      <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5 sm:pb-3">
+        <div className="min-w-0">
+          <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2 truncate">
+            <CalendarClock className="w-4 h-4 text-blue-700 shrink-0" />
+            <span className="truncate">Exam Countdowns</span>
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="hidden sm:block text-xs text-slate-500 mt-0.5">
             Track days left for official LIS exams or set your own personal target exam date.
           </p>
         </div>
@@ -109,10 +109,11 @@ export const ExamCountdownWidget: React.FC = () => {
           <button
             type="button"
             onClick={() => { setShowAdd((v) => !v); setErr(null); }}
-            className="px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-800 inline-flex items-center gap-1 cursor-pointer"
+            className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-800 inline-flex items-center gap-1 shrink-0 cursor-pointer"
           >
             {showAdd ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-            <span>{showAdd ? 'Cancel' : 'My Target Date'}</span>
+            <span className="sm:hidden">{showAdd ? 'Cancel' : 'Add Date'}</span>
+            <span className="hidden sm:inline">{showAdd ? 'Cancel' : 'My Target Date'}</span>
           </button>
         )}
       </div>

@@ -328,11 +328,11 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
             </button>
           )}
           <div className="min-w-0">
-            <h1 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
+            <h1 className="text-[15px] sm:text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
               <Trophy className="w-4 h-4 text-amber-500 shrink-0" />
               <span>Candidate Rankings</span>
             </h1>
-            <p className="text-xs text-slate-500 font-medium mt-0.5">
+            <p className="hidden sm:block text-xs text-slate-500 font-medium mt-0.5">
               Real-time standings ordered by score, accuracy, and completion speed.
             </p>
           </div>

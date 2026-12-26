@@ -452,8 +452,8 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
   return (
     <div className="w-full space-y-3.5 sm:space-y-5">
       {/* Top Header Card — Matches Doubts, Rankings, About & Revision Bank 1:1 */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
-        <div className="flex items-center gap-3 min-w-0">
+      <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 shadow-2xs">
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
           <button
             type="button"
             onClick={onBrowseAllExams}
@@ -463,10 +463,10 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div className="min-w-0">
-            <h1 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
-              LIS Syllabus, Books &amp; Study Resources
+            <h1 className="text-[15px] sm:text-lg font-bold text-slate-900 tracking-tight truncate">
+              LIS Syllabus, Books &amp; Resources
             </h1>
-            <p className="text-xs text-slate-500 font-medium mt-0.5">
+            <p className="hidden sm:block text-xs text-slate-500 font-medium mt-0.5">
               UGC NET LIS, KVS/NVS Librarian syllabus, standard textbooks, and linked CBT mock tests.
             </p>
           </div>

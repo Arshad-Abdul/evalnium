@@ -1056,20 +1056,20 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
   const visibleSidebarCategories = showEmptyCategories ? sortedCategories : nonEmptyCategories;
 
   return (
-    <div className="space-y-7 pb-14">
+    <div className="space-y-4 sm:space-y-7 pb-6 sm:pb-14">
       {/* Editorial Masthead — Airy Typography, No Floating Box */}
-      <header className="pb-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div className="space-y-1.5 min-w-0">
-          <h1 className="text-2xl sm:text-[26px] font-bold text-slate-900 tracking-tight">
+      <header className="pb-4 sm:pb-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4">
+        <div className="space-y-1 min-w-0">
+          <h1 className="text-xl sm:text-[26px] font-bold text-slate-900 tracking-tight">
             LIS Jobs &amp; Opportunities
           </h1>
-          <p className="text-xs sm:text-sm text-slate-500">
+          <p className="hidden sm:block text-sm text-slate-500">
             Curated Librarian vacancies, IIT/NIT traineeships, admissions &amp; LIS conferences across India
           </p>
         </div>
 
         {/* Clean Underline Status Tabs */}
-        <nav aria-label="Listing status" className="flex items-center gap-5 sm:gap-6 text-[13px] font-semibold shrink-0 -mb-[21px] overflow-x-auto no-scrollbar">
+        <nav aria-label="Listing status" className="flex items-center gap-5 sm:gap-6 text-[13px] font-semibold shrink-0 -mb-[17px] sm:-mb-[21px] overflow-x-auto no-scrollbar">
           <button
             type="button"
             onClick={() => handleSelectStatus('active')}

@@ -387,7 +387,7 @@ export const AiMockInterviewView: React.FC<{ initialTargetPost?: string | null }
                 </span>
               )}
             </h2>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="hidden sm:block text-xs text-slate-500 mt-1">
               Practice a {miConfig?.questionCount || 5}-question sequential viva for live Evalnium LIS jobs or IIT, NIT, AIIMS, KVS &amp; Trainee interviews with instant /10 scoring and model answers.
             </p>
           </div>

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, BookOpen, Flame, X, CheckCircle2, FileText, Target, RotateCcw } from 'lucide-react';
 
 interface SubtopicTimeItem {
@@ -73,6 +73,16 @@ export const StudyConsistencyHeatmap: React.FC = () => {
   } | null>(null);
   const [selectedRange, setSelectedRange] = useState<'last365' | number>('last365');
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  const heatmapScrollRef = useRef<HTMLDivElement | null>(null);
+
+  // Auto-scroll heatmap to the latest (rightmost) month on mobile so recent green squares are immediately visible
+  useEffect(() => {
+    const el = heatmapScrollRef.current;
+    if (!el || !data) return;
+    requestAnimationFrame(() => {
+      el.scrollLeft = el.scrollWidth;
+    });
+  }, [data, selectedRange]);
 
   useEffect(() => {
     let active = true;
@@ -187,7 +197,7 @@ export const StudyConsistencyHeatmap: React.FC = () => {
               {selectedRange === 'last365' ? 'in the last year' : `in ${selectedRange}`}
             </span>
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="hidden sm:block text-xs text-slate-500 mt-0.5">
             Click any square to inspect that day&apos;s mock tests, topic drills, QOTD answers &amp; mistake reviews
           </p>
         </div>
@@ -230,11 +240,11 @@ export const StudyConsistencyHeatmap: React.FC = () => {
       </div>
 
       {/* 100% Full-Width GitHub Grid */}
-      <div className="sm:hidden text-[10.5px] font-medium text-slate-400 flex items-center justify-between">
-        <span>← Swipe horizontally for full 12 months →</span>
+      <div className="sm:hidden text-[11px] font-medium text-slate-500 flex items-center justify-between">
+        <span>← Swipe for earlier months</span>
         <span>Tap any square</span>
       </div>
-      <div className="w-full overflow-x-auto pb-1">
+      <div ref={heatmapScrollRef} className="w-full overflow-x-auto pb-1">
         <div className="w-full min-w-[680px]">
           {/* Month Headers Row */}
           <div className="flex items-end mb-1.5">

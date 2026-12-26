@@ -338,7 +338,7 @@ export const AiCareerCounselorView: React.FC<{
                 </span>
               )}
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="hidden sm:block text-xs text-slate-500 mt-0.5">
               Uses your age, category, marks, LIS skills, strong &amp; weak exam subtopics, and live Evalnium vacancies.
             </p>
           </div>

@@ -405,18 +405,18 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
-          <div>
-            <h1 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
-              <MessageSquare className="w-4 h-4 text-indigo-600" />
-              <span>Candidate Doubts &amp; Discussion Hub</span>
+          <div className="min-w-0">
+            <h1 className="text-[15px] sm:text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
+              <MessageSquare className="w-4 h-4 text-indigo-600 shrink-0" />
+              <span className="truncate">Doubts &amp; Discussion Hub</span>
             </h1>
-            <p className="text-xs text-slate-500 font-medium">
+            <p className="hidden sm:block text-xs text-slate-500 font-medium mt-0.5">
               Ask doubts with images and links, view verified solutions, and check official Admin answers across all tests.
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 w-full sm:w-auto">
           <button
             type="button"
             onClick={() => {
@@ -430,7 +430,7 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
               }
               setShowNewDoubtModal(true);
             }}
-            className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+            className="flex-1 sm:flex-none px-3.5 py-2 sm:py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-xs"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Ask a Doubt</span>
@@ -440,7 +440,7 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
             type="button"
             onClick={fetchAllDiscussions}
             disabled={loading}
-            className="px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="px-3 py-2 sm:py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>Refresh</span>
