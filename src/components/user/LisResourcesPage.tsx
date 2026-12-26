@@ -495,7 +495,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={`Search in ${activeTypeDef?.label || 'resources'}...`}
-              className="w-full pl-9 pr-8 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-indigo-500"
+              className="w-full pl-9 pr-8 py-2 sm:py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-[13px] sm:text-sm text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-indigo-500"
             />
             {searchQuery && (
               <button
@@ -518,7 +518,7 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
               id="mobile-resource-tab"
               value={activeTypeDef?.slug || ''}
               onChange={(e) => selectTab(e.target.value)}
-              className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-900 focus:bg-white focus:outline-none focus:border-indigo-500 cursor-pointer"
+              className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-slate-100 border border-slate-200 text-[13px] font-semibold text-slate-900 focus:bg-white focus:outline-none focus:border-indigo-500 cursor-pointer"
             >
               {visibleTabs.map((tab) => (
                 <option key={tab.slug} value={tab.slug}>

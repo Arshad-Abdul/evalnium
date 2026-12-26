@@ -532,13 +532,13 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
           ) : (
             /* Difficulty Filter & View Mode Toggle */
             <div className="flex items-center justify-between sm:justify-end gap-2">
-              <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200/70 overflow-x-auto max-w-full no-scrollbar">
+              <div className="grid grid-cols-4 sm:flex items-center gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200/70 w-full sm:w-auto">
                 {['All', 'Easy', 'Medium', 'Hard'].map((diff) => (
                   <button
                     key={diff}
                     type="button"
                     onClick={() => setSelectedDifficulty(diff)}
-                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${selectedDifficulty === diff
+                    className={`px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-md text-xs font-medium text-center transition-colors cursor-pointer whitespace-nowrap ${selectedDifficulty === diff
                         ? 'bg-white text-slate-900 shadow-2xs font-semibold'
                         : 'text-slate-600 hover:text-slate-900'
                       }`}
@@ -548,7 +548,7 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
                 ))}
               </div>
 
-              <div className="flex items-center gap-0.5 bg-slate-100 p-1 rounded-lg border border-slate-200/70 shrink-0" role="group" aria-label="Layout view">
+              <div className="hidden sm:flex items-center gap-0.5 bg-slate-100 p-1 rounded-lg border border-slate-200/70 shrink-0" role="group" aria-label="Layout view">
                 <button
                   type="button"
                   onClick={() => setViewMode('grid')}
@@ -982,17 +982,17 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
                         Attempted · {fBest.percentage}%
                       </span>
                     ) : currentUser ? (
-                      <span className="inline-flex items-center px-1.5 py-0.5 rounded border border-slate-200/80 bg-slate-50 text-[10.5px] font-medium text-slate-500">
+                      <span className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded border border-slate-200/80 bg-slate-50 text-[10.5px] font-medium text-slate-500">
                         Not Attempted
                       </span>
                     ) : null}
                   </div>
 
                   <div>
-                    <h2 className="font-bold text-base sm:text-[17px] text-slate-900 leading-snug">
+                    <h2 className="font-bold text-[15px] sm:text-[17px] text-slate-900 leading-snug">
                       {featuredQuiz.title}
                     </h2>
-                    <p className="text-xs text-slate-600 mt-1 line-clamp-2 leading-relaxed">
+                    <p className="hidden sm:block text-xs text-slate-600 mt-1 line-clamp-2 leading-relaxed">
                       {featuredQuiz.description || 'Timed multiple-choice practice paper.'}
                     </p>
                   </div>
@@ -1198,10 +1198,10 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
                   {/* Sleek 3px Category Color Accent Strip */}
                   <div className={`absolute top-0 left-0 right-0 h-[3px] ${accent.topStripClass}`} />
 
-                  <div className="p-4 sm:p-5 pb-3.5 space-y-2.5 flex-1">
+                  <div className="p-3.5 sm:p-5 pb-3 sm:pb-3.5 space-y-2 sm:space-y-2.5 flex-1">
                     {/* Clean Metadata Line */}
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="text-[11px] font-semibold text-slate-500 truncate">
+                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs">
+                      <span className="text-[11px] font-semibold text-slate-500 truncate max-w-[65%] sm:max-w-none">
                         {quiz.topic}
                       </span>
 
@@ -1212,10 +1212,10 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
                               : 'bg-slate-100 text-slate-700 border-slate-200'
                             }`}>
                             <Check className="w-3 h-3" />
-                            Attempted · {bestAttempt.percentage}%
+                            {bestAttempt.percentage}%
                           </span>
                         ) : currentUser ? (
-                          <span className="inline-flex items-center px-1.5 py-0.5 rounded border border-slate-200/80 bg-slate-50 text-[10px] font-medium text-slate-500">
+                          <span className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded border border-slate-200/80 bg-slate-50 text-[10px] font-medium text-slate-500">
                             Not Attempted
                           </span>
                         ) : null}
@@ -1255,7 +1255,7 @@ export const TopicCatalog: React.FC<TopicCatalogProps> = ({
                           {typeInfo.label}
                         </span>
                       </div>
-                      <p className="text-xs text-slate-500 line-clamp-2 mt-1.5 leading-relaxed">
+                      <p className="hidden sm:block text-xs text-slate-500 line-clamp-2 mt-1.5 leading-relaxed">
                         {quiz.description || 'Timed multiple-choice practice paper.'}
                       </p>
                     </div>

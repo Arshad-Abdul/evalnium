@@ -327,7 +327,7 @@ export const ExamResultView: React.FC<ExamResultViewProps> = ({
     <div className="w-full space-y-6">
 
       {/* Official Scorecard Transcript Banner */}
-      <div className="portal-card p-6 sm:p-7 bg-white border border-slate-200 space-y-6">
+      <div className="portal-card p-4 sm:p-7 bg-white border border-slate-200 space-y-5 sm:space-y-6">
 
         {/* Header Ribbon */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
@@ -426,7 +426,7 @@ export const ExamResultView: React.FC<ExamResultViewProps> = ({
         </div>
 
         {/* Action Controls */}
-        <div className="flex items-center justify-end space-x-3 pt-2 border-t border-slate-100">
+        <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3 pt-2 border-t border-slate-100">
           {(() => {
             const targetEmail = (currentUser?.email || result.candidateEmail || '').toLowerCase().trim();
             const targetName = (currentUser?.name || result.candidateName || '').toLowerCase().trim();

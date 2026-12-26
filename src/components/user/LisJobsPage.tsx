@@ -979,8 +979,8 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
           </section>
         )}
 
-        {/* Mobile Sticky Quick-Action Bar */}
-        <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 px-3 py-2.5 pb-safe flex items-center gap-2 shadow-lg">
+        {/* Mobile Sticky Quick-Action Bar — positioned cleanly above the mobile bottom navigation bar */}
+        <div className="lg:hidden fixed bottom-[56px] md:bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 px-3 py-2 flex items-center gap-2 shadow-lg">
           {selectedJob.applyUrl ? (
             <a
               href={selectedJob.applyUrl}
