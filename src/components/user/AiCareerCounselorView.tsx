@@ -167,7 +167,14 @@ export const AiCareerCounselorView: React.FC<{
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (!active || !d?.profile) return;
-        if (d.profile.degree) setDegree(d.profile.degree);
+        if (d.profile.degree) {
+          if (String(d.profile.degree).toLowerCase().includes('phd')) {
+            setDegree('MLIS');
+            setPhdStatus('completed');
+          } else {
+            setDegree(d.profile.degree);
+          }
+        }
         if (d.profile.marksDivision) setMarksDivision(d.profile.marksDivision);
         if (d.profile.age) setAge(String(d.profile.age));
         if (d.profile.category) setCategory(d.profile.category);
@@ -366,7 +373,7 @@ export const AiCareerCounselorView: React.FC<{
         {/* Row 1: Core Indian Govt Recruitment Profile */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">Highest LIS Degree</label>
+            <label className="block font-semibold text-slate-700 mb-1">Base LIS Degree</label>
             <select
               value={isCustomDegree ? '__custom__' : degree}
               onChange={(e) => {
@@ -383,7 +390,6 @@ export const AiCareerCounselorView: React.FC<{
               <option value="BLIS">BLIS (Bachelor of LIS)</option>
               <option value="DLIS / CLIS">DLIS / CLIS</option>
               <option value="M.Phil in LIS">M.Phil in LIS</option>
-              <option value="PhD in LIS">PhD in LIS</option>
               <option value="__custom__">Other / Custom...</option>
             </select>
             {isCustomDegree && (
