@@ -1501,18 +1501,22 @@ async function initDatabase(retryCount = 0) {
       }
     } catch { }
 
-    // Account-Synced Saved LIS Jobs (MySQL)
+    // Account-Synced Saved & Applied LIS Jobs (MySQL)
     await pool.query(`
       CREATE TABLE IF NOT EXISTS lis_job_bookmarks (
         id INT AUTO_INCREMENT PRIMARY KEY,
         user_email VARCHAR(190) NOT NULL,
         user_name VARCHAR(160) DEFAULT '',
         job_id VARCHAR(100) NOT NULL,
+        status VARCHAR(32) DEFAULT 'saved',
         created_at VARCHAR(100),
         UNIQUE KEY uq_lis_job_bm (user_email, job_id),
         INDEX idx_lis_job_bm_job (job_id)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
     `);
+    try {
+      await pool.query("ALTER TABLE lis_job_bookmarks ADD COLUMN status VARCHAR(32) DEFAULT 'saved'");
+    } catch { }
 
     // Detailed Job Engagement Telemetry (Views, Outbound Link Clicks, Shares, Saves)
     await pool.query(`
@@ -12998,18 +13002,59 @@ app.get('/api/jobs', async (req, res) => {
   }
 });
 
-// Signed-in Candidate: Get saved job IDs from MySQL
+// Signed-in Candidate: Get saved & applied job IDs from MySQL
 app.get('/api/jobs/bookmarks/me', async (req, res) => {
   try {
     const user = req.candidateUser;
     if (!user || !user.email) {
-      return res.json({ jobIds: [], authenticated: false });
+      return res.json({ jobIds: [], appliedJobIds: [], authenticated: false });
     }
     const [rows] = await pool.query(
-      'SELECT job_id FROM lis_job_bookmarks WHERE user_email = ? ORDER BY created_at DESC',
+      'SELECT job_id, status FROM lis_job_bookmarks WHERE user_email = ? ORDER BY created_at DESC',
       [user.email.toLowerCase().trim()]
     );
-    res.json({ jobIds: rows.map((r) => r.job_id), authenticated: true });
+    const jobIds = rows.map((r) => r.job_id);
+    const appliedJobIds = rows.filter((r) => String(r.status || 'saved') === 'applied').map((r) => r.job_id);
+    res.json({ jobIds, appliedJobIds, authenticated: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Signed-in Candidate: Toggle "Applied" tracker status for a job in MySQL
+app.post('/api/jobs/:id/applied', async (req, res) => {
+  try {
+    const user = req.candidateUser;
+    if (!user || !user.email) {
+      return res.status(401).json({ error: 'Please sign in to track applied jobs.' });
+    }
+    const jobId = String(req.params.id || '').trim().slice(0, 100);
+    const email = user.email.toLowerCase().trim();
+    const name = String(user.name || 'Candidate').trim().slice(0, 160);
+    const applied = req.body?.applied !== false;
+    const nextStatus = applied ? 'applied' : 'saved';
+    const nowIso = new Date().toISOString();
+
+    await pool.query(
+      `INSERT INTO lis_job_bookmarks (user_email, user_name, job_id, status, created_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE status = VALUES(status)`,
+      [email, name, jobId, nextStatus, nowIso]
+    );
+
+    const [[jobMeta]] = await pool.query('SELECT title, organization FROM lis_jobs WHERE id = ? OR slug = ? LIMIT 1', [jobId, jobId]);
+    recordAuditLog({
+      eventType: applied ? 'job_applied' : 'job_unapplied',
+      severity: 'info',
+      actorName: name,
+      actorEmail: email,
+      actorRole: 'student',
+      actionTitle: `${applied ? 'Marked Job Applied' : 'Unmarked Job Applied'}: ${jobMeta?.title || jobId}`,
+      detailsText: `Organization: ${jobMeta?.organization || 'N/A'}`,
+      ipAddress: req.ip || '127.0.0.1',
+    });
+
+    res.json({ success: true, jobId, status: nextStatus });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

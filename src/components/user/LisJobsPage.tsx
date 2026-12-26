@@ -19,6 +19,9 @@ import {
   Pin,
   Bookmark,
   SlidersHorizontal,
+  CheckCircle2,
+  MessageCircle,
+  Sparkles,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { AiJobEligibilityCard } from './AiHelpers';
@@ -46,6 +49,21 @@ interface LisJobsPageProps {
 }
 
 const ITEMS_PER_PAGE = 10;
+
+// Extract compact, scannable degree tags (e.g. "MLIS", "BLIS", "NET") from verbose qualification strings
+function extractCompactQualification(qual?: string | null): string | null {
+  if (!qual) return null;
+  const s = qual.toUpperCase();
+  const tags: string[] = [];
+  if (/\bM\.?\s*L\.?\s*I\.?\s*S\.?C?\b|\bMASTER.*LIBRARY/.test(s)) tags.push('MLIS');
+  if (/\bB\.?\s*L\.?\s*I\.?\s*S\.?C?\b|\bBACHELOR.*LIBRARY/.test(s)) tags.push('BLIS');
+  if (/\bD\.?\s*L\.?\s*I\.?\s*S\b|\bC\.?\s*L\.?\s*I\.?\s*S\b|\bDIPLOMA/.test(s)) tags.push('DLIS');
+  if (/\bNET\b|\bSET\b|\bSLET\b/.test(s)) tags.push('NET');
+  if (/\bPH\.?\s*D\b/.test(s)) tags.push('PhD');
+  if (tags.length > 0) return tags.slice(0, 2).join(' / ');
+  const trimmed = qual.trim();
+  return trimmed.length <= 24 ? trimmed : `${trimmed.slice(0, 22).trim()}…`;
+}
 
 function readInitialQueryParams() {
   if (typeof window === 'undefined') return { tab: 'all', status: 'active' as 'active' | 'expired' | 'saved' };
@@ -89,6 +107,9 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const [savedJobIds, setSavedJobIds] = useState<string[]>([]);
+  const [appliedJobIds, setAppliedJobIds] = useState<string[]>([]);
+  const [profileDegree, setProfileDegree] = useState<string | null>(null);
+  const [profileMatchOnly, setProfileMatchOnly] = useState<boolean>(false);
 
   const trackJobEvent = (jobId: string, eventType: 'view' | 'click_apply' | 'click_pdf' | 'click_website' | 'click_form' | 'share') => {
     if (!jobId) return;
@@ -101,18 +122,29 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
     }).catch(() => {});
   };
 
-  // Load account-synced MySQL bookmarks when signed in; clear when signed out
+  // Load account-synced MySQL bookmarks, applied tracker & saved degree when signed in
   useEffect(() => {
     if (!currentUser) {
       setSavedJobIds([]);
+      setAppliedJobIds([]);
+      setProfileDegree(null);
+      setProfileMatchOnly(false);
       return;
     }
     let active = true;
     fetch('/api/jobs/bookmarks/me', { credentials: 'include' })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (!active || !data?.authenticated || !Array.isArray(data.jobIds)) return;
-        setSavedJobIds(data.jobIds);
+        if (!active || !data?.authenticated) return;
+        if (Array.isArray(data.jobIds)) setSavedJobIds(data.jobIds);
+        if (Array.isArray(data.appliedJobIds)) setAppliedJobIds(data.appliedJobIds);
+      })
+      .catch(() => {});
+    fetch('/api/ai/career-profile', { credentials: 'include' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active || !data?.profile?.degree) return;
+        setProfileDegree(String(data.profile.degree).trim());
       })
       .catch(() => {});
     return () => {
@@ -133,11 +165,45 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
     const alreadySaved = savedJobIds.includes(jobId);
     const next = alreadySaved ? savedJobIds.filter((id) => id !== jobId) : [...savedJobIds, jobId];
     setSavedJobIds(next);
+    if (alreadySaved) {
+      setAppliedJobIds((prev) => prev.filter((id) => id !== jobId));
+    }
 
     fetch(`/api/jobs/${encodeURIComponent(jobId)}/bookmark`, {
       method: alreadySaved ? 'DELETE' : 'POST',
       credentials: 'include',
     }).catch(() => {});
+  };
+
+  const toggleAppliedJob = (e: React.MouseEvent, jobId: string) => {
+    e.stopPropagation();
+    if (!currentUser) {
+      if (onRequireAuth) {
+        onRequireAuth();
+      } else {
+        alert('Please sign in to track your applied jobs.');
+      }
+      return;
+    }
+    const isCurrentlyApplied = appliedJobIds.includes(jobId);
+    const nextApplied = !isCurrentlyApplied;
+    setAppliedJobIds((prev) => (nextApplied ? [...new Set([...prev, jobId])] : prev.filter((id) => id !== jobId)));
+    if (nextApplied && !savedJobIds.includes(jobId)) {
+      setSavedJobIds((prev) => [...prev, jobId]);
+    }
+    fetch(`/api/jobs/${encodeURIComponent(jobId)}/applied`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ applied: nextApplied }),
+    }).catch(() => {});
+  };
+
+  const handleWhatsAppShare = (e: React.MouseEvent, job: LisJob) => {
+    e.stopPropagation();
+    trackJobEvent(job.id, 'share');
+    const text = buildJobShareText(job);
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
   };
 
   // Sync ?tab= and ?status= in browser URL when on list view
@@ -233,7 +299,7 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
   // Reset pagination whenever filters/tabs change
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeCategory, statusMode, searchTerm, selectedState, selectedQualification, selectedMode, sortBy]);
+  }, [activeCategory, statusMode, searchTerm, selectedState, selectedQualification, selectedMode, sortBy, profileMatchOnly]);
 
   const handleSelectCategory = (catSlug: string) => {
     setActiveCategory(catSlug);
@@ -377,6 +443,19 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
         const mode = (job.applicationMode || '').toLowerCase();
         if (!mode.includes(selectedMode.toLowerCase().split(' ')[0])) return false;
       }
+      if (profileMatchOnly && profileDegree) {
+        const qual = `${job.qualification || ''} ${job.title || ''} ${job.summary || ''}`.toLowerCase();
+        const deg = profileDegree.toLowerCase();
+        if (deg.includes('mlis')) {
+          if (!qual.includes('mlis') && !qual.includes('m.l.i.s') && !qual.includes('master') && !qual.includes('blis') && !qual.includes('library')) return false;
+        } else if (deg.includes('blis')) {
+          if (!qual.includes('blis') && !qual.includes('b.l.i.s') && !qual.includes('bachelor') && !qual.includes('graduate') && !qual.includes('trainee')) return false;
+        } else if (deg.includes('dlis') || deg.includes('clis')) {
+          if (!qual.includes('dlis') && !qual.includes('clis') && !qual.includes('diploma') && !qual.includes('certificate')) return false;
+        } else if (!qual.includes(deg.split(' ')[0])) {
+          return false;
+        }
+      }
       if (q) {
         const hay = `${job.title} ${job.organization} ${job.location} ${job.state} ${job.country || ''} ${job.advtNumber} ${job.qualification} ${job.summary}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -396,7 +475,7 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
       }
       return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
     });
-  }, [jobs, statusMode, savedJobIds, activeCategory, selectedState, selectedQualification, selectedMode, searchTerm, sortBy]);
+  }, [jobs, statusMode, savedJobIds, activeCategory, selectedState, selectedQualification, selectedMode, searchTerm, sortBy, profileMatchOnly, profileDegree]);
 
   const totalPages = Math.max(1, Math.ceil(filteredJobs.length / ITEMS_PER_PAGE));
   const safePage = Math.min(currentPage, totalPages);
@@ -745,7 +824,29 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
                     }`}
                   >
                     <Bookmark className={`w-3.5 h-3.5 ${isSaved ? 'fill-white text-white' : 'text-amber-600'}`} />
-                    <span>{isSaved ? 'Saved' : 'Save Job'}</span>
+                    <span>{isSaved ? 'Saved' : 'Save'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={(e) => toggleAppliedJob(e, selectedJob.id)}
+                    className={`px-3 py-2 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                      appliedJobIds.includes(selectedJob.id)
+                        ? 'bg-emerald-600 border-emerald-600 text-white shadow-2xs'
+                        : 'bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-emerald-800'
+                    }`}
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>{appliedJobIds.includes(selectedJob.id) ? 'Applied' : 'Mark Applied'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={(e) => handleWhatsAppShare(e, selectedJob)}
+                    className="px-3 py-2 rounded-lg border bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>WhatsApp</span>
                   </button>
 
                   <button
@@ -754,11 +855,11 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
                     className={`px-3 py-2 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                       copiedId === selectedJob.id
                         ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
-                        : 'bg-violet-50 hover:bg-violet-100 border-violet-200 text-violet-800'
+                        : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
                     }`}
                   >
-                    {copiedId === selectedJob.id ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Share2 className="w-3.5 h-3.5 text-violet-600" />}
-                    <span>{copiedId === selectedJob.id ? 'Copied' : 'Share'}</span>
+                    {copiedId === selectedJob.id ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Share2 className="w-3.5 h-3.5 text-slate-500" />}
+                    <span>{copiedId === selectedJob.id ? 'Copied' : 'Copy Link'}</span>
                   </button>
                 </div>
               </div>
@@ -848,7 +949,7 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
 
         {/* Related Active Jobs Strip */}
         {relatedJobs.length > 0 && (
-          <section className="space-y-2.5 pt-2">
+          <section className="space-y-2.5 pt-2 pb-16 lg:pb-4">
             <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
               Related Active Openings
             </h2>
@@ -877,6 +978,57 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
             </div>
           </section>
         )}
+
+        {/* Mobile Sticky Quick-Action Bar */}
+        <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 px-3 py-2.5 pb-safe flex items-center gap-2 shadow-lg">
+          {selectedJob.applyUrl ? (
+            <a
+              href={selectedJob.applyUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => trackJobEvent(selectedJob.id, 'click_apply')}
+              className="flex-1 py-2.5 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+            >
+              <span>{isConference ? 'Register' : 'Apply Online'}</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          ) : selectedJob.officialPdfUrl ? (
+            <a
+              href={selectedJob.officialPdfUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => trackJobEvent(selectedJob.id, 'click_pdf')}
+              className="flex-1 py-2.5 px-3 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>Notification PDF</span>
+            </a>
+          ) : null}
+          {selectedJob.applyUrl && selectedJob.officialPdfUrl && (
+            <a
+              href={selectedJob.officialPdfUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => trackJobEvent(selectedJob.id, 'click_pdf')}
+              className="py-2.5 px-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center justify-center gap-1 shrink-0"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>PDF</span>
+            </a>
+          )}
+          <button
+            type="button"
+            onClick={(e) => toggleAppliedJob(e, selectedJob.id)}
+            className={`py-2.5 px-3 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1 shrink-0 cursor-pointer ${
+              appliedJobIds.includes(selectedJob.id)
+                ? 'bg-emerald-600 border-emerald-600 text-white'
+                : 'bg-slate-50 border-slate-200 text-slate-700'
+            }`}
+          >
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            <span>{appliedJobIds.includes(selectedJob.id) ? 'Applied' : 'Track'}</span>
+          </button>
+        </div>
       </div>
     );
   }
@@ -1103,70 +1255,8 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
           </div>
         </aside>
 
-        {/* Right Main Column: Quick Summary Strip + Search Toolbar + Airy Hairline Directory */}
-        <div className="min-w-0 space-y-4">
-          {/* Editorial Quick-Summary Strip (Clickable Instant Filters, Zero Clutter) */}
-          {!loading && jobs.length > 0 && (() => {
-            const activeCount = jobs.filter((j) => !j.isExpired).length;
-            const closingSoonCount = jobs.filter((j) => {
-              if (j.isExpired) return false;
-              const d = getDaysRemaining(j.lastDate);
-              return d !== null && d >= 0 && d <= 7;
-            }).length;
-            return (
-              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-lg bg-white border border-slate-200 text-xs text-slate-600">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <button
-                    type="button"
-                    onClick={() => { handleSelectStatus('active'); handleSelectCategory('all'); }}
-                    className="font-semibold text-slate-900 hover:text-blue-700 cursor-pointer"
-                  >
-                    <span className="font-mono font-bold text-blue-700">{activeCount}</span> Active Openings
-                  </button>
-                  {closingSoonCount > 0 && (
-                    <>
-                      <span className="text-slate-300">·</span>
-                      <button
-                        type="button"
-                        onClick={() => { handleSelectStatus('active'); setSortBy('closing_soon'); }}
-                        className="font-semibold text-amber-800 hover:underline cursor-pointer"
-                      >
-                        <span className="font-mono font-bold">{closingSoonCount}</span> Closing This Week
-                      </button>
-                    </>
-                  )}
-                  {(categoryCounts['permanent'] || 0) > 0 && (
-                    <>
-                      <span className="text-slate-300">·</span>
-                      <button
-                        type="button"
-                        onClick={() => { handleSelectStatus('active'); handleSelectCategory('permanent'); }}
-                        className="hover:text-slate-900 cursor-pointer"
-                      >
-                        <span className="font-mono font-semibold text-slate-800">{categoryCounts['permanent']}</span> Permanent
-                      </button>
-                    </>
-                  )}
-                  {(categoryCounts['trainee'] || 0) > 0 && (
-                    <>
-                      <span className="text-slate-300">·</span>
-                      <button
-                        type="button"
-                        onClick={() => { handleSelectStatus('active'); handleSelectCategory('trainee'); }}
-                        className="hover:text-slate-900 cursor-pointer"
-                      >
-                        <span className="font-mono font-semibold text-slate-800">{categoryCounts['trainee']}</span> Traineeships
-                      </button>
-                    </>
-                  )}
-                </div>
-                <span className="text-[11px] font-mono text-slate-500 hidden sm:inline">
-                  Updated live from official LIS notifications
-                </span>
-              </div>
-            );
-          })()}
-
+        {/* Right Main Column: Search + Quick Filter Chips + Closing Spotlight + Elevated Directory */}
+        <div className="min-w-0 space-y-3.5">
           {/* Search + Sort Bar */}
           <div className="flex items-center gap-2.5">
             <div className="relative flex-1 min-w-0">
@@ -1209,12 +1299,119 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as 'newest' | 'closing_soon')}
               aria-label="Sort listings"
-              className="hidden sm:block px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-medium text-slate-700 focus:outline-none focus:border-slate-400 cursor-pointer shrink-0"
+              className="hidden sm:block px-3 py-2.5 rounded-lg bg-white border border-slate-200 text-xs font-medium text-slate-700 focus:outline-none focus:border-slate-400 cursor-pointer shrink-0"
             >
               <option value="newest">Newest First</option>
               <option value="closing_soon">Closing Soonest</option>
             </select>
           </div>
+
+          {/* 1-Click Qualification & Profile Chips (Compact, Zero Clutter) */}
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            {profileDegree && (
+              <button
+                type="button"
+                onClick={() => setProfileMatchOnly((v) => !v)}
+                className={`px-2.5 py-1 rounded-md border text-[11.5px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  profileMatchOnly
+                    ? 'bg-blue-700 border-blue-700 text-white'
+                    : 'bg-blue-50 border-blue-200 text-blue-700 hover:bg-blue-100'
+                }`}
+              >
+                <Sparkles className="w-3 h-3" />
+                <span>My Profile ({profileDegree.split(' ')[0]})</span>
+              </button>
+            )}
+            {[
+              { label: 'MLIS', type: 'qual' as const, value: 'MLIS' },
+              { label: 'BLIS', type: 'qual' as const, value: 'BLIS' },
+              { label: 'UGC NET', type: 'qual' as const, value: 'UGC NET / SET' },
+              { label: 'Trainee', type: 'cat' as const, value: 'trainee' },
+              { label: 'Walk-in', type: 'mode' as const, value: 'Walk-in' },
+            ].map((chip) => {
+              const isActive =
+                (chip.type === 'qual' && selectedQualification === chip.value) ||
+                (chip.type === 'cat' && activeCategory === chip.value) ||
+                (chip.type === 'mode' && selectedMode.toLowerCase().includes('walk'));
+              return (
+                <button
+                  key={chip.label}
+                  type="button"
+                  onClick={() => {
+                    if (chip.type === 'qual') {
+                      setSelectedQualification(isActive ? 'All' : chip.value);
+                    } else if (chip.type === 'cat') {
+                      handleSelectCategory(isActive ? 'all' : chip.value);
+                    } else {
+                      setSelectedMode(isActive ? 'All' : 'Walk-in Interview');
+                    }
+                  }}
+                  className={`px-2.5 py-1 rounded-md border text-[11.5px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                    isActive
+                      ? 'bg-slate-900 border-slate-900 text-white font-semibold'
+                      : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-50'
+                  }`}
+                >
+                  {chip.label}
+                </button>
+              );
+            })}
+            {(selectedQualification !== 'All' || selectedMode !== 'All' || profileMatchOnly || activeCategory !== 'all' || selectedState !== 'All') && (
+              <button
+                type="button"
+                onClick={() => {
+                  handleSelectCategory('all');
+                  setSelectedState('All');
+                  setSelectedQualification('All');
+                  setSelectedMode('All');
+                  setProfileMatchOnly(false);
+                  setSearchTerm('');
+                }}
+                className="px-2 py-1 text-[11px] font-semibold text-slate-500 hover:text-slate-900 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+
+          {/* Compact "Closing This Week" Direct-Jump Strip (Only if urgent openings exist) */}
+          {!loading && statusMode === 'active' && (() => {
+            const urgent = jobs
+              .filter((j) => {
+                if (j.isExpired) return false;
+                const d = getDaysRemaining(j.lastDate || j.eventDate);
+                return d !== null && d >= 0 && d <= 7;
+              })
+              .sort((a, b) => (getDaysRemaining(a.lastDate || a.eventDate) ?? 99) - (getDaysRemaining(b.lastDate || b.eventDate) ?? 99))
+              .slice(0, 3);
+            if (urgent.length === 0) return null;
+            return (
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 px-3.5 py-2 rounded-lg bg-amber-50/70 border border-amber-200/80 text-xs">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-amber-800 shrink-0">
+                  Closing Soon
+                </span>
+                <span className="text-amber-300 hidden sm:inline">|</span>
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  {urgent.map((uj) => {
+                    const d = getDaysRemaining(uj.lastDate || uj.eventDate);
+                    return (
+                      <button
+                        key={uj.id}
+                        type="button"
+                        onClick={() => handleOpenJob(uj)}
+                        className="inline-flex items-center gap-1.5 text-left text-xs font-semibold text-slate-800 hover:text-blue-700 transition-colors cursor-pointer"
+                      >
+                        <span className="truncate max-w-[190px]">{uj.organization || uj.title}</span>
+                        <span className="font-mono text-[10.5px] font-bold text-amber-800">
+                          {d === 0 ? 'Today' : `${d}d`}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Mobile Collapsible Filter Panel */}
           {mobileFiltersOpen && (
@@ -1324,7 +1521,10 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
                   {paginatedJobs.map((job) => {
                     const catMeta = resolveJobCategoryMeta(job.category, categories);
                     const isSaved = savedJobIds.includes(job.id);
+                    const isApplied = appliedJobIds.includes(job.id);
                     const showNew = !job.isExpired && isRecentlyPosted(job.postedDate, job.createdAt);
+                    const daysLeft = getDaysRemaining(job.lastDate || job.eventDate);
+                    const isUrgent = !job.isExpired && daysLeft !== null && daysLeft >= 0 && daysLeft <= 5;
                     const locLabel =
                       job.state === 'International / Abroad'
                         ? [job.location, job.country || 'International'].filter(Boolean).join(', ')
@@ -1332,89 +1532,124 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
                     const cleanCatLabel = catMeta.shortLabel
                       ? catMeta.shortLabel.charAt(0).toUpperCase() + catMeta.shortLabel.slice(1)
                       : catMeta.shortLabel;
+                    const compactQual = extractCompactQualification(job.qualification);
+                    const compactMode = job.applicationMode ? job.applicationMode.split('/')[0].split('(')[0].trim() : null;
+
+                    const leftAccentClass = isApplied
+                      ? 'border-l-emerald-600'
+                      : isUrgent
+                        ? 'border-l-amber-500'
+                        : job.isFeatured
+                          ? 'border-l-blue-600'
+                          : 'border-l-transparent hover:border-l-slate-300';
 
                     return (
                       <article
                         key={job.id}
                         onClick={() => handleOpenJob(job)}
-                        className="px-5 py-4 sm:px-6 sm:py-5 hover:bg-slate-50/90 transition-colors cursor-pointer group flex items-start justify-between gap-4"
+                        className={`px-4 py-4 sm:px-6 sm:py-5 border-l-[3px] ${leftAccentClass} hover:bg-slate-50/90 transition-all cursor-pointer group flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-5`}
                       >
                         <div className="min-w-0 flex-1 space-y-1.5">
-                          {/* Line 1: Crisp Job Title + Minimal Status Text */}
+                          {/* Line 1: Crisp Job Title + Minimal Status Pill */}
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                            <h2 className="text-[15.5px] sm:text-[16.5px] font-bold text-slate-900 group-hover:text-blue-700 transition-colors leading-snug">
+                            <h2 className="text-[15.5px] sm:text-[16.5px] font-bold text-slate-900 group-hover:text-blue-700 transition-colors leading-snug tracking-[-0.01em]">
                               {job.title}
                             </h2>
-                            {job.isFeatured && (
-                              <span className="text-[10.5px] font-bold uppercase tracking-wider text-blue-700">
+                            {isApplied && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                                <CheckCircle2 className="w-2.5 h-2.5" />
+                                Applied
+                              </span>
+                            )}
+                            {job.isFeatured && !isApplied && (
+                              <span className="px-1.5 py-0.5 rounded bg-blue-50 border border-blue-200 text-[10px] font-bold uppercase tracking-wider text-blue-700">
                                 Featured
                               </span>
                             )}
-                            {showNew && !job.isFeatured && (
-                              <span className="text-[10.5px] font-bold uppercase tracking-wider text-emerald-700">
+                            {showNew && !job.isFeatured && !isApplied && (
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[10px] font-bold uppercase tracking-wider text-emerald-700">
                                 New
                               </span>
                             )}
                           </div>
 
-                          {/* Line 2: Clean Institutional Metadata (Org · Location · Category · Posts) */}
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-slate-600">
+                          {/* Line 2: Organization & Location */}
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-slate-600">
                             <span className="font-semibold text-slate-800">{job.organization}</span>
                             {locLabel && (
                               <>
                                 <span className="text-slate-300">·</span>
-                                <span>{locLabel}</span>
-                              </>
-                            )}
-                            {cleanCatLabel && (
-                              <>
-                                <span className="text-slate-300">·</span>
-                                <span>{cleanCatLabel}</span>
-                              </>
-                            )}
-                            {job.vacanciesCount && (
-                              <>
-                                <span className="text-slate-300">·</span>
-                                <span>
-                                  {/^\d+$/.test(job.vacanciesCount.trim())
-                                    ? `${job.vacanciesCount.trim()} Post${Number(job.vacanciesCount.trim()) > 1 ? 's' : ''}`
-                                    : job.vacanciesCount}
+                                <span className="inline-flex items-center gap-1">
+                                  <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
+                                  {locLabel}
                                 </span>
                               </>
                             )}
-                            {job.eventDate && (
-                              <>
-                                <span className="text-slate-300">·</span>
-                                <span>{formatJobDateLabel(job.eventDate)}</span>
-                              </>
+                          </div>
+
+                          {/* Line 3: Compact Scannable Fact Tokens (Category · Degree · Mode · Posts) */}
+                          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                            {cleanCatLabel && (
+                              <span className="px-2 py-0.5 rounded bg-slate-100 text-[11px] font-medium text-slate-700">
+                                {cleanCatLabel}
+                              </span>
+                            )}
+                            {compactQual && (
+                              <span className="px-2 py-0.5 rounded bg-slate-50 border border-slate-200/90 text-[11px] font-semibold text-slate-700">
+                                {compactQual}
+                              </span>
+                            )}
+                            {compactMode && (
+                              <span className="px-2 py-0.5 rounded bg-slate-50 border border-slate-200/90 text-[11px] font-medium text-slate-600">
+                                {compactMode}
+                              </span>
+                            )}
+                            {job.vacanciesCount && (
+                              <span className="px-2 py-0.5 rounded bg-slate-50 border border-slate-200/90 text-[11px] font-mono font-medium text-slate-600">
+                                {/^\d+$/.test(job.vacanciesCount.trim())
+                                  ? `${job.vacanciesCount.trim()} Post${Number(job.vacanciesCount.trim()) > 1 ? 's' : ''}`
+                                  : job.vacanciesCount}
+                              </span>
                             )}
                           </div>
                         </div>
 
-                        {/* Right: Structured Pay Scale + Deadline Column + Save + Hover Arrow */}
-                        <div className="flex items-start gap-2.5 shrink-0 pt-0.5">
-                          <div className="flex flex-col items-end gap-1 text-right">
+                        {/* Right: Structured Pay Scale + Deadline + Quick Actions */}
+                        <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100">
+                          <div className="flex flex-row sm:flex-col items-center sm:items-end gap-2 sm:gap-1.5 text-left sm:text-right">
                             {job.payScale && (
-                              <span className="text-xs font-mono font-semibold text-slate-800 max-w-[160px] truncate">
+                              <span className="text-xs font-mono font-semibold text-slate-900 max-w-[175px] truncate">
                                 {job.payScale}
                               </span>
                             )}
                             {renderDeadlineBadge(job)}
                           </div>
-                          <button
-                            type="button"
-                            onClick={(e) => toggleSaveJob(e, job.id)}
-                            title={isSaved ? 'Remove from Saved Jobs' : 'Save Job'}
-                            className={`p-1.5 rounded-md transition-colors cursor-pointer ${
-                              isSaved
-                                ? 'text-amber-600 bg-amber-50'
-                                : 'text-slate-400 hover:text-slate-700 hover:bg-slate-100'
-                            }`}
-                            aria-label="Save job"
-                          >
-                            <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-amber-500 text-amber-600' : ''}`} />
-                          </button>
-                          <ChevronRight className="hidden sm:block w-4 h-4 text-slate-300 group-hover:text-blue-600 group-hover:translate-x-0.5 transition-all mt-1.5 shrink-0" />
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={(e) => handleWhatsAppShare(e, job)}
+                              title="Share on WhatsApp"
+                              className="p-1.5 rounded-md text-slate-400 hover:text-emerald-700 hover:bg-emerald-50 transition-colors cursor-pointer sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100"
+                              aria-label="Share on WhatsApp"
+                            >
+                              <MessageCircle className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => toggleSaveJob(e, job.id)}
+                              title={isSaved ? 'Remove from Saved Jobs' : 'Save Job'}
+                              className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                                isSaved
+                                  ? 'text-amber-600 bg-amber-50'
+                                  : 'text-slate-400 hover:text-slate-700 hover:bg-slate-100'
+                              }`}
+                              aria-label="Save job"
+                            >
+                              <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-amber-500 text-amber-600' : ''}`} />
+                            </button>
+                            <ChevronRight className="hidden sm:block w-4 h-4 text-slate-300 group-hover:text-blue-600 group-hover:translate-x-0.5 transition-all shrink-0" />
+                          </div>
                         </div>
                       </article>
                     );
