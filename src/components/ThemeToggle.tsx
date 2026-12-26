@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Sun, Moon, BookOpen } from 'lucide-react';
+import { Sun, Moon, BookOpen, Terminal } from 'lucide-react';
 
-export type EvalniumThemeMode = 'light' | 'sepia' | 'dark';
+export type EvalniumThemeMode = 'light' | 'sepia' | 'dark' | 'retro';
 
 const THEME_STORAGE_KEY = 'evalnium_theme_v1';
 
@@ -9,7 +9,7 @@ function readStoredTheme(): EvalniumThemeMode {
   if (typeof window === 'undefined') return 'light';
   try {
     const raw = localStorage.getItem(THEME_STORAGE_KEY);
-    if (raw === 'dark' || raw === 'sepia' || raw === 'light') return raw;
+    if (raw === 'dark' || raw === 'sepia' || raw === 'light' || raw === 'retro') return raw;
   } catch { /* ignore */ }
   return 'light';
 }
@@ -30,25 +30,29 @@ export const ThemeToggle: React.FC = () => {
   }, [mode]);
 
   const cycleMode = () => {
-    setMode((prev) => (prev === 'light' ? 'sepia' : prev === 'sepia' ? 'dark' : 'light'));
+    setMode((prev) =>
+      prev === 'light' ? 'sepia' : prev === 'sepia' ? 'dark' : prev === 'dark' ? 'retro' : 'light'
+    );
   };
 
-  const label = mode === 'light' ? 'Light' : mode === 'sepia' ? 'Sepia' : 'Dark';
+  const label = mode === 'light' ? 'Light' : mode === 'sepia' ? 'Sepia' : mode === 'dark' ? 'Dark' : "Retro '95";
 
   return (
     <button
       type="button"
       onClick={cycleMode}
       className="p-2 sm:px-2.5 sm:py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-900 transition-colors cursor-pointer inline-flex items-center gap-1.5 text-xs font-semibold"
-      title={`Reading Theme: ${label} (Click to switch Light / Sepia / Dark)`}
+      title={`Reading Theme: ${label} (Click to switch Light / Sepia / Dark / Retro '95)`}
       aria-label={`Switch reading theme (current: ${label})`}
     >
       {mode === 'light' ? (
         <Sun className="w-4 h-4 text-amber-500" />
       ) : mode === 'sepia' ? (
         <BookOpen className="w-4 h-4 text-amber-700" />
-      ) : (
+      ) : mode === 'dark' ? (
         <Moon className="w-4 h-4 text-indigo-400" />
+      ) : (
+        <Terminal className="w-4 h-4 text-slate-900" />
       )}
       <span className="hidden xl:inline">{label}</span>
     </button>

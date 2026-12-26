@@ -22,6 +22,7 @@ import { MistakeNotebookSection } from './MistakeNotebookSection';
 import { RevisionHubView } from './RevisionHubView';
 import { AiCareerCounselorView } from './AiCareerCounselorView';
 import { AiMockInterviewView } from './AiMockInterviewView';
+import { StudyConsistencyHeatmap, SyllabusMasteryTracker } from './DashboardConsistencyAndSyllabus';
 
 const PDFCertificateModal = lazy(() => import('./PDFCertificateModal').then(m => ({ default: m.PDFCertificateModal })));
 const ExamResultView = lazy(() => import('./ExamResultView').then(m => ({ default: m.ExamResultView })));
@@ -527,8 +528,17 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
         </div>
       )}
 
-      {/* AI Weakness Diagnosis & 7-Day Study Plan */}
+      {/* AI Weakness Diagnosis & Flexible-Day Study Plan */}
       <AiStudyPlanCard />
+
+      {/* 365-Day Study Consistency Heatmap */}
+      <StudyConsistencyHeatmap />
+
+      {/* Multi-Exam Syllabus Mastery Tracker */}
+      <SyllabusMasteryTracker
+        subtopicTimeStats={timeAnalytics?.subtopicTimeStats || []}
+        subtopicWeakStats={subtopicAnalytics}
+      />
 
       {/* Subtopic Weakness & Mastery Breakdown (100% Coverage + Search + 9/page Pagination) */}
       {subtopicAnalytics.length > 0 && (() => {

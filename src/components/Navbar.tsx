@@ -15,6 +15,7 @@ import {
   MessageSquare,
   Library,
   Briefcase,
+  Search,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { EvalniumLogo } from './brand/EvalniumLogo';
@@ -286,7 +287,21 @@ export const Navbar: React.FC<NavbarProps> = ({
               </button>
             )}
 
-            {/* Eye-Comfort Reading Mode Toggle (Light / Sepia / Dark) */}
+            {/* Quick-Jump Search Palette Trigger (Ctrl+K) */}
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new CustomEvent('evalnium:open-quick-search'))}
+              className="p-2 sm:px-2.5 sm:py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-900 transition-colors cursor-pointer inline-flex items-center gap-1.5 text-xs font-semibold"
+              title="Quick Search (Ctrl+K)"
+              aria-label="Open Quick Search"
+            >
+              <Search className="w-4 h-4" />
+              <kbd className="hidden xl:inline-block px-1 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-mono text-slate-500">
+                Ctrl K
+              </kbd>
+            </button>
+
+            {/* Eye-Comfort Reading Mode Toggle (Light / Sepia / Dark / Retro '95) */}
             <ThemeToggle />
 
             {/* In-App Notification Bell (Strictly for Logged-In Users) */}

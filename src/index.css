@@ -540,9 +540,96 @@ html[data-theme="dark"] textarea::placeholder {
 }
 
 /* =========================================================================
+   RETRO '95 CLASSIC WEB MODE (1995 Pure-Text Academic Directory Aesthetic)
+   Zero shadows, 0px corners, Times/Courier typography, classic #0000ee blue links
+   ========================================================================= */
+html[data-theme="retro"] {
+  color-scheme: light;
+}
+html[data-theme="retro"] body,
+html[data-theme="retro"] .bg-\[\#f5f6f8\],
+html[data-theme="retro"] [class*="bg-[#f5f6f8]"] {
+  background-color: #f6f6ef !important;
+  color: #000000 !important;
+  font-family: Georgia, 'Times New Roman', Times, serif !important;
+}
+html[data-theme="retro"] * {
+  border-radius: 0px !important;
+  box-shadow: none !important;
+  background-image: none !important;
+  transition: none !important;
+}
+html[data-theme="retro"] .bg-white,
+html[data-theme="retro"] .portal-card,
+html[data-theme="retro"] .portal-card-interactive,
+html[data-theme="retro"] .exam-option-box {
+  background-color: #ffffff !important;
+  border: 1px solid #222222 !important;
+}
+html[data-theme="retro"] header,
+html[data-theme="retro"] nav,
+html[data-theme="retro"] footer {
+  background-color: #f0f0e8 !important;
+  border-color: #000000 !important;
+}
+html[data-theme="retro"] [class*="bg-slate-50"],
+html[data-theme="retro"] [class*="bg-slate-100"],
+html[data-theme="retro"] [class*="bg-blue-50"],
+html[data-theme="retro"] [class*="bg-indigo-50"],
+html[data-theme="retro"] [class*="bg-amber-50"],
+html[data-theme="retro"] [class*="bg-emerald-50"],
+html[data-theme="retro"] [class*="bg-rose-50"] {
+  background-color: #f6f6ef !important;
+  border-color: #666666 !important;
+}
+html[data-theme="retro"] .exam-option-box.selected {
+  background-color: #ffffcc !important;
+  border: 2px solid #000000 !important;
+}
+html[data-theme="retro"] a {
+  color: #0000ee !important;
+  text-decoration: underline !important;
+}
+html[data-theme="retro"] a:visited {
+  color: #551a8b !important;
+}
+html[data-theme="retro"] h1,
+html[data-theme="retro"] h2,
+html[data-theme="retro"] h3,
+html[data-theme="retro"] h4,
+html[data-theme="retro"] .text-slate-900,
+html[data-theme="retro"] .text-slate-800 {
+  color: #000000 !important;
+}
+html[data-theme="retro"] .text-slate-700,
+html[data-theme="retro"] .text-slate-600,
+html[data-theme="retro"] .text-slate-500,
+html[data-theme="retro"] .text-slate-400 {
+  color: #333333 !important;
+}
+html[data-theme="retro"] button,
+html[data-theme="retro"] input,
+html[data-theme="retro"] select,
+html[data-theme="retro"] textarea {
+  font-family: 'Courier New', Courier, monospace !important;
+  border-color: #000000 !important;
+}
+html[data-theme="retro"] button.bg-slate-900,
+html[data-theme="retro"] button.bg-blue-700,
+html[data-theme="retro"] button.bg-indigo-600,
+html[data-theme="retro"] button.bg-emerald-600 {
+  background-color: #000000 !important;
+  color: #ffffff !important;
+  border: 1px solid #000000 !important;
+}
+html[data-theme="retro"] .retro-hide {
+  display: none !important;
+}
+
+/* =========================================================================
    Enhanced Text Visibility & Contrast (Light Mode WCAG AA Readability)
    ========================================================================= */
-html:not([data-theme="dark"]):not([data-theme="sepia"]) .text-slate-400 {
+html:not([data-theme="dark"]):not([data-theme="sepia"]):not([data-theme="retro"]) .text-slate-400 {
   color: #64748b !important;
 }
 html:not([data-theme="dark"]):not([data-theme="sepia"]) .text-slate-500 {

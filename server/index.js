@@ -8746,6 +8746,178 @@ app.get('/api/dashboard/time-analytics', async (req, res) => {
   }
 });
 
+// 2E. PUBLIC ANALYTICS: PYQ Subtopic Weightage Analyzer (100% MySQL, 5-min memory cache, Zero AI Cost)
+let pyqWeightageCache = { at: 0, payload: null };
+app.get('/api/analytics/pyq-weightage', async (req, res) => {
+  try {
+    if (pyqWeightageCache.payload && Date.now() - pyqWeightageCache.at < 5 * 60 * 1000) {
+      return res.json(pyqWeightageCache.payload);
+    }
+    const [rows] = await pool.query(
+      "SELECT q.subtopic_tags, q.topic FROM questions q INNER JOIN quizzes qz ON qz.id = q.quiz_id WHERE qz.is_published = 1 AND q.subtopic_tags IS NOT NULL AND q.subtopic_tags != ''"
+    );
+    const genericSkip = new Set(['general', 'library and information science', 'library science', 'lis', 'ugc net', 'ugc net lis', 'general knowledge']);
+    const counts = new Map();
+    const display = new Map();
+    for (const r of rows) {
+      const tags = String(r.subtopic_tags || '')
+        .split(',')
+        .map((t) => t.trim())
+        .filter((t) => t.length >= 2 && !genericSkip.has(t.toLowerCase()));
+      const uniq = new Set();
+      for (const t of tags.slice(0, 3)) {
+        const k = t.toLowerCase();
+        if (uniq.has(k)) continue;
+        uniq.add(k);
+        counts.set(k, (counts.get(k) || 0) + 1);
+        if (!display.has(k)) display.set(k, t);
+      }
+    }
+    const totalTaggedQuestions = rows.length;
+    const subtopics = Array.from(counts.entries())
+      .map(([k, count]) => ({
+        subtopic: display.get(k) || k,
+        count,
+        sharePct: totalTaggedQuestions > 0 ? Math.round((count / totalTaggedQuestions) * 1000) / 10 : 0,
+      }))
+      .sort((a, b) => b.count - a.count);
+
+    const payload = { totalTaggedQuestions, totalSubtopics: subtopics.length, subtopics };
+    pyqWeightageCache = { at: Date.now(), payload };
+    return res.json(payload);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// 2F. STUDENT: Record Completed Custom Topic Practice / PYQ Weightage Drill (Saved to Student Attempt History + Admin Audit Log!)
+app.post('/api/ai/topic-quiz/complete', async (req, res) => {
+  const candidate = getAuthenticatedCandidate(req);
+  if (!candidate || !candidate.email) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+  try {
+    const normEmail = String(candidate.email).toLowerCase().trim();
+    const topic = String(req.body?.topic || 'LIS Topic').trim().slice(0, 120);
+    const source = String(req.body?.source || 'topic_search').trim().slice(0, 40);
+    const totalCount = Math.max(1, Math.min(50, Math.round(Number(req.body?.totalCount) || 10)));
+    const correctCount = Math.max(0, Math.min(totalCount, Math.round(Number(req.body?.correctCount) || 0)));
+    const wrongCount = Math.max(0, Math.min(totalCount, Math.round(Number(req.body?.wrongCount) || 0)));
+    const skippedCount = Math.max(0, totalCount - correctCount - wrongCount);
+    const bankCount = Math.max(0, Math.round(Number(req.body?.bankCount) || 0));
+    const aiCount = Math.max(0, Math.round(Number(req.body?.aiCount) || 0));
+    const timeSpentSeconds = Math.max(0, Math.min(7200, Math.round(Number(req.body?.timeSpentSeconds) || 0)));
+    const percentage = totalCount > 0 ? Math.round((correctCount / totalCount) * 100) : 0;
+    const nowIso = new Date().toISOString();
+    const attemptId = `td_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+    const quizId = `topic_drill:${topic.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 48)}`;
+    const quizTitle = `Topic Practice: ${topic}`;
+
+    await pool.query(
+      `INSERT INTO results (id, quiz_id, quiz_title, candidate_name, candidate_email, topic, score, max_score, percentage, passed, time_spent_seconds, correct_answers, wrong_answers, skipped_questions, user_answers_json, attempted_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)`,
+      [
+        attemptId,
+        quizId,
+        quizTitle,
+        String(candidate.name || 'Student').slice(0, 160),
+        normEmail,
+        topic,
+        correctCount,
+        totalCount,
+        percentage,
+        timeSpentSeconds,
+        correctCount,
+        wrongCount,
+        skippedCount,
+        JSON.stringify({ _type: 'topic_practice', source, bankCount, aiCount }),
+        nowIso,
+      ]
+    );
+
+    recordAuditLog({
+      eventType: 'topic_practice_completed',
+      severity: 'info',
+      actorName: candidate.name || 'Student',
+      actorEmail: normEmail,
+      actorRole: candidate.role === 'admin' ? 'admin' : 'student',
+      actionTitle: `Topic Practice Completed ("${topic}"): ${correctCount}/${totalCount} (${percentage}%)`,
+      detailsText: `Source: ${source} | Bank Qs: ${bankCount}, AI Qs: ${aiCount} | Correct: ${correctCount}, Wrong: ${wrongCount}, Skipped: ${skippedCount} | Time: ${timeSpentSeconds}s`,
+      ipAddress: req.ip || '127.0.0.1',
+    });
+
+    return res.json({ success: true, attemptId, percentage });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// 2G. STUDENT DASHBOARD: 365-Day Study Consistency Heatmap (Exams + QOTD + Mistake Reviews + Topic Drills)
+app.get('/api/dashboard/activity-heatmap', async (req, res) => {
+  const candidate = getAuthenticatedCandidate(req);
+  if (!candidate || !candidate.email) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+  try {
+    const normEmail = String(candidate.email).toLowerCase().trim();
+    const cutoffIso = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString();
+    const [[resRows], [qotdRows], [mpRows]] = await Promise.all([
+      pool.query('SELECT LEFT(attempted_at, 10) AS d, COUNT(*) AS cnt FROM results WHERE LOWER(TRIM(COALESCE(candidate_email, ""))) = ? AND attempted_at >= ? GROUP BY d', [normEmail, cutoffIso]),
+      pool.query('SELECT scheduled_date AS d, COUNT(*) AS cnt FROM qotd_responses WHERE LOWER(TRIM(user_email)) = ? GROUP BY d', [normEmail]),
+      pool.query('SELECT LEFT(completed_at, 10) AS d, COUNT(*) AS cnt FROM mistake_practice_sessions WHERE LOWER(TRIM(candidate_email)) = ? AND completed_at >= ? GROUP BY d', [normEmail, cutoffIso]).catch(() => [[]]),
+    ]);
+
+    const dayMap = {};
+    const addDay = (d, cnt) => {
+      const key = String(d || '').slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return;
+      dayMap[key] = (dayMap[key] || 0) + Number(cnt || 0);
+    };
+    for (const r of resRows) addDay(r.d, r.cnt);
+    for (const r of qotdRows) addDay(r.d, r.cnt);
+    for (const r of mpRows) addDay(r.d, r.cnt);
+
+    const activeDates = Object.keys(dayMap).filter((k) => dayMap[k] > 0).sort();
+    let longestStreak = 0;
+    let running = 0;
+    let prevMs = null;
+    for (const d of activeDates) {
+      const ms = new Date(`${d}T00:00:00Z`).getTime();
+      if (prevMs !== null && ms - prevMs === 86400000) {
+        running += 1;
+      } else {
+        running = 1;
+      }
+      if (running > longestStreak) longestStreak = running;
+      prevMs = ms;
+    }
+
+    // Current streak ending today or yesterday (IST)
+    const todayKey = getISTDateString(0);
+    const yestKey = getISTDateString(-1);
+    let currentStreak = 0;
+    let cursorOffset = dayMap[todayKey] ? 0 : (dayMap[yestKey] ? -1 : null);
+    if (cursorOffset !== null) {
+      while (dayMap[getISTDateString(cursorOffset)] > 0) {
+        currentStreak += 1;
+        cursorOffset -= 1;
+        if (currentStreak > 400) break;
+      }
+    }
+
+    const totalActivities = Object.values(dayMap).reduce((a, b) => a + b, 0);
+    return res.json({
+      days: dayMap,
+      totalActiveDays: activeDates.length,
+      totalActivities,
+      currentStreak,
+      longestStreak,
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 // 2B-0. STUDENT AI: Flashcards Meta (Subtopics, Bookmarks count, Quota & Admin Settings)
 app.get('/api/ai/mistake-flashcards/meta', async (req, res) => {
   const candidate = getAuthenticatedCandidate(req);

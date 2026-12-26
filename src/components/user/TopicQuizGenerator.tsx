@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Play,
   X,
@@ -13,6 +13,8 @@ import {
   BookOpen,
   ArrowRight,
   RotateCcw,
+  BarChart2,
+  Search,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { FormattedQuestionStem } from '../common/FormattedQuestionStem';
@@ -78,6 +80,17 @@ export const TopicQuizGenerator: React.FC<{
   const [bankOnly, setBankOnly] = useState<boolean>(true);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [showWeightage, setShowWeightage] = useState(false);
+  const [weightageData, setWeightageData] = useState<{
+    totalTaggedQuestions: number;
+    totalSubtopics: number;
+    subtopics: Array<{ subtopic: string; count: number; sharePct: number }>;
+  } | null>(null);
+  const [weightageSearch, setWeightageSearch] = useState('');
+  const [weightageShowAll, setWeightageShowAll] = useState(false);
+  const drillStartedAtRef = useRef<number>(Date.now());
+  const drillSourceRef = useRef<string>('topic_search');
+  const completionLoggedRef = useRef<boolean>(false);
 
   // Runner modal state
   const [quizData, setQuizData] = useState<TopicQuizPayload | null>(null);
@@ -251,13 +264,32 @@ export const TopicQuizGenerator: React.FC<{
     return () => { active = false; };
   }, [currentUser?.email]);
 
+  useEffect(() => {
+    if (!showWeightage || weightageData) return;
+    fetch('/api/analytics/pyq-weightage')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (d && Array.isArray(d.subtopics)) setWeightageData(d); })
+      .catch(() => {});
+  }, [showWeightage, weightageData]);
+
+  useEffect(() => {
+    const onExternalLaunch = (evt: Event) => {
+      const detail = (evt as CustomEvent<{ topic?: string; source?: string }>).detail;
+      if (detail?.topic) {
+        launchTopicQuiz(detail.topic, detail.source || 'quick_search');
+      }
+    };
+    window.addEventListener('evalnium:launch-topic-practice', onExternalLaunch);
+    return () => window.removeEventListener('evalnium:launch-topic-practice', onExternalLaunch);
+  });
+
   const allowedCounts = [5, 10, 15, 20].filter((n) => n <= (meta?.maxQuestions || 15));
   const isLockedByMinExams = Boolean(
     currentUser && meta && meta.minFullExamsRequired > 0 && meta.completedFullExams < meta.minFullExamsRequired
   );
   const isDailyLimitHit = Boolean(currentUser && meta && meta.remainingToday <= 0);
 
-  const launchTopicQuiz = async (overrideTopic?: string) => {
+  const launchTopicQuiz = async (overrideTopic?: string, sourceTag: string = 'topic_search') => {
     const targetTopic = (overrideTopic ?? topic).trim();
     if (!currentUser) {
       onRequireAuth?.();
@@ -267,6 +299,9 @@ export const TopicQuizGenerator: React.FC<{
       setError('Enter any LIS or UGC NET topic (e.g. Colon Classification, MARC 21, Five Laws).');
       return;
     }
+    drillSourceRef.current = sourceTag;
+    drillStartedAtRef.current = Date.now();
+    completionLoggedRef.current = false;
     setTopic(targetTopic);
     setLoading(true);
     setError(null);
@@ -333,9 +368,24 @@ export const TopicQuizGenerator: React.FC<{
     <>
       <section className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm sm:text-[15px] font-bold text-slate-900 tracking-tight">
-            Topic Practice
-          </h2>
+          <div className="flex items-center gap-2.5">
+            <h2 className="text-sm sm:text-[15px] font-bold text-slate-900 tracking-tight">
+              Topic Practice
+            </h2>
+            <button
+              type="button"
+              onClick={() => setShowWeightage((v) => !v)}
+              className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                showWeightage
+                  ? 'bg-slate-900 border-slate-900 text-white'
+                  : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+              title="View PYQ subtopic weightage across Evalnium's uploaded question bank"
+            >
+              <BarChart2 className="w-3 h-3" />
+              <span>PYQ Weightage</span>
+            </button>
+          </div>
           <div className="flex items-center gap-3 shrink-0">
             {currentUser && meta && (
               <span className={`px-2 py-0.5 rounded-md border text-[11px] font-mono font-semibold ${
@@ -466,6 +516,84 @@ export const TopicQuizGenerator: React.FC<{
             </button>
           ))}
         </div>
+
+        {showWeightage && (
+          <div className="rounded-xl bg-slate-50/80 border border-slate-200 p-3.5 sm:p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-xs font-bold text-slate-900">
+                  PYQ Subtopic Weightage Analyzer
+                  {weightageData && (
+                    <span className="ml-2 font-mono text-[10.5px] font-semibold text-slate-500">
+                      {weightageData.totalTaggedQuestions.toLocaleString()} Qs · {weightageData.totalSubtopics} subtopics
+                    </span>
+                  )}
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  Click any high-weightage LIS subtopic below to start a focused practice drill.
+                </p>
+              </div>
+              <div className="relative">
+                <Search className="w-3 h-3 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={weightageSearch}
+                  onChange={(e) => setWeightageSearch(e.target.value)}
+                  placeholder="Filter subtopics..."
+                  className="pl-7 pr-2.5 py-1 rounded-md bg-white border border-slate-200 text-xs text-slate-900 w-40 focus:outline-none focus:border-blue-600"
+                />
+              </div>
+            </div>
+
+            {!weightageData ? (
+              <div className="text-xs text-slate-500 py-4 text-center">Loading PYQ subtopic weightage...</div>
+            ) : (() => {
+              const wq = weightageSearch.trim().toLowerCase();
+              const filteredW = weightageData.subtopics.filter((s) => !wq || s.subtopic.toLowerCase().includes(wq));
+              const maxCount = Math.max(1, filteredW[0]?.count || 1);
+              const visibleW = weightageShowAll ? filteredW.slice(0, 60) : filteredW.slice(0, 12);
+              return (
+                <div className="space-y-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                    {visibleW.map((st) => (
+                      <button
+                        key={st.subtopic}
+                        type="button"
+                        disabled={loading || isLockedByMinExams || isDailyLimitHit}
+                        onClick={() => launchTopicQuiz(st.subtopic, 'pyq_weightage')}
+                        className="p-2.5 rounded-lg bg-white hover:bg-blue-50/70 border border-slate-200 hover:border-blue-300 text-left space-y-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="font-semibold text-slate-900 truncate">{st.subtopic}</span>
+                          <span className="font-mono text-[10.5px] font-bold text-blue-700 shrink-0">
+                            {st.count} Qs ({st.sharePct}%)
+                          </span>
+                        </div>
+                        <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-blue-600 rounded-full"
+                            style={{ width: `${Math.max(6, Math.round((st.count / maxCount) * 100))}%` }}
+                          />
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                  {filteredW.length > 12 && (
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => setWeightageShowAll((v) => !v)}
+                        className="text-[11px] font-semibold text-blue-600 hover:underline cursor-pointer"
+                      >
+                        {weightageShowAll ? 'Show Top 12' : `Show All (${Math.min(60, filteredW.length)} subtopics)`}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+          </div>
+        )}
 
         {error && (
           <div className="rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-xs font-medium text-rose-700 flex items-center gap-2">
@@ -753,7 +881,30 @@ export const TopicQuizGenerator: React.FC<{
                   ) : (
                     <button
                       type="button"
-                      onClick={() => setFinished(true)}
+                      onClick={() => {
+                        setFinished(true);
+                        if (!completionLoggedRef.current && quizData) {
+                          completionLoggedRef.current = true;
+                          const correctCount = quizData.questions.filter((q) => answers[q.id] === q.correctOptionId).length;
+                          const wrongCount = quizData.questions.filter((q) => answers[q.id] && answers[q.id] !== q.correctOptionId).length;
+                          const elapsedSecs = Math.max(1, Math.round((Date.now() - drillStartedAtRef.current) / 1000));
+                          fetch('/api/ai/topic-quiz/complete', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            credentials: 'include',
+                            body: JSON.stringify({
+                              topic: quizData.topic,
+                              source: drillSourceRef.current,
+                              totalCount: quizData.questions.length,
+                              correctCount,
+                              wrongCount,
+                              bankCount: quizData.bankCount,
+                              aiCount: quizData.aiCount,
+                              timeSpentSeconds: elapsedSecs,
+                            }),
+                          }).catch(() => {});
+                        }
+                      }}
                       className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 cursor-pointer"
                     >
                       View Summary

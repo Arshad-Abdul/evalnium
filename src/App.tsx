@@ -34,6 +34,8 @@ import { AnnouncementBanner } from './components/user/AnnouncementBanner';
 import { HeaderAdBanner } from './components/home/HeaderAdBanner';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { CookieConsentBanner } from './components/common/CookieConsentBanner';
+import { QuickSearchPalette } from './components/common/QuickSearchPalette';
+import { BookOpen, LayoutDashboard, Briefcase, MessageSquare, Bookmark } from 'lucide-react';
 import { parseISTDateMs } from './utils/countdown';
 import { seedBannerSlot } from './utils/bannerFeed';
 import { lazyWithRetry } from './utils/lazyWithRetry';
@@ -61,7 +63,24 @@ function MainAppContent() {
   const [activeTab, setActiveTab] = useState<'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'jobs' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin'>('user');
   const [dashboardInitialTab, setDashboardInitialTab] = useState<'overview' | 'mistakes' | 'saved' | 'career' | 'interview'>('overview');
   const [dashboardInterviewPost, setDashboardInterviewPost] = useState<string | null>(null);
+  const [quickSearchOpen, setQuickSearchOpen] = useState<boolean>(false);
   const [visitedTabs, setVisitedTabs] = useState<Set<string>>(() => new Set(['user']));
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setQuickSearchOpen((v) => !v);
+      }
+    };
+    const onCustomOpen = () => setQuickSearchOpen(true);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('evalnium:open-quick-search', onCustomOpen);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('evalnium:open-quick-search', onCustomOpen);
+    };
+  }, []);
 
   useEffect(() => {
     setVisitedTabs((prev) => {
@@ -1694,6 +1713,74 @@ function MainAppContent() {
       )}
 
       <ScrollToTopButton />
+
+      {/* Global Ctrl+K Quick-Jump Search Palette */}
+      <QuickSearchPalette
+        isOpen={quickSearchOpen}
+        onClose={() => setQuickSearchOpen(false)}
+        quizzes={quizzes}
+        onSelectQuiz={(quiz) => handleSelectQuiz(quiz)}
+        onOpenJob={(slug) => {
+          setActiveJobSlug(slug);
+          handleTabChange('jobs', false, { scrollToTop: true });
+          window.history.pushState({ path: `/jobs/${encodeURIComponent(slug)}` }, '', `/jobs/${encodeURIComponent(slug)}`);
+        }}
+        onNavigateTab={(tab) => handleTabChange(tab, false, { scrollToTop: true })}
+        onLaunchSubtopic={(subtopic) => {
+          handleTabChange('user', false, { scrollToTop: true });
+          setTimeout(() => {
+            window.dispatchEvent(new CustomEvent('evalnium:launch-topic-practice', { detail: { topic: subtopic, source: 'quick_search' } }));
+          }, 80);
+        }}
+      />
+
+      {/* Mobile App-Style Bottom Navigation Bar (Auto-hidden during active CBT exams & Admin) */}
+      {!isExamRunning && activeTab !== 'admin' && (
+        <nav
+          aria-label="Mobile quick navigation"
+          className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 pb-safe"
+        >
+          <div className="grid grid-cols-5 h-14">
+            {[
+              { id: 'user' as const, label: 'Exams', icon: BookOpen, active: activeTab === 'user' },
+              { id: 'dashboard' as const, label: 'Dashboard', icon: LayoutDashboard, active: activeTab === 'dashboard' && dashboardInitialTab !== 'saved' },
+              { id: 'jobs' as const, label: 'Jobs', icon: Briefcase, active: activeTab === 'jobs' },
+              { id: 'doubts' as const, label: 'Doubts', icon: MessageSquare, active: activeTab === 'doubts' },
+              { id: 'saved' as const, label: 'Saved', icon: Bookmark, active: activeTab === 'saved' || (activeTab === 'dashboard' && dashboardInitialTab === 'saved') },
+            ].map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  if (item.id === 'saved') {
+                    if (currentUser) {
+                      setDashboardInitialTab('saved');
+                      handleTabChange('dashboard', false, { scrollToTop: true });
+                    } else {
+                      setShowAuthModal(true);
+                    }
+                  } else if (item.id === 'dashboard') {
+                    if (currentUser) {
+                      setDashboardInitialTab('overview');
+                      handleTabChange('dashboard', false, { scrollToTop: true });
+                    } else {
+                      setShowAuthModal(true);
+                    }
+                  } else {
+                    handleTabChange(item.id, false, { scrollToTop: true });
+                  }
+                }}
+                className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors cursor-pointer ${
+                  item.active ? 'text-blue-700' : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                <item.icon className={`w-4 h-4 ${item.active ? 'stroke-[2.4]' : ''}`} />
+                <span>{item.label}</span>
+              </button>
+            ))}
+          </div>
+        </nav>
+      )}
 
       <CookieConsentBanner
         onOpenPrivacy={() => setLegalDoc('privacy')}
