@@ -14,30 +14,43 @@ interface RetroJob {
   slug?: string;
   title: string;
   organization?: string;
+  organizationType?: string;
   location?: string;
+  state?: string;
   category?: string;
-  last_date?: string;
+  advtNumber?: string;
+  vacanciesCount?: string;
   lastDate?: string;
-  pay_scale?: string;
+  hardCopyLastDate?: string;
+  eventDate?: string;
   payScale?: string;
+  applicationFee?: string;
+  applicationMode?: string;
   qualification?: string;
-  age_limit?: string;
   ageLimit?: string;
-  description?: string;
-  official_link?: string;
-  officialLink?: string;
-  apply_link?: string;
-  applyLink?: string;
+  summary?: string;
+  eligibilityDetails?: string;
+  howToApply?: string;
+  selectionProcess?: string;
+  appointmentPeriod?: string;
+  requiredDocuments?: string;
+  applyUrl?: string;
+  officialPdfUrl?: string;
+  officialWebsiteUrl?: string;
+  applicationFormUrl?: string;
+  linkedQuizId?: string;
+  isExpired?: boolean;
 }
 
 interface RetroResource {
   id: string;
   title: string;
-  category?: string;
-  author?: string;
+  subtitle?: string;
+  resourceType?: string;
+  examTag?: string;
   description?: string;
-  url?: string;
-  file_url?: string;
+  externalUrl?: string;
+  linkedQuizId?: string;
 }
 
 interface RetroPortalViewProps {
@@ -106,7 +119,7 @@ export const RetroPortalView: React.FC<RetroPortalViewProps> = ({
         const list = Array.isArray(d) ? d : Array.isArray(d?.jobs) ? d.jobs : [];
         setJobs(list);
       })
-      .catch(() => {})
+      .catch(() => { })
       .finally(() => setJobsLoading(false));
   }, [section, jobs.length]);
 
@@ -120,7 +133,7 @@ export const RetroPortalView: React.FC<RetroPortalViewProps> = ({
         const list = Array.isArray(d) ? d : Array.isArray(d?.resources) ? d.resources : [];
         setResources(list);
       })
-      .catch(() => {})
+      .catch(() => { })
       .finally(() => setResourcesLoading(false));
   }, [section, resources.length]);
 
@@ -363,7 +376,7 @@ export const RetroPortalView: React.FC<RetroPortalViewProps> = ({
         <p style={{ margin: '8px 0 12px', fontSize: '15px' }}>
           <a
             href="#exams"
-            onClick={(e) => { e.preventDefault(); setActiveQuiz(null); setFinishedResult(null); setSelectedJob(null); setSection('exams'); }}
+            onClick={(e) => { e.preventDefault(); setQuizError(null); setActiveQuiz(null); setFinishedResult(null); setSelectedJob(null); setSection('exams'); }}
             style={linkStyle}
           >
             {section === 'exams' && !activeQuiz ? <b><u>Exams ({quizzes.length})</u></b> : `Exams (${quizzes.length})`}
@@ -371,7 +384,7 @@ export const RetroPortalView: React.FC<RetroPortalViewProps> = ({
           {' | '}
           <a
             href="#jobs"
-            onClick={(e) => { e.preventDefault(); setActiveQuiz(null); setFinishedResult(null); setSelectedJob(null); setSection('jobs'); }}
+            onClick={(e) => { e.preventDefault(); setQuizError(null); setActiveQuiz(null); setFinishedResult(null); setSelectedJob(null); setSection('jobs'); }}
             style={linkStyle}
           >
             {section === 'jobs' ? <b><u>LIS Jobs</u></b> : 'LIS Jobs'}
@@ -379,7 +392,7 @@ export const RetroPortalView: React.FC<RetroPortalViewProps> = ({
           {' | '}
           <a
             href="#resources"
-            onClick={(e) => { e.preventDefault(); setActiveQuiz(null); setFinishedResult(null); setSelectedJob(null); setSection('resources'); }}
+            onClick={(e) => { e.preventDefault(); setQuizError(null); setActiveQuiz(null); setFinishedResult(null); setSelectedJob(null); setSection('resources'); }}
             style={linkStyle}
           >
             {section === 'resources' ? <b><u>Study Resources</u></b> : 'Study Resources'}
@@ -389,7 +402,7 @@ export const RetroPortalView: React.FC<RetroPortalViewProps> = ({
               {' | '}
               <a
                 href="#scores"
-                onClick={(e) => { e.preventDefault(); setActiveQuiz(null); setFinishedResult(null); setSelectedJob(null); setSection('scores'); }}
+                onClick={(e) => { e.preventDefault(); setQuizError(null); setActiveQuiz(null); setFinishedResult(null); setSelectedJob(null); setSection('scores'); }}
                 style={linkStyle}
               >
                 {section === 'scores' ? <b><u>My Scores ({myAttempts.length})</u></b> : `My Scores (${myAttempts.length})`}
@@ -712,66 +725,116 @@ export const RetroPortalView: React.FC<RetroPortalViewProps> = ({
         )}
 
         {/* ============================================================
-            MODE C: JOBS DIRECTORY (PURE LIST + PLAIN DETAILS)
+            MODE C: JOBS DIRECTORY (PURE LIST + PLAIN DETAILS & LINKS)
            ============================================================ */}
         {!activeQuiz && section === 'jobs' && (
           <div>
-            {selectedJob ? (
-              <div>
-                <p style={{ margin: '0 0 12px' }}>
-                  <a href="#back-jobs" onClick={(e) => { e.preventDefault(); setSelectedJob(null); }} style={linkStyle}>
-                    <b>← Back to All LIS Jobs</b>
-                  </a>
-                </p>
-                <h2 style={{ fontSize: '19px', margin: '0 0 6px' }}>
-                  <b><u>{selectedJob.title}</u></b>
-                </h2>
-                <p style={{ margin: '0 0 10px' }}>
-                  {selectedJob.organization && <><b>Organization:</b> {selectedJob.organization}<br /></>}
-                  {selectedJob.location && <><b>Location:</b> {selectedJob.location}<br /></>}
-                  {(selectedJob.pay_scale || selectedJob.payScale) && (
-                    <><b>Pay Scale:</b> {selectedJob.pay_scale || selectedJob.payScale}<br /></>
-                  )}
-                  {(selectedJob.last_date || selectedJob.lastDate) && (
-                    <><b>Last Date:</b> <u>{selectedJob.last_date || selectedJob.lastDate}</u><br /></>
-                  )}
-                  {(selectedJob.age_limit || selectedJob.ageLimit) && (
-                    <><b>Age Limit:</b> {selectedJob.age_limit || selectedJob.ageLimit}<br /></>
-                  )}
-                  {selectedJob.qualification && (
-                    <><b>Qualification:</b> {selectedJob.qualification}<br /></>
-                  )}
-                </p>
-                {selectedJob.description && (
-                  <p style={{ margin: '0 0 14px', whiteSpace: 'pre-line' }}>
-                    <i>{stripHtml(selectedJob.description)}</i>
+            {selectedJob ? (() => {
+              const jobLinks = [
+                selectedJob.applyUrl ? { label: 'Apply Online ↗', href: selectedJob.applyUrl } : null,
+                selectedJob.officialPdfUrl ? { label: 'Official Notification PDF ↗', href: selectedJob.officialPdfUrl } : null,
+                selectedJob.applicationFormUrl ? { label: 'Application Form ↗', href: selectedJob.applicationFormUrl } : null,
+                selectedJob.officialWebsiteUrl ? { label: 'Official Website ↗', href: selectedJob.officialWebsiteUrl } : null,
+              ].filter((x): x is { label: string; href: string } => Boolean(x));
+              const linkedQuiz = selectedJob.linkedQuizId
+                ? quizzes.find((q) => q.id === selectedJob.linkedQuizId)
+                : null;
+
+              return (
+                <div>
+                  <p style={{ margin: '0 0 12px' }}>
+                    <a href="#back-jobs" onClick={(e) => { e.preventDefault(); setSelectedJob(null); }} style={linkStyle}>
+                      <b>← Back to All LIS Jobs</b>
+                    </a>
                   </p>
-                )}
-                <p>
-                  {(selectedJob.official_link || selectedJob.officialLink) && (
-                    <a
-                      href={selectedJob.official_link || selectedJob.officialLink}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={linkStyle}
-                    >
-                      <b>Official Notification Link ↗</b>
-                    </a>
+                  <h2 style={{ fontSize: '19px', margin: '0 0 6px' }}>
+                    <b><u>{selectedJob.title}</u></b>
+                    {selectedJob.isExpired && <i style={{ fontSize: '14px', color: '#990000' }}> (Closed)</i>}
+                  </h2>
+
+                  {jobLinks.length > 0 && (
+                    <p style={{ margin: '0 0 12px', fontSize: '15px' }}>
+                      <b>Official Links:</b>{' '}
+                      {jobLinks.map((lnk, idx) => (
+                        <React.Fragment key={lnk.label}>
+                          {idx > 0 && '  |  '}
+                          <a href={lnk.href} target="_blank" rel="noopener noreferrer" style={linkStyle}>
+                            <b>{lnk.label}</b>
+                          </a>
+                        </React.Fragment>
+                      ))}
+                      {linkedQuiz && (
+                        <>
+                          {'  |  '}
+                          <a
+                            href={`#linked-quiz-${linkedQuiz.id}`}
+                            onClick={(e) => { e.preventDefault(); startRetroQuiz(linkedQuiz); }}
+                            style={linkStyle}
+                          >
+                            <b>Practice Linked Mock Test</b>
+                          </a>
+                        </>
+                      )}
+                    </p>
                   )}
-                  {(selectedJob.official_link || selectedJob.officialLink) && (selectedJob.apply_link || selectedJob.applyLink) && '  |  '}
-                  {(selectedJob.apply_link || selectedJob.applyLink) && (
-                    <a
-                      href={selectedJob.apply_link || selectedJob.applyLink}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={linkStyle}
-                    >
-                      <b>Apply Online ↗</b>
-                    </a>
+
+                  <p style={{ margin: '0 0 12px' }}>
+                    {selectedJob.organization && <><b>Organization:</b> {selectedJob.organization}{selectedJob.organizationType ? ` (${selectedJob.organizationType})` : ''}<br /></>}
+                    {selectedJob.advtNumber && <><b>Advt. No.:</b> {selectedJob.advtNumber}<br /></>}
+                    {selectedJob.vacanciesCount && <><b>Vacancies:</b> {selectedJob.vacanciesCount}<br /></>}
+                    {selectedJob.location && <><b>Location:</b> {selectedJob.location}<br /></>}
+                    {selectedJob.payScale && <><b>Pay Scale:</b> {selectedJob.payScale}<br /></>}
+                    {selectedJob.lastDate && <><b>Last Date:</b> <u>{selectedJob.lastDate}</u><br /></>}
+                    {selectedJob.hardCopyLastDate && <><b>Hard Copy Last Date:</b> {selectedJob.hardCopyLastDate}<br /></>}
+                    {selectedJob.eventDate && <><b>Event / Exam Date:</b> {selectedJob.eventDate}<br /></>}
+                    {selectedJob.ageLimit && <><b>Age Limit:</b> {selectedJob.ageLimit}<br /></>}
+                    {selectedJob.qualification && <><b>Qualification:</b> {selectedJob.qualification}<br /></>}
+                    {selectedJob.applicationFee && <><b>Application Fee:</b> {selectedJob.applicationFee}<br /></>}
+                    {selectedJob.applicationMode && <><b>Mode of Application:</b> {selectedJob.applicationMode}<br /></>}
+                    {selectedJob.appointmentPeriod && <><b>Tenure / Period:</b> {selectedJob.appointmentPeriod}<br /></>}
+                  </p>
+
+                  {selectedJob.summary && (
+                    <p style={{ margin: '0 0 10px' }}>
+                      <b>Summary:</b> <i>{stripHtml(selectedJob.summary)}</i>
+                    </p>
                   )}
-                </p>
-              </div>
-            ) : (
+                  {selectedJob.eligibilityDetails && (
+                    <p style={{ margin: '0 0 10px' }}>
+                      <b>Eligibility Details:</b> {stripHtml(selectedJob.eligibilityDetails)}
+                    </p>
+                  )}
+                  {selectedJob.selectionProcess && (
+                    <p style={{ margin: '0 0 10px' }}>
+                      <b>Selection Process:</b> {stripHtml(selectedJob.selectionProcess)}
+                    </p>
+                  )}
+                  {selectedJob.howToApply && (
+                    <p style={{ margin: '0 0 10px' }}>
+                      <b>How to Apply:</b> {stripHtml(selectedJob.howToApply)}
+                    </p>
+                  )}
+                  {selectedJob.requiredDocuments && (
+                    <p style={{ margin: '0 0 12px' }}>
+                      <b>Required Documents:</b> {stripHtml(selectedJob.requiredDocuments)}
+                    </p>
+                  )}
+
+                  {jobLinks.length > 0 && (
+                    <p style={{ margin: '12px 0 0' }}>
+                      {jobLinks.map((lnk, idx) => (
+                        <React.Fragment key={`bottom_${lnk.label}`}>
+                          {idx > 0 && '  |  '}
+                          <a href={lnk.href} target="_blank" rel="noopener noreferrer" style={linkStyle}>
+                            <b>{lnk.label}</b>
+                          </a>
+                        </React.Fragment>
+                      ))}
+                    </p>
+                  )}
+                </div>
+              );
+            })() : (
               <div>
                 <h2 style={{ fontSize: '18px', margin: '0 0 8px' }}>
                   <b><u>LIS Jobs &amp; Opportunities</u></b>
@@ -799,25 +862,37 @@ export const RetroPortalView: React.FC<RetroPortalViewProps> = ({
                   <p><i>No active jobs found.</i></p>
                 ) : (
                   <ol style={{ paddingLeft: '24px', margin: 0 }}>
-                    {filteredJobs.map((job) => {
-                      const lastDate = job.last_date || job.lastDate;
-                      const pay = job.pay_scale || job.payScale;
-                      return (
-                        <li key={job.id} style={{ marginBottom: '7px' }}>
-                          <a
-                            href={`#job-${job.id}`}
-                            onClick={(e) => { e.preventDefault(); setSelectedJob(job); window.scrollTo({ top: 0 }); }}
-                            style={linkStyle}
-                          >
-                            <b>{job.title}</b>
-                          </a>
-                          {job.organization && <> — <i>{job.organization}</i></>}
-                          {job.location && <> ({job.location})</>}
-                          {pay && <> · <b>{pay}</b></>}
-                          {lastDate && <> · <i>Last Date: {lastDate}</i></>}
-                        </li>
-                      );
-                    })}
+                    {filteredJobs.map((job) => (
+                      <li key={job.id} style={{ marginBottom: '8px' }}>
+                        <a
+                          href={`#job-${job.id}`}
+                          onClick={(e) => { e.preventDefault(); setSelectedJob(job); window.scrollTo({ top: 0 }); }}
+                          style={linkStyle}
+                        >
+                          <b>{job.title}</b>
+                        </a>
+                        {job.organization && <> — <i>{job.organization}</i></>}
+                        {job.location && <> ({job.location})</>}
+                        {job.payScale && <> · <b>{job.payScale}</b></>}
+                        {job.lastDate && <> · <i>Last Date: {job.lastDate}</i></>}
+                        {job.applyUrl && (
+                          <>
+                            {' · '}
+                            <a href={job.applyUrl} target="_blank" rel="noopener noreferrer" style={linkStyle}>
+                              Apply ↗
+                            </a>
+                          </>
+                        )}
+                        {job.officialPdfUrl && (
+                          <>
+                            {' · '}
+                            <a href={job.officialPdfUrl} target="_blank" rel="noopener noreferrer" style={linkStyle}>
+                              PDF ↗
+                            </a>
+                          </>
+                        )}
+                      </li>
+                    ))}
                   </ol>
                 )}
               </div>
@@ -840,18 +915,30 @@ export const RetroPortalView: React.FC<RetroPortalViewProps> = ({
             ) : (
               <ol style={{ paddingLeft: '24px', margin: 0 }}>
                 {resources.map((res) => {
-                  const href = res.url || res.file_url;
+                  const linkedQuiz = res.linkedQuizId ? quizzes.find((q) => q.id === res.linkedQuizId) : null;
                   return (
-                    <li key={res.id} style={{ marginBottom: '6px' }}>
-                      {href ? (
-                        <a href={href} target="_blank" rel="noopener noreferrer" style={linkStyle}>
-                          <b>{res.title}</b>
+                    <li key={res.id} style={{ marginBottom: '7px' }}>
+                      {res.externalUrl ? (
+                        <a href={res.externalUrl} target="_blank" rel="noopener noreferrer" style={linkStyle}>
+                          <b>{res.title} ↗</b>
                         </a>
                       ) : (
                         <b>{res.title}</b>
                       )}
-                      {res.category && <> — <i>{res.category}</i></>}
-                      {res.author && <> ({res.author})</>}
+                      {res.examTag && <> — <i>{res.examTag}</i></>}
+                      {res.subtitle && <> ({res.subtitle})</>}
+                      {linkedQuiz && (
+                        <>
+                          {' · '}
+                          <a
+                            href={`#res-quiz-${linkedQuiz.id}`}
+                            onClick={(e) => { e.preventDefault(); startRetroQuiz(linkedQuiz); }}
+                            style={linkStyle}
+                          >
+                            Practice Quiz
+                          </a>
+                        </>
+                      )}
                     </li>
                   );
                 })}
