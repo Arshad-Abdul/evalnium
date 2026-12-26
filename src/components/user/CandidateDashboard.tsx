@@ -650,10 +650,8 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
         );
       })()}
 
-      {/* Main Analytics Grid — items-start prevents white void stretching */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
-        {/* Left 2-Cols: Score Trend */}
-        <div className="lg:col-span-2 portal-card p-5 sm:p-6 space-y-5">
+      {/* Score History (Full-Width 100% Card) */}
+      <div className="portal-card p-5 sm:p-6 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
             <div>
               <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
@@ -774,13 +772,13 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
           )}
         </div>
 
-        {/* Right Col: Compact Tabbed Subject & Top Subtopic Card (Fixed-Height, Zero Overflow) */}
-        <div className="portal-card p-5 sm:p-6 space-y-4">
+      {/* Subject & Top Subtopic Breakdown (Full-Width 100% Card) */}
+      <div className="portal-card p-5 sm:p-6 space-y-4">
           <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
             <div>
               <h2 className="text-sm font-bold text-slate-900">Subject Breakdown</h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                {subjectCardTab === 'subjects' ? 'Average score by subject' : 'Top 5 subtopics by time'}
+                {subjectCardTab === 'subjects' ? 'Average score by subject' : 'Top 6 subtopics by time spent'}
               </p>
             </div>
             {timeAnalytics && timeAnalytics.subtopicTimeStats.length > 0 && (
@@ -788,7 +786,7 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
                 <button
                   type="button"
                   onClick={() => setSubjectCardTab('subjects')}
-                  className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
                     subjectCardTab === 'subjects' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
@@ -797,7 +795,7 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
                 <button
                   type="button"
                   onClick={() => setSubjectCardTab('subtopics')}
-                  className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
                     subjectCardTab === 'subtopics' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
@@ -808,50 +806,52 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
           </div>
 
           {subjectCardTab === 'subjects' ? (() => {
-            const SUBJ_PER_PAGE = 4;
+            const SUBJ_PER_PAGE = 6;
             const totalSubjPages = Math.max(1, Math.ceil(topicMasteryList.length / SUBJ_PER_PAGE));
             const safeSubjPage = Math.min(subjectPage, totalSubjPages);
             const pageSubjects = topicMasteryList.slice((safeSubjPage - 1) * SUBJ_PER_PAGE, safeSubjPage * SUBJ_PER_PAGE);
 
             return (
-              <div className="space-y-2.5">
+              <div className="space-y-3">
                 {topicMasteryList.length === 0 ? (
                   <p className="text-xs text-slate-400 text-center py-6">
                     Complete tests across subjects to view performance.
                   </p>
                 ) : (
-                  pageSubjects.map(item => (
-                    <div key={item.topicName} className="p-3 rounded-lg bg-slate-50 border border-slate-200/80 space-y-1.5">
-                      <div className="flex items-center justify-between text-xs gap-2">
-                        <span className="font-semibold text-slate-900 truncate">{item.topicName}</span>
-                        <span className={`font-mono font-semibold text-[11px] shrink-0 ${
-                          item.isWeak ? 'text-rose-700' : 'text-emerald-700'
-                        }`}>
-                          {item.avgPercentage}%
-                        </span>
-                      </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {pageSubjects.map(item => (
+                      <div key={item.topicName} className="p-3.5 rounded-lg bg-slate-50 border border-slate-200/80 space-y-2">
+                        <div className="flex items-center justify-between text-xs gap-2">
+                          <span className="font-semibold text-slate-900 truncate">{item.topicName}</span>
+                          <span className={`font-mono font-semibold text-[11px] shrink-0 ${
+                            item.isWeak ? 'text-rose-700' : 'text-emerald-700'
+                          }`}>
+                            {item.avgPercentage}%
+                          </span>
+                        </div>
 
-                      <div className="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all ${
-                            item.isWeak ? 'bg-rose-500' : 'bg-emerald-600'
-                          }`}
-                          style={{ width: `${item.avgPercentage}%` }}
-                        />
-                      </div>
+                        <div className="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all ${
+                              item.isWeak ? 'bg-rose-500' : 'bg-emerald-600'
+                            }`}
+                            style={{ width: `${item.avgPercentage}%` }}
+                          />
+                        </div>
 
-                      <div className="flex items-center justify-between text-[11px] text-slate-500">
-                        <span>{item.attemptCount} {item.attemptCount === 1 ? 'attempt' : 'attempts'}</span>
-                        <span>{item.isWeak ? 'Review recommended' : 'On track'}</span>
+                        <div className="flex items-center justify-between text-[11px] text-slate-500">
+                          <span>{item.attemptCount} {item.attemptCount === 1 ? 'attempt' : 'attempts'}</span>
+                          <span>{item.isWeak ? 'Review recommended' : 'On track'}</span>
+                        </div>
                       </div>
-                    </div>
-                  ))
+                    ))}
+                  </div>
                 )}
 
-                {totalSubjPages > 1 && (
-                  <div className="flex items-center justify-between pt-1 text-[11px]">
-                    <span className="font-mono text-slate-500">Page {safeSubjPage}/{totalSubjPages}</span>
-                    <div className="flex items-center gap-1">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-[11.5px]">
+                  {totalSubjPages > 1 ? (
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-mono text-slate-500">Page {safeSubjPage}/{totalSubjPages}</span>
                       <button
                         type="button"
                         disabled={safeSubjPage === 1}
@@ -869,56 +869,59 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
                         Next
                       </button>
                     </div>
-                  </div>
-                )}
+                  ) : <span />}
 
-                {timeAnalytics && timeAnalytics.subtopicTimeStats.length > 0 && (
+                  {timeAnalytics && timeAnalytics.subtopicTimeStats.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        document.getElementById('time-analytics-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }}
+                      className="font-semibold text-blue-600 hover:text-blue-800 inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <span>Explore all {timeAnalytics.subtopicTimeStats.length} subtopics</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })() : (
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {(timeAnalytics?.subtopicTimeStats || []).slice(0, 6).map((st) => (
+                  <div key={st.subtopic} className="px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-200/80 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-slate-900 truncate">{st.subtopic}</span>
+                      <span className={`font-mono font-semibold text-[11px] shrink-0 ${st.accuracyPct < 50 ? 'text-rose-700' : 'text-emerald-700'}`}>
+                        {st.accuracyPct}% · {st.avgSeconds}s/Q
+                      </span>
+                    </div>
+                    <div className="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${st.accuracyPct < 50 ? 'bg-rose-500' : 'bg-emerald-600'}`}
+                        style={{ width: `${Math.max(6, st.accuracyPct)}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+              {timeAnalytics && timeAnalytics.subtopicTimeStats.length > 6 && (
+                <div className="flex justify-end pt-2 border-t border-slate-100">
                   <button
                     type="button"
                     onClick={() => {
                       document.getElementById('time-analytics-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                     }}
-                    className="w-full pt-2 border-t border-slate-100 text-[11.5px] font-semibold text-blue-600 hover:text-blue-800 flex items-center justify-between cursor-pointer"
+                    className="text-[11.5px] font-semibold text-blue-600 hover:text-blue-800 inline-flex items-center gap-1 cursor-pointer"
                   >
                     <span>Explore all {timeAnalytics.subtopicTimeStats.length} subtopics</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
-                )}
-              </div>
-            );
-          })() : (
-            <div className="space-y-2">
-              {(timeAnalytics?.subtopicTimeStats || []).slice(0, 5).map((st) => (
-                <div key={st.subtopic} className="px-3 py-2 rounded-lg bg-slate-50 border border-slate-200/80 space-y-1">
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-semibold text-slate-900 truncate">{st.subtopic}</span>
-                    <span className={`font-mono font-semibold text-[11px] shrink-0 ${st.accuracyPct < 50 ? 'text-rose-700' : 'text-emerald-700'}`}>
-                      {st.accuracyPct}% · {st.avgSeconds}s/Q
-                    </span>
-                  </div>
-                  <div className="w-full bg-slate-200 h-1 rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full ${st.accuracyPct < 50 ? 'bg-rose-500' : 'bg-emerald-600'}`}
-                      style={{ width: `${Math.max(6, st.accuracyPct)}%` }}
-                    />
-                  </div>
                 </div>
-              ))}
-              {timeAnalytics && timeAnalytics.subtopicTimeStats.length > 5 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    document.getElementById('time-analytics-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                  }}
-                  className="w-full pt-1.5 text-[11.5px] font-semibold text-blue-600 hover:text-blue-800 flex items-center justify-between cursor-pointer"
-                >
-                  <span>Explore all {timeAnalytics.subtopicTimeStats.length} subtopics</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
               )}
             </div>
           )}
-        </div>
       </div>
 
       {/* Sleek Horizontal Quick Practice Strip (Balanced Full-Width Row) */}
