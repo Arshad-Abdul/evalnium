@@ -1522,12 +1522,12 @@ function MainAppContent() {
       )}
 
       {!isExamRunning && (
-        <footer className="bg-white border-t border-slate-200 pt-7 pb-16 sm:pt-8 sm:pb-6 text-slate-500">
+        <footer className="bg-white border-t border-slate-200 pt-7 pb-20 sm:pt-8 sm:pb-12 text-slate-500">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
-            <div className="grid grid-cols-2 md:grid-cols-12 gap-x-5 gap-y-6 md:gap-8">
+            <div className="grid grid-cols-2 lg:grid-cols-12 gap-x-6 gap-y-6 lg:gap-8">
               {/* Column 1: Brand, Live Status & Community Actions */}
-              <div className="col-span-2 md:col-span-5 space-y-3 pb-5 border-b border-slate-100 md:pb-0 md:border-b-0">
-                <div className="flex items-center justify-between gap-2 md:justify-start md:gap-3">
+              <div className="col-span-2 lg:col-span-5 min-w-0 space-y-3 pb-5 border-b border-slate-100 lg:pb-0 lg:border-b-0">
+                <div className="flex flex-wrap items-center justify-between sm:justify-start gap-x-3 gap-y-2">
                   <a
                     href="/"
                     onClick={(e) => { e.preventDefault(); handleTabChange('user'); }}
@@ -1543,10 +1543,10 @@ function MainAppContent() {
                     <span>{totalVisitors ? totalVisitors.toLocaleString() : '—'} visits</span>
                   </span>
                 </div>
-                <p className="text-xs text-slate-500 leading-relaxed max-w-sm">
+                <p className="text-xs text-slate-500 leading-relaxed max-w-md">
                   Free NTA-Style CBT Mock Tests, Mistake Notebook, Study Resources &amp; Librarian Job Alerts for UGC NET, KVS/NVS, DSSSB &amp; State SET.
                 </p>
-                <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 pt-0.5">
+                <div className="flex flex-wrap gap-2 pt-0.5">
                   <a
                     href="https://forms.gle/VCGQKcT5yAuYNkrg6"
                     target="_blank"
@@ -1569,7 +1569,7 @@ function MainAppContent() {
               </div>
 
               {/* Column 2: Study & Assessments */}
-              <div className="col-span-1 md:col-span-3 space-y-2.5">
+              <div className="col-span-1 lg:col-span-3 min-w-0 space-y-2.5">
                 <h3 id="footer-exams-heading" className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                   Exams &amp; Study
                 </h3>
@@ -1623,7 +1623,7 @@ function MainAppContent() {
               </div>
 
               {/* Column 3: Portal & Legal */}
-              <div className="col-span-1 md:col-span-4 space-y-2.5">
+              <div className="col-span-1 lg:col-span-4 min-w-0 space-y-2.5">
                 <h3 id="footer-portal-heading" className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                   Portal &amp; Legal
                 </h3>
@@ -1662,7 +1662,7 @@ function MainAppContent() {
                       className="inline-flex flex-col hover:text-indigo-600 transition-colors cursor-pointer"
                     >
                       <span>Contact</span>
-                      <span className="font-mono text-[10.5px] sm:text-[11px] text-slate-500">evalniumlis@gmail.com</span>
+                      <span className="font-mono text-[10.5px] sm:text-[11px] text-slate-500 break-all">evalniumlis@gmail.com</span>
                     </a>
                   </li>
                   {isAdminAuthenticated && (!currentUser || currentUser.role === 'admin') && (
@@ -1685,7 +1685,7 @@ function MainAppContent() {
               <div className="text-[11px] text-slate-400 text-left">
                 © 2026 <strong className="font-semibold text-slate-600">Evalnium Portal</strong>. All Rights Reserved.
               </div>
-              <p className="text-[11px] text-slate-400 leading-relaxed text-left bg-slate-50/70 border border-slate-100 rounded-lg px-3.5 pr-14 sm:pr-3.5 py-2.5">
+              <p className="text-[11px] text-slate-400 leading-relaxed text-left bg-slate-50/70 border border-slate-100 rounded-lg px-3.5 pr-14 py-2.5">
                 Evalnium is an independent educational quiz and practice platform and is not affiliated with or endorsed by NTA, UGC, or any government examination authority. Examination names and trademarks belong to their respective owners and are used strictly for educational identification.
               </p>
             </div>
