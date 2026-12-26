@@ -89,7 +89,7 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
   const [attemptTopicFilter, setAttemptTopicFilter] = useState<string>('All');
   const [attemptPage, setAttemptPage] = useState<number>(1);
   const [subtopicSearch, setSubtopicSearch] = useState<string>('');
-  const [subtopicSort, setSubtopicSort] = useState<'weak' | 'mastered'>('weak');
+  const [subtopicSort, setSubtopicSort] = useState<'weak' | 'strong' | 'mastered'>('weak');
   const [subtopicPage, setSubtopicPage] = useState<number>(1);
   const [timeSubPage, setTimeSubPage] = useState<number>(1);
   const [timeSubSearch, setTimeSubSearch] = useState<string>('');
@@ -543,34 +543,86 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
         subtopicWeakStats={subtopicAnalytics}
       />
 
-      {/* Subtopic Weakness & Mastery Breakdown (100% Coverage + Search + 9/page Pagination) */}
-      {subtopicAnalytics.length > 0 && (() => {
+      {/* Subtopic Strength, Weakness & Mastery Breakdown (100% Coverage + Search + 9/page Pagination) */}
+      {(subtopicAnalytics.length > 0 || (timeAnalytics && timeAnalytics.subtopicTimeStats.length > 0)) && (() => {
         const q = subtopicSearch.trim().toLowerCase();
-        const filteredSubs = [...subtopicAnalytics]
+        const timeLookup = new Map((timeAnalytics?.subtopicTimeStats || []).map((t) => [t.subtopic.toLowerCase(), t]));
+        const mergedMap = new Map<string, {
+          tag: string;
+          activeCount: number;
+          masteredCount: number;
+          totalWrongCount: number;
+          recoveryPct: number;
+          accuracyPct: number;
+          questionCount: number;
+          correctCount: number;
+          avgSeconds: number;
+        }>();
+
+        for (const s of subtopicAnalytics) {
+          const key = s.tag.toLowerCase();
+          const tStat = timeLookup.get(key);
+          mergedMap.set(key, {
+            tag: s.tag,
+            activeCount: s.activeCount,
+            masteredCount: s.masteredCount,
+            totalWrongCount: s.totalWrongCount,
+            recoveryPct: s.recoveryPct,
+            accuracyPct: tStat ? tStat.accuracyPct : s.recoveryPct,
+            questionCount: tStat ? tStat.questionCount : (s.activeCount + s.masteredCount),
+            correctCount: tStat ? tStat.correctCount : s.masteredCount,
+            avgSeconds: tStat ? tStat.avgSeconds : 0,
+          });
+        }
+        for (const t of (timeAnalytics?.subtopicTimeStats || [])) {
+          const key = t.subtopic.toLowerCase();
+          if (!mergedMap.has(key)) {
+            mergedMap.set(key, {
+              tag: t.subtopic,
+              activeCount: 0,
+              masteredCount: t.correctCount,
+              totalWrongCount: t.wrongCount,
+              recoveryPct: t.accuracyPct,
+              accuracyPct: t.accuracyPct,
+              questionCount: t.questionCount,
+              correctCount: t.correctCount,
+              avgSeconds: t.avgSeconds,
+            });
+          }
+        }
+
+        const allMergedSubs = Array.from(mergedMap.values());
+        const filteredSubs = allMergedSubs
           .filter((s) => !q || s.tag.toLowerCase().includes(q))
-          .sort((a, b) =>
-            subtopicSort === 'mastered'
-              ? b.recoveryPct - a.recoveryPct || b.masteredCount - a.masteredCount
-              : b.activeCount - a.activeCount || b.totalWrongCount - a.totalWrongCount
-          );
+          .filter((s) => (subtopicSort === 'strong' ? s.questionCount > 0 && s.accuracyPct >= 50 : true))
+          .sort((a, b) => {
+            if (subtopicSort === 'strong') {
+              return b.accuracyPct - a.accuracyPct || b.correctCount - a.correctCount || b.questionCount - a.questionCount;
+            }
+            if (subtopicSort === 'mastered') {
+              return b.recoveryPct - a.recoveryPct || b.masteredCount - a.masteredCount || b.accuracyPct - a.accuracyPct;
+            }
+            return b.activeCount - a.activeCount || b.totalWrongCount - a.totalWrongCount;
+          });
         const SUB_PER_PAGE = 9;
         const totalSubPages = Math.max(1, Math.ceil(filteredSubs.length / SUB_PER_PAGE));
         const safeSubPage = Math.min(subtopicPage, totalSubPages);
         const pageSubs = filteredSubs.slice((safeSubPage - 1) * SUB_PER_PAGE, safeSubPage * SUB_PER_PAGE);
-        const timeLookup = new Map((timeAnalytics?.subtopicTimeStats || []).map((t) => [t.subtopic.toLowerCase(), t]));
 
         return (
           <div className="portal-card p-5 sm:p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-100 pb-3">
               <div>
                 <div className="flex items-center gap-2">
-                  <h2 className="text-sm font-bold text-slate-900">LIS Subtopic Weakness &amp; Mastery</h2>
+                  <h2 className="text-sm font-bold text-slate-900">LIS Subtopic Strength, Weakness &amp; Mastery</h2>
                   <span className="px-2 py-0.5 rounded bg-slate-100 text-[10.5px] font-mono font-semibold text-slate-600">
-                    {subtopicAnalytics.length} subtopics
+                    {allMergedSubs.length} subtopics
                   </span>
                 </div>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Complete subtopic breakdown across all your tagged LIS mistakes (100% coverage)
+                  {subtopicSort === 'strong'
+                    ? 'Your strongest LIS subtopics ranked by exam accuracy & correct answers'
+                    : 'Complete subtopic breakdown across all your practiced LIS questions & mistakes (100% coverage)'}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -586,11 +638,12 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
                 </div>
                 <select
                   value={subtopicSort}
-                  onChange={(e) => setSubtopicSort(e.target.value as 'weak' | 'mastered')}
+                  onChange={(e) => setSubtopicSort(e.target.value as 'weak' | 'strong' | 'mastered')}
                   aria-label="Sort subtopics"
                   className="px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-xs font-medium text-slate-700 cursor-pointer"
                 >
                   <option value="weak">Most Weak</option>
+                  <option value="strong">Most Strong</option>
                   <option value="mastered">Most Mastered</option>
                 </select>
                 <button
@@ -605,36 +658,46 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
             </div>
 
             {pageSubs.length === 0 ? (
-              <p className="text-xs text-slate-500 py-4 text-center">No subtopics match &ldquo;{subtopicSearch}&rdquo;.</p>
+              <p className="text-xs text-slate-500 py-4 text-center">
+                {subtopicSearch ? `No subtopics match "${subtopicSearch}".` : 'No strong subtopics (>=50% accuracy) recorded yet — complete more mock tests!'}
+              </p>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {pageSubs.map((st) => {
                   const isWeak = st.activeCount >= 3;
-                  const tStat = timeLookup.get(st.tag.toLowerCase());
+                  const showStrongView = subtopicSort === 'strong';
+                  const pctBar = showStrongView ? st.accuracyPct : st.recoveryPct;
                   return (
                     <div key={st.tag} className="p-3 rounded-lg bg-slate-50 border border-slate-200/80 space-y-2">
                       <div className="flex items-center justify-between gap-2 text-xs">
                         <span className="font-bold text-slate-900 truncate">{st.tag}</span>
-                        <span className={`font-mono text-[11px] font-bold shrink-0 ${
-                          st.activeCount === 0 ? 'text-emerald-700' : isWeak ? 'text-rose-700' : 'text-amber-700'
-                        }`}>
-                          {st.activeCount === 0 ? 'Mastered' : `${st.activeCount} weak`}
-                        </span>
+                        {showStrongView ? (
+                          <span className="font-mono text-[11px] font-bold shrink-0 text-emerald-700">
+                            {st.accuracyPct}% strong
+                          </span>
+                        ) : (
+                          <span className={`font-mono text-[11px] font-bold shrink-0 ${
+                            st.activeCount === 0 ? 'text-emerald-700' : isWeak ? 'text-rose-700' : 'text-amber-700'
+                          }`}>
+                            {st.activeCount === 0 ? 'Mastered' : `${st.activeCount} weak`}
+                          </span>
+                        )}
                       </div>
                       <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
                         <div
                           className={`h-full rounded-full transition-all ${
-                            st.recoveryPct >= 70 ? 'bg-emerald-600' : st.recoveryPct >= 30 ? 'bg-amber-500' : 'bg-rose-500'
+                            pctBar >= 70 ? 'bg-emerald-600' : pctBar >= 30 ? 'bg-amber-500' : 'bg-rose-500'
                           }`}
-                          style={{ width: `${Math.max(8, st.recoveryPct)}%` }}
+                          style={{ width: `${Math.max(8, pctBar)}%` }}
                         />
                       </div>
                       <div className="flex items-center justify-between text-[11px] text-slate-500">
                         <span>
-                          {st.masteredCount} mastered · {st.totalWrongCount}× missed
-                          {tStat && tStat.avgSeconds > 0 ? ` · ${tStat.avgSeconds}s/Q` : ''}
+                          {showStrongView
+                            ? `${st.correctCount}/${st.questionCount} correct${st.avgSeconds > 0 ? ` · ${st.avgSeconds}s/Q` : ''}`
+                            : `${st.masteredCount} mastered · ${st.totalWrongCount}× missed${st.avgSeconds > 0 ? ` · ${st.avgSeconds}s/Q` : ''}`}
                         </span>
-                        <span className="font-mono">{st.recoveryPct}%</span>
+                        <span className="font-mono">{pctBar}%</span>
                       </div>
                     </div>
                   );
