@@ -15,6 +15,12 @@ export interface AiSuiteSettings {
   enableCareerWebSearch: boolean;
   enableQuestionTutor: boolean;
   enableWeaknessPlan: boolean;
+  minExamsForStudyPlan: number;
+  studyPlanCooldownHours: number;
+  studyPlanMinNewExamsForRefresh: number;
+  maxStudyPlanDays: number;
+  maxStudyPlanSubtopics: number;
+  dashboardSubtopicPreviewCount: number;
   enableJobEligibility: boolean;
   enableAdminJobAutofill: boolean;
   enableAdminExplanationGen: boolean;
@@ -37,6 +43,12 @@ export const DEFAULT_AI_SETTINGS: AiSuiteSettings = {
   enableCareerWebSearch: false,
   enableQuestionTutor: true,
   enableWeaknessPlan: true,
+  minExamsForStudyPlan: 2,
+  studyPlanCooldownHours: 24,
+  studyPlanMinNewExamsForRefresh: 1,
+  maxStudyPlanDays: 30,
+  maxStudyPlanSubtopics: 20,
+  dashboardSubtopicPreviewCount: 10,
   enableJobEligibility: true,
   enableAdminJobAutofill: true,
   enableAdminExplanationGen: true,
@@ -54,12 +66,35 @@ export interface AiStudyPlan {
   summary: string;
   strengths: string[];
   weakTopics: string[];
+  timeInsights?: string[];
+  planDays?: number;
+  subtopicsAnalyzed?: number;
+  completedDays?: string[];
+  generatedAt?: string;
+  attemptsAtGeneration?: number;
   sevenDayPlan: Array<{
     day: string;
     focus: string;
     action: string;
   }>;
   cached?: boolean;
+}
+
+export interface StudyPlanMeta {
+  enabled: boolean;
+  completedExams: number;
+  minExamsRequired: number;
+  unlocked: boolean;
+  maxPlanDays: number;
+  maxSubtopicsCap: number;
+  availableWeakSubtopics: number;
+  cooldownHours: number;
+  minNewExamsForRefresh: number;
+  canRefresh: boolean;
+  refreshBlockedReason: string | null;
+  hoursUntilRefresh: number;
+  newExamsSinceLastPlan: number;
+  isAdminBypass: boolean;
 }
 
 export interface AiJobEligibilityResult {

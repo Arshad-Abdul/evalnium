@@ -1,6 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
-  Sparkles,
   X,
   CheckCircle2,
   AlertTriangle,
@@ -237,7 +236,7 @@ export const AiBulkQuizAuditorModal: React.FC<AiBulkQuizAuditorModalProps> = ({
         <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3 bg-slate-50">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0">
-              <Sparkles className="w-4 h-4" />
+              <CheckCircle2 className="w-4 h-4" />
             </div>
             <div>
               <h3 className="text-sm font-bold text-slate-900">AI Bulk Quiz Auditor &amp; Auto-Hindi Filler</h3>
@@ -471,7 +470,7 @@ export const AiBulkQuizAuditorModal: React.FC<AiBulkQuizAuditorModalProps> = ({
                   onClick={handleStartAudit}
                   className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Sparkles className="w-3.5 h-3.5" />
+                  <CheckCircle2 className="w-3.5 h-3.5" />
                   <span>{completed ? 'Run Again' : 'Start AI Bulk Audit'}</span>
                 </button>
               </>

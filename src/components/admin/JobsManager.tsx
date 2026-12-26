@@ -16,7 +16,6 @@ import {
   SlidersHorizontal,
   BarChart2,
   Bookmark,
-  Sparkles,
 } from 'lucide-react';
 import type { Quiz } from '../../types/quiz';
 import {
@@ -839,7 +838,7 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
               <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Sparkles className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
                     <span className="font-bold text-slate-900">AI Notification Auto-Fill</span>
                     <span className="text-[11px] text-slate-500">Paste official PDF/notification text to fill all fields in 1 click</span>
                   </div>
@@ -872,7 +871,7 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
                         disabled={aiParsing}
                         className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs disabled:opacity-50 cursor-pointer"
                       >
-                        <Sparkles className="w-3.5 h-3.5" />
+                        <SlidersHorizontal className="w-3.5 h-3.5" />
                         {aiParsing ? 'Extracting Fields...' : 'Auto-Fill Form with AI'}
                       </button>
                     </div>

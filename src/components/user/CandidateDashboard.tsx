@@ -80,6 +80,13 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
   const [historyLimit, setHistoryLimit] = useState<10 | 25 | 'all'>(10);
   const [attemptSearch, setAttemptSearch] = useState<string>('');
   const [attemptTopicFilter, setAttemptTopicFilter] = useState<string>('All');
+  const [attemptPage, setAttemptPage] = useState<number>(1);
+  const [subtopicSearch, setSubtopicSearch] = useState<string>('');
+  const [subtopicSort, setSubtopicSort] = useState<'weak' | 'mastered'>('weak');
+  const [subtopicPage, setSubtopicPage] = useState<number>(1);
+  const [timeSubPage, setTimeSubPage] = useState<number>(1);
+  const [slowQPage, setSlowQPage] = useState<number>(1);
+  const [showAllSubjectSubtopics, setShowAllSubjectSubtopics] = useState<boolean>(false);
   const [showEditProfileModal, setShowEditProfileModal] = useState<boolean>(false);
   const [subtopicAnalytics, setSubtopicAnalytics] = useState<Array<{
     tag: string;
@@ -88,6 +95,16 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
     totalWrongCount: number;
     recoveryPct: number;
   }>>([]);
+  const [timeAnalytics, setTimeAnalytics] = useState<{
+    subjectTimeStats: Array<{ subject: string; totalSeconds: number; questionCount: number; avgSeconds: number; accuracyPct: number }>;
+    subtopicTimeStats: Array<{ subtopic: string; totalSeconds: number; questionCount: number; avgSeconds: number; correctCount: number; wrongCount: number; skippedCount: number; accuracyPct: number; speedTag: 'Fast' | 'Optimal' | 'Slow' }>;
+    slowestQuestions: Array<{ questionId: string; questionText: string; quizTitle: string; subtopic: string; timeSpentSeconds: number; status: 'correct' | 'wrong' | 'skipped'; markedForReview: boolean }>;
+    reviewPattern: { totalMarkedForReview: number; markedWrongCount: number; markedCorrectCount: number };
+    bookmarkedSubtopics: Array<{ subtopic: string; count: number }>;
+    bookmarkedCount: number;
+    repeatExamStats: Array<{ quizTitle: string; attemptCount: number; firstPct: number; latestPct: number; deltaPct: number }>;
+    dashboardSubtopicPreviewCount: number;
+  } | null>(null);
 
   useEffect(() => {
     if (!currentUser?.email) return;
@@ -100,8 +117,19 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
         }
       })
       .catch(() => {});
+    fetch('/api/dashboard/time-analytics', { credentials: 'include' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (active && d && Array.isArray(d.subtopicTimeStats)) {
+          setTimeAnalytics(d);
+        }
+      })
+      .catch(() => {});
     return () => { active = false; };
   }, [currentUser?.email]);
+
+  useEffect(() => { setAttemptPage(1); }, [attemptSearch, attemptTopicFilter]);
+  useEffect(() => { setSubtopicPage(1); }, [subtopicSearch, subtopicSort]);
 
   useEffect(() => {
     let active = true;
@@ -487,56 +515,136 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
       {/* AI Weakness Diagnosis & 7-Day Study Plan */}
       <AiStudyPlanCard />
 
-      {/* Subtopic Weakness & Mastery Breakdown (powered by tagged LIS subtopics) */}
-      {subtopicAnalytics.length > 0 && (
-        <div className="portal-card p-5 sm:p-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-            <div>
-              <h2 className="text-sm font-bold text-slate-900">LIS Subtopic Weakness &amp; Mastery</h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Granular weak areas detected from your mistakes across tagged LIS subtopics (DDC, CC, MARC 21, Legislation, Bibliometrics, etc.)
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => handleSelectHubTab('mistakes')}
-              className="text-xs font-semibold text-blue-600 hover:text-blue-800 inline-flex items-center gap-1 cursor-pointer"
-            >
-              <span>Practice in Mistake Notebook</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {subtopicAnalytics.slice(0, 9).map((st) => {
-              const isWeak = st.activeCount >= 3;
-              return (
-                <div key={st.tag} className="p-3 rounded-lg bg-slate-50 border border-slate-200/80 space-y-2">
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-bold text-slate-900 truncate">{st.tag}</span>
-                    <span className={`font-mono text-[11px] font-bold shrink-0 ${
-                      st.activeCount === 0 ? 'text-emerald-700' : isWeak ? 'text-rose-700' : 'text-amber-700'
-                    }`}>
-                      {st.activeCount === 0 ? 'Mastered' : `${st.activeCount} weak`}
-                    </span>
-                  </div>
-                  <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all ${
-                        st.recoveryPct >= 70 ? 'bg-emerald-600' : st.recoveryPct >= 30 ? 'bg-amber-500' : 'bg-rose-500'
-                      }`}
-                      style={{ width: `${Math.max(8, st.recoveryPct)}%` }}
-                    />
-                  </div>
-                  <div className="flex items-center justify-between text-[11px] text-slate-500">
-                    <span>{st.masteredCount} mastered · {st.totalWrongCount}× missed</span>
-                    <span className="font-mono">{st.recoveryPct}%</span>
-                  </div>
+      {/* Subtopic Weakness & Mastery Breakdown (100% Coverage + Search + 9/page Pagination) */}
+      {subtopicAnalytics.length > 0 && (() => {
+        const q = subtopicSearch.trim().toLowerCase();
+        const filteredSubs = [...subtopicAnalytics]
+          .filter((s) => !q || s.tag.toLowerCase().includes(q))
+          .sort((a, b) =>
+            subtopicSort === 'mastered'
+              ? b.recoveryPct - a.recoveryPct || b.masteredCount - a.masteredCount
+              : b.activeCount - a.activeCount || b.totalWrongCount - a.totalWrongCount
+          );
+        const SUB_PER_PAGE = 9;
+        const totalSubPages = Math.max(1, Math.ceil(filteredSubs.length / SUB_PER_PAGE));
+        const safeSubPage = Math.min(subtopicPage, totalSubPages);
+        const pageSubs = filteredSubs.slice((safeSubPage - 1) * SUB_PER_PAGE, safeSubPage * SUB_PER_PAGE);
+        const timeLookup = new Map((timeAnalytics?.subtopicTimeStats || []).map((t) => [t.subtopic.toLowerCase(), t]));
+
+        return (
+          <div className="portal-card p-5 sm:p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-100 pb-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h2 className="text-sm font-bold text-slate-900">LIS Subtopic Weakness &amp; Mastery</h2>
+                  <span className="px-2 py-0.5 rounded bg-slate-100 text-[10.5px] font-mono font-semibold text-slate-600">
+                    {subtopicAnalytics.length} subtopics
+                  </span>
                 </div>
-              );
-            })}
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Complete subtopic breakdown across all your tagged LIS mistakes (100% coverage)
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={subtopicSearch}
+                    onChange={(e) => setSubtopicSearch(e.target.value)}
+                    placeholder="Search subtopic..."
+                    className="pl-7 pr-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-900 w-40 focus:outline-none focus:bg-white focus:border-blue-600"
+                  />
+                </div>
+                <select
+                  value={subtopicSort}
+                  onChange={(e) => setSubtopicSort(e.target.value as 'weak' | 'mastered')}
+                  aria-label="Sort subtopics"
+                  className="px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-xs font-medium text-slate-700 cursor-pointer"
+                >
+                  <option value="weak">Most Weak</option>
+                  <option value="mastered">Most Mastered</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={() => handleSelectHubTab('mistakes')}
+                  className="text-xs font-semibold text-blue-600 hover:text-blue-800 inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <span>Mistake Notebook</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {pageSubs.length === 0 ? (
+              <p className="text-xs text-slate-500 py-4 text-center">No subtopics match &ldquo;{subtopicSearch}&rdquo;.</p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {pageSubs.map((st) => {
+                  const isWeak = st.activeCount >= 3;
+                  const tStat = timeLookup.get(st.tag.toLowerCase());
+                  return (
+                    <div key={st.tag} className="p-3 rounded-lg bg-slate-50 border border-slate-200/80 space-y-2">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-bold text-slate-900 truncate">{st.tag}</span>
+                        <span className={`font-mono text-[11px] font-bold shrink-0 ${
+                          st.activeCount === 0 ? 'text-emerald-700' : isWeak ? 'text-rose-700' : 'text-amber-700'
+                        }`}>
+                          {st.activeCount === 0 ? 'Mastered' : `${st.activeCount} weak`}
+                        </span>
+                      </div>
+                      <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all ${
+                            st.recoveryPct >= 70 ? 'bg-emerald-600' : st.recoveryPct >= 30 ? 'bg-amber-500' : 'bg-rose-500'
+                          }`}
+                          style={{ width: `${Math.max(8, st.recoveryPct)}%` }}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between text-[11px] text-slate-500">
+                        <span>
+                          {st.masteredCount} mastered · {st.totalWrongCount}× missed
+                          {tStat && tStat.avgSeconds > 0 ? ` · ${tStat.avgSeconds}s/Q` : ''}
+                        </span>
+                        <span className="font-mono">{st.recoveryPct}%</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {totalSubPages > 1 && (
+              <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
+                <span className="text-[11px] font-mono text-slate-500">
+                  Showing {(safeSubPage - 1) * SUB_PER_PAGE + 1}–{Math.min(safeSubPage * SUB_PER_PAGE, filteredSubs.length)} of {filteredSubs.length}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={safeSubPage === 1}
+                    onClick={() => setSubtopicPage((p) => Math.max(1, p - 1))}
+                    className="px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-700 font-semibold cursor-pointer"
+                  >
+                    Prev
+                  </button>
+                  <span className="font-mono text-[11px] text-slate-600 px-1.5">
+                    {safeSubPage} / {totalSubPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={safeSubPage === totalSubPages}
+                    onClick={() => setSubtopicPage((p) => Math.min(totalSubPages, p + 1))}
+                    className="px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-700 font-semibold cursor-pointer"
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Main Analytics Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
@@ -703,6 +811,49 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
               ))
             )}
 
+            {timeAnalytics && timeAnalytics.subtopicTimeStats.length > 0 && (() => {
+              const previewCap = timeAnalytics.dashboardSubtopicPreviewCount || 10;
+              const list = showAllSubjectSubtopics
+                ? timeAnalytics.subtopicTimeStats
+                : timeAnalytics.subtopicTimeStats.slice(0, previewCap);
+              return (
+                <div className="pt-3 border-t border-slate-100 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+                      Subtopic Accuracy &amp; Speed ({timeAnalytics.subtopicTimeStats.length})
+                    </span>
+                    {timeAnalytics.subtopicTimeStats.length > previewCap && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAllSubjectSubtopics((v) => !v)}
+                        className="text-[11px] font-semibold text-blue-600 hover:underline cursor-pointer"
+                      >
+                        {showAllSubjectSubtopics ? `Top ${previewCap}` : `View All (${timeAnalytics.subtopicTimeStats.length})`}
+                      </button>
+                    )}
+                  </div>
+                  <div className="space-y-1.5 max-h-56 overflow-y-auto pr-0.5">
+                    {list.map((st) => (
+                      <div key={st.subtopic} className="px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200/70 space-y-1">
+                        <div className="flex items-center justify-between gap-2 text-[11.5px]">
+                          <span className="font-semibold text-slate-800 truncate">{st.subtopic}</span>
+                          <span className={`font-mono font-semibold shrink-0 ${st.accuracyPct < 50 ? 'text-rose-700' : 'text-emerald-700'}`}>
+                            {st.accuracyPct}% · {st.avgSeconds}s/Q
+                          </span>
+                        </div>
+                        <div className="w-full bg-slate-200 h-1 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full rounded-full ${st.accuracyPct < 50 ? 'bg-rose-500' : 'bg-emerald-600'}`}
+                            style={{ width: `${Math.max(5, st.accuracyPct)}%` }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
+
             {quizzes.length > 0 && (
               <div className="pt-3 border-t border-slate-100 space-y-2">
                 <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">
@@ -729,6 +880,189 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Deep Time, Speed & Question-Level Analytics (100% MySQL, Zero AI Cost) */}
+      {timeAnalytics && (timeAnalytics.subtopicTimeStats.length > 0 || timeAnalytics.slowestQuestions.length > 0) && (() => {
+        const fmtTime = (secs: number) => {
+          const s = Math.max(0, Math.round(secs));
+          if (s < 60) return `${s}s`;
+          const m = Math.floor(s / 60);
+          const rem = s % 60;
+          return rem > 0 ? `${m}m ${rem}s` : `${m}m`;
+        };
+        const TIME_PER_PAGE = 6;
+        const totalTimePages = Math.max(1, Math.ceil(timeAnalytics.subtopicTimeStats.length / TIME_PER_PAGE));
+        const safeTimePage = Math.min(timeSubPage, totalTimePages);
+        const pageTimeSubs = timeAnalytics.subtopicTimeStats.slice((safeTimePage - 1) * TIME_PER_PAGE, safeTimePage * TIME_PER_PAGE);
+
+        const SLOW_PER_PAGE = 5;
+        const totalSlowPages = Math.max(1, Math.ceil(timeAnalytics.slowestQuestions.length / SLOW_PER_PAGE));
+        const safeSlowPage = Math.min(slowQPage, totalSlowPages);
+        const pageSlowQs = timeAnalytics.slowestQuestions.slice((safeSlowPage - 1) * SLOW_PER_PAGE, safeSlowPage * SLOW_PER_PAGE);
+
+        return (
+          <div className="portal-card p-5 sm:p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-blue-600" />
+                  <span>Time &amp; Question Speed Analytics</span>
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Exact time spent per LIS subtopic and slowest questions across your recorded exams
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-slate-600">
+                <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200">
+                  Bookmarks: <strong className="text-slate-900">{timeAnalytics.bookmarkedCount}</strong>
+                </span>
+                {timeAnalytics.reviewPattern.totalMarkedForReview > 0 && (
+                  <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200">
+                    Marked for Review: <strong className="text-slate-900">{timeAnalytics.reviewPattern.totalMarkedForReview}</strong> ({timeAnalytics.reviewPattern.markedCorrectCount}C / {timeAnalytics.reviewPattern.markedWrongCount}W)
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              {/* Left: Time Spent by LIS Subtopic */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Time Spent by Subtopic ({timeAnalytics.subtopicTimeStats.length})
+                  </h3>
+                  <span className="text-[11px] text-slate-400">Benchmark: 25–65s / Q</span>
+                </div>
+                <div className="border border-slate-200 rounded-lg divide-y divide-slate-100 overflow-hidden">
+                  {pageTimeSubs.map((st) => (
+                    <div key={st.subtopic} className="px-3.5 py-2.5 bg-white flex items-center justify-between gap-3 text-xs">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-slate-900 truncate">{st.subtopic}</div>
+                        <div className="text-[11px] text-slate-500 font-mono">
+                          {st.questionCount} Qs · Total {fmtTime(st.totalSeconds)} · {st.accuracyPct}% acc
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="font-mono font-bold text-slate-800">{st.avgSeconds}s/Q</span>
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
+                          st.speedTag === 'Slow'
+                            ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                            : st.speedTag === 'Optimal'
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              : 'bg-blue-50 text-blue-700 border border-blue-200'
+                        }`}>
+                          {st.speedTag}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                {totalTimePages > 1 && (
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-mono text-slate-500">Page {safeTimePage} / {totalTimePages}</span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={safeTimePage === 1}
+                        onClick={() => setTimeSubPage((p) => Math.max(1, p - 1))}
+                        className="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 font-semibold text-slate-700 cursor-pointer"
+                      >
+                        Prev
+                      </button>
+                      <button
+                        type="button"
+                        disabled={safeTimePage === totalTimePages}
+                        onClick={() => setTimeSubPage((p) => Math.min(totalTimePages, p + 1))}
+                        className="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 font-semibold text-slate-700 cursor-pointer"
+                      >
+                        Next
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Right: Slowest / Time-Trap Questions */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Slowest Questions ({timeAnalytics.slowestQuestions.length})
+                  </h3>
+                  <span className="text-[11px] text-slate-400">Longest time spent</span>
+                </div>
+                {pageSlowQs.length === 0 ? (
+                  <div className="p-6 text-center text-xs text-slate-500 border border-dashed border-slate-200 rounded-lg">
+                    No slow questions (&ge;15s) recorded yet.
+                  </div>
+                ) : (
+                  <div className="border border-slate-200 rounded-lg divide-y divide-slate-100 overflow-hidden">
+                    {pageSlowQs.map((sq) => (
+                      <div key={sq.questionId} className="px-3.5 py-2.5 bg-white space-y-1 text-xs">
+                        <div className="flex items-start justify-between gap-2.5">
+                          <p className="font-medium text-slate-800 line-clamp-2 leading-snug">{sq.questionText}</p>
+                          <span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 font-mono text-[11px] font-bold text-amber-800 shrink-0">
+                            {fmtTime(sq.timeSpentSeconds)}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 text-[10.5px] text-slate-500">
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 font-medium text-slate-700">{sq.subtopic}</span>
+                          <span className={`font-semibold ${
+                            sq.status === 'correct' ? 'text-emerald-700' : sq.status === 'wrong' ? 'text-rose-700' : 'text-slate-500'
+                          }`}>
+                            {sq.status === 'correct' ? 'Correct' : sq.status === 'wrong' ? 'Wrong' : 'Skipped'}
+                          </span>
+                          {sq.markedForReview && <span className="text-blue-700 font-semibold">· Marked</span>}
+                          <span className="truncate max-w-[180px]">· {sq.quizTitle}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {totalSlowPages > 1 && (
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-mono text-slate-500">Page {safeSlowPage} / {totalSlowPages}</span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={safeSlowPage === 1}
+                        onClick={() => setSlowQPage((p) => Math.max(1, p - 1))}
+                        className="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 font-semibold text-slate-700 cursor-pointer"
+                      >
+                        Prev
+                      </button>
+                      <button
+                        type="button"
+                        disabled={safeSlowPage === totalSlowPages}
+                        onClick={() => setSlowQPage((p) => Math.min(totalSlowPages, p + 1))}
+                        className="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 font-semibold text-slate-700 cursor-pointer"
+                      >
+                        Next
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {timeAnalytics.repeatExamStats.length > 0 && (
+              <div className="pt-3 border-t border-slate-100 space-y-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">Repeat-Exam Progression</h3>
+                <div className="flex flex-wrap gap-2">
+                  {timeAnalytics.repeatExamStats.slice(0, 6).map((re) => (
+                    <div key={re.quizTitle} className="px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs flex items-center gap-2">
+                      <span className="font-semibold text-slate-800 truncate max-w-[200px]">{re.quizTitle}</span>
+                      <span className="font-mono text-[11px] text-slate-500">{re.attemptCount}×</span>
+                      <span className={`font-mono text-[11px] font-bold ${re.deltaPct >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                        {re.firstPct}% → {re.latestPct}%
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Past Attempts Archive */}
       <div className="portal-card p-5 sm:p-6 space-y-4">
@@ -806,6 +1140,17 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
                 </div>
               )}
 
+              {(() => {
+                const ATTEMPTS_PER_PAGE = 10;
+                const totalAttemptPages = Math.max(1, Math.ceil(newestFirstAttempts.length / ATTEMPTS_PER_PAGE));
+                const safeAttemptPage = Math.min(attemptPage, totalAttemptPages);
+                const paginatedAttempts = newestFirstAttempts.slice(
+                  (safeAttemptPage - 1) * ATTEMPTS_PER_PAGE,
+                  safeAttemptPage * ATTEMPTS_PER_PAGE
+                );
+
+                return (
+                  <>
               <div className="space-y-2">
                 {myAttempts.length === 0 ? (
                   <div className="text-center py-8 text-slate-500 text-xs">
@@ -816,7 +1161,7 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
                     No attempts match your filter.
                   </div>
                 ) : (
-                  newestFirstAttempts.map(attempt => {
+                  paginatedAttempts.map(attempt => {
                     const resolvedTopic = resolveAttemptTopic(attempt);
                     return (
                       <div
@@ -900,6 +1245,52 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
                   })
                 )}
               </div>
+              {totalAttemptPages > 1 && (
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-2 pt-3 border-t border-slate-100 text-xs">
+                  <span className="font-mono text-[11px] text-slate-500">
+                    Showing {(safeAttemptPage - 1) * ATTEMPTS_PER_PAGE + 1}–{Math.min(safeAttemptPage * ATTEMPTS_PER_PAGE, newestFirstAttempts.length)} of {newestFirstAttempts.length} attempts
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={safeAttemptPage === 1}
+                      onClick={() => setAttemptPage((p) => Math.max(1, p - 1))}
+                      className="px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-700 font-semibold cursor-pointer"
+                    >
+                      Prev
+                    </button>
+                    {Array.from({ length: totalAttemptPages }, (_, i) => i + 1)
+                      .filter((p) => p === 1 || p === totalAttemptPages || Math.abs(p - safeAttemptPage) <= 1)
+                      .map((p, idx, arr) => (
+                        <React.Fragment key={p}>
+                          {idx > 0 && arr[idx - 1] !== p - 1 && <span className="text-slate-400 px-0.5">…</span>}
+                          <button
+                            type="button"
+                            onClick={() => setAttemptPage(p)}
+                            className={`w-7 h-7 rounded-md font-mono text-xs font-semibold cursor-pointer ${
+                              p === safeAttemptPage
+                                ? 'bg-slate-900 text-white'
+                                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                            }`}
+                          >
+                            {p}
+                          </button>
+                        </React.Fragment>
+                      ))}
+                    <button
+                      type="button"
+                      disabled={safeAttemptPage === totalAttemptPages}
+                      onClick={() => setAttemptPage((p) => Math.min(totalAttemptPages, p + 1))}
+                      className="px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-700 font-semibold cursor-pointer"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              )}
+                  </>
+                );
+              })()}
             </>
           );
         })()}

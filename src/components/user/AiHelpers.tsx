@@ -26,6 +26,7 @@ import type {
   AiJobEligibilityResult,
   AiQuestionExplanation,
   AiStudyPlan,
+  StudyPlanMeta,
 } from '../../types/ai';
 
 const getApiBase = () => (typeof window !== 'undefined' ? '/api' : 'http://localhost:5050/api');
@@ -182,22 +183,42 @@ export const AiExplainButton: React.FC<AiExplainButtonProps> = ({
 };
 
 /* =========================================================================
-   2. AI Weakness Diagnosis & 7-Day Study Plan — Used in CandidateDashboard
+   2. AI Weakness Diagnosis & Flexible-Day Study Plan — Used in CandidateDashboard
    ========================================================================= */
 export const AiStudyPlanCard: React.FC = () => {
   const [plan, setPlan] = useState<AiStudyPlan | null>(null);
+  const [meta, setMeta] = useState<StudyPlanMeta | null>(null);
+  const [planDays, setPlanDays] = useState<number>(7);
+  const [subtopicCount, setSubtopicCount] = useState<number>(10);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(true);
+
+  const loadMeta = () => {
+    fetch(`${getApiBase()}/ai/study-plan/meta`, { credentials: 'include' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((m: StudyPlanMeta | null) => {
+        if (!m) return;
+        setMeta(m);
+        const maxSub = Math.max(3, Math.min(m.maxSubtopicsCap || 20, m.availableWeakSubtopics || 10));
+        setSubtopicCount((prev) => Math.min(prev, maxSub));
+        setPlanDays((prev) => Math.min(prev, m.maxPlanDays || 30));
+      })
+      .catch(() => {});
+  };
 
   useEffect(() => {
     let active = true;
     fetch(`${getApiBase()}/ai/my-saved`, { credentials: 'include' })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
-        if (active && d?.studyPlan) setPlan(d.studyPlan);
+        if (active && d?.studyPlan) {
+          setPlan(d.studyPlan);
+          if (d.studyPlan.planDays) setPlanDays(Number(d.studyPlan.planDays));
+        }
       })
       .catch(() => {});
+    loadMeta();
     return () => { active = false; };
   }, []);
 
@@ -210,11 +231,12 @@ export const AiStudyPlanCard: React.FC = () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ force }),
+        body: JSON.stringify({ force, planDays, subtopicCount }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Could not generate study plan.');
       setPlan(json);
+      loadMeta();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to generate AI Study Plan.');
     } finally {
@@ -222,43 +244,136 @@ export const AiStudyPlanCard: React.FC = () => {
     }
   };
 
+  const toggleDayDone = async (dayLabel: string) => {
+    if (!plan) return;
+    const prevDays = Array.isArray(plan.completedDays) ? plan.completedDays : [];
+    const nextDays = prevDays.includes(dayLabel)
+      ? prevDays.filter((d) => d !== dayLabel)
+      : [...prevDays, dayLabel];
+    setPlan({ ...plan, completedDays: nextDays });
+    try {
+      await fetch(`${getApiBase()}/ai/study-plan/progress`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ day: dayLabel }),
+      });
+    } catch { /* non-blocking */ }
+  };
+
+  const maxAllowedDays = meta?.maxPlanDays || 30;
+  const dayOptions = [7, 14, 21, 30].filter((d) => d <= maxAllowedDays);
+  if (dayOptions.length === 0) dayOptions.push(7);
+
+  const actualAvailableSubs = meta?.availableWeakSubtopics ?? 0;
+  const maxSelectableSubs = Math.min(meta?.maxSubtopicsCap || 20, actualAvailableSubs);
+  const subtopicOptions = Array.from(
+    new Set([5, 10, 15, 20, 30].filter((n) => n < maxSelectableSubs).concat(maxSelectableSubs > 0 ? [maxSelectableSubs] : []))
+  ).sort((a, b) => a - b);
+
+  const isLocked = Boolean(meta && !meta.unlocked);
+  const refreshDisabled = Boolean(loading || isLocked || (plan && meta && !meta.canRefresh));
+  const completedCount = Array.isArray(plan?.completedDays) ? plan.completedDays.length : 0;
+  const totalPlanDays = plan?.sevenDayPlan?.length || 0;
+
   return (
     <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
-            <BookOpen className="w-4 h-4 text-blue-700" />
+            <BookOpen className="w-4 h-4 text-blue-700 shrink-0" />
             <h3 className="text-sm sm:text-base font-bold text-slate-900">
-              AI Weakness Diagnosis &amp; 7-Day Study Plan
+              Weakness Diagnosis &amp; Study Plan
             </h3>
+            {plan?.planDays && (
+              <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10.5px] font-mono font-semibold text-slate-600">
+                {plan.planDays}-Day Plan
+              </span>
+            )}
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Analyzes your recent mock test scores and Mistake Notebook to build a focused 7-day LIS revision plan.
+            Built from your subtopic accuracy, per-question speed, bookmarks, repeat attempts, and target exam.
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {!isLocked && (
+            <>
+              <select
+                value={planDays}
+                onChange={(e) => setPlanDays(Number(e.target.value))}
+                aria-label="Study plan duration"
+                className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 cursor-pointer"
+              >
+                {dayOptions.map((d) => (
+                  <option key={d} value={d}>{d} Days</option>
+                ))}
+              </select>
+              {subtopicOptions.length > 0 && (
+                <select
+                  value={Math.min(subtopicCount, maxSelectableSubs)}
+                  onChange={(e) => setSubtopicCount(Number(e.target.value))}
+                  aria-label="Weak subtopics to analyze"
+                  className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 cursor-pointer"
+                  title={`Up to ${maxSelectableSubs} of your weak LIS subtopics`}
+                >
+                  {subtopicOptions.map((n) => (
+                    <option key={n} value={n}>
+                      {n === maxSelectableSubs ? `All ${n} Weak Subtopics` : `Top ${n} Subtopics`}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </>
+          )}
+
           {plan && (
             <button
               type="button"
               onClick={() => setExpanded((v) => !v)}
-              className="px-2.5 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 inline-flex items-center gap-1 cursor-pointer"
+              className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 inline-flex items-center gap-1 cursor-pointer"
             >
               {expanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
               {expanded ? 'Hide' : 'Show'}
             </button>
           )}
+
           <button
             type="button"
             onClick={() => generatePlan(Boolean(plan))}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+            disabled={refreshDisabled}
+            title={plan && meta?.refreshBlockedReason ? meta.refreshBlockedReason : undefined}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-45 cursor-pointer disabled:cursor-not-allowed"
           >
             {loading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
-            <span>{loading ? 'Analyzing...' : plan ? 'Refresh Plan' : 'Generate 7-Day Plan'}</span>
+            <span>{loading ? 'Analyzing...' : plan ? 'Refresh Plan' : `Generate ${planDays}-Day Plan`}</span>
           </button>
         </div>
       </div>
+
+      {isLocked && meta && (
+        <div className="rounded-lg bg-amber-50 border border-amber-200 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-900">
+          <div className="flex items-center gap-2">
+            <Lock className="w-4 h-4 text-amber-700 shrink-0" />
+            <span>
+              Complete at least <strong>{meta.minExamsRequired}</strong> mock tests so diagnosis uses real performance data (<strong>{meta.completedExams}/{meta.minExamsRequired}</strong> completed).
+            </span>
+          </div>
+          <div className="w-full sm:w-32 h-1.5 bg-amber-200 rounded-full overflow-hidden shrink-0">
+            <div
+              className="h-full bg-amber-600 rounded-full"
+              style={{ width: `${Math.min(100, Math.round((meta.completedExams / Math.max(1, meta.minExamsRequired)) * 100))}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      {!isLocked && plan && meta && !meta.canRefresh && meta.refreshBlockedReason && (
+        <div className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-[11.5px] text-slate-600 flex items-center justify-between gap-2">
+          <span>{meta.refreshBlockedReason}</span>
+          <span className="font-mono text-[10.5px] text-slate-500 shrink-0">Saved plan stays active</span>
+        </div>
+      )}
 
       {error && (
         <div className="rounded-lg bg-rose-50 border border-rose-200 p-3 text-xs font-medium text-rose-700 flex items-center gap-2">
@@ -279,22 +394,67 @@ export const AiStudyPlanCard: React.FC = () => {
               </ul>
             </div>
             <div className="rounded-lg bg-rose-50/60 border border-rose-200/80 p-3 space-y-1.5">
-              <div className="font-bold text-rose-800">Priority Weak Topics</div>
+              <div className="font-bold text-rose-800">Priority Weak Subtopics</div>
               <ul className="space-y-1 text-slate-700 list-disc list-inside">
                 {plan.weakTopics.map((w, i) => <li key={i}>{w}</li>)}
               </ul>
             </div>
           </div>
 
-          {plan.sevenDayPlan.length > 0 && (
-            <div className="border border-slate-200 rounded-lg divide-y divide-slate-100 overflow-hidden">
-              {plan.sevenDayPlan.map((d, i) => (
-                <div key={i} className="px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4 bg-white">
-                  <span className="font-mono font-bold text-indigo-700 w-16 shrink-0">{d.day}</span>
-                  <span className="font-semibold text-slate-900 sm:w-44 shrink-0">{d.focus}</span>
-                  <span className="text-slate-600 flex-1">{d.action}</span>
-                </div>
-              ))}
+          {Array.isArray(plan.timeInsights) && plan.timeInsights.length > 0 && (
+            <div className="rounded-lg bg-blue-50/60 border border-blue-200/80 p-3 space-y-1.5">
+              <div className="font-bold text-blue-800">Time &amp; Exam-Strategy Insights</div>
+              <ul className="space-y-1 text-slate-700 list-disc list-inside">
+                {plan.timeInsights.map((t, i) => <li key={i}>{t}</li>)}
+              </ul>
+            </div>
+          )}
+
+          {totalPlanDays > 0 && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600">
+                <span>Daily Revision Checklist</span>
+                <span className="font-mono text-emerald-700">
+                  {completedCount}/{totalPlanDays} Days Completed
+                </span>
+              </div>
+              <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-emerald-600 rounded-full transition-all"
+                  style={{ width: `${Math.round((completedCount / totalPlanDays) * 100)}%` }}
+                />
+              </div>
+              <div className="border border-slate-200 rounded-lg divide-y divide-slate-100 overflow-hidden max-h-[420px] overflow-y-auto">
+                {plan.sevenDayPlan.map((d, i) => {
+                  const isDone = Array.isArray(plan.completedDays) && plan.completedDays.includes(d.day);
+                  return (
+                    <label
+                      key={i}
+                      className={`px-3.5 py-2.5 flex items-start sm:items-center gap-2.5 sm:gap-3.5 cursor-pointer transition-colors ${
+                        isDone ? 'bg-emerald-50/40' : 'bg-white hover:bg-slate-50'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isDone}
+                        onChange={() => toggleDayDone(d.day)}
+                        className="mt-0.5 sm:mt-0 rounded border-slate-300 text-emerald-600 shrink-0 cursor-pointer"
+                      />
+                      <span className={`font-mono font-bold w-16 shrink-0 ${isDone ? 'text-emerald-700 line-through' : 'text-blue-700'}`}>
+                        {d.day}
+                      </span>
+                      <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-4">
+                        <span className={`font-semibold sm:w-44 shrink-0 ${isDone ? 'text-slate-500 line-through' : 'text-slate-900'}`}>
+                          {d.focus}
+                        </span>
+                        <span className={`flex-1 ${isDone ? 'text-slate-400 line-through' : 'text-slate-600'}`}>
+                          {d.action}
+                        </span>
+                      </div>
+                    </label>
+                  );
+                })}
+              </div>
             </div>
           )}
           <AiDisclaimerNote />

@@ -5,7 +5,7 @@ import { getStoredQuizzes } from '../../utils/storage';
 import { detectAndExtractMatchFollowing, healMatchOption, healOptionText, extractComprehensionPassage, getItemPrefix, cleanItemText, formatPremiseStatements } from '../../utils/parsers';
 import { calculateTimeRemaining, addMinutesToDateTimeLocal } from '../../utils/countdown';
 import { resolveSmartBadge, getQuizCardAccent } from '../../utils/badgeHelper';
-import { Mail, Trash2, Plus, ArrowLeft, Save, ListChecks, HelpCircle, Layers, Clock, Award, Shuffle, ShieldAlert, X, Languages, Eye, EyeOff, BookOpen, Lock, Fingerprint, Tag, Sparkles } from 'lucide-react';
+import { Mail, Trash2, Plus, ArrowLeft, Save, ListChecks, HelpCircle, Layers, Clock, Award, Shuffle, ShieldAlert, X, Languages, Eye, EyeOff, BookOpen, Lock, Fingerprint, Tag } from 'lucide-react';
 import { QuizPreviewModal } from './QuizPreviewModal';
 import { AiBulkQuizAuditorModal } from './AiBulkQuizAuditorModal';
 
@@ -2573,7 +2573,7 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
                 className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                 title="AI Bulk Audit: Fill missing explanations, Hindi translations, subtopic tags & check answer keys"
               >
-                <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                <ListChecks className="w-3.5 h-3.5 text-emerald-300" />
                 <span>AI Bulk Audit &amp; Hindi Fill</span>
               </button>
               <div className="flex items-center space-x-1.5 bg-emerald-50/70 border border-emerald-200 px-2.5 py-1 rounded-xl">
@@ -3199,7 +3199,7 @@ const QuestionEditorCard = React.memo<QuestionEditorCardProps>(({ q, qIndex, act
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-[11px] font-bold transition-colors cursor-pointer"
             title="Generate accurate LIS explanation + Hindi translation with Gemini AI"
           >
-            <Sparkles className="w-3 h-3" />
+            <Languages className="w-3 h-3" />
             <span>AI Explain + Hindi</span>
           </button>
         </div>

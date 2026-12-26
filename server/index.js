@@ -7814,6 +7814,12 @@ const DEFAULT_AI_SETTINGS = {
   enableCareerWebSearch: false,
   enableQuestionTutor: true,
   enableWeaknessPlan: true,
+  minExamsForStudyPlan: 2,
+  studyPlanCooldownHours: 24,
+  studyPlanMinNewExamsForRefresh: 1,
+  maxStudyPlanDays: 30,
+  maxStudyPlanSubtopics: 20,
+  dashboardSubtopicPreviewCount: 10,
   enableJobEligibility: true,
   enableAdminJobAutofill: true,
   enableAdminExplanationGen: true,
@@ -7830,6 +7836,12 @@ function sanitizeAiSettings(raw) {
   const mockLimitNum = Number(src.dailyMockInterviewLimit);
   const mockQCountNum = Number(src.mockInterviewQuestionCount);
   const careerLimitNum = Number(src.dailyCareerCounselorLimit);
+  const minStudyExamsNum = Number(src.minExamsForStudyPlan);
+  const studyCooldownNum = Number(src.studyPlanCooldownHours);
+  const studyMinNewNum = Number(src.studyPlanMinNewExamsForRefresh);
+  const maxStudyDaysNum = Number(src.maxStudyPlanDays);
+  const maxStudySubNum = Number(src.maxStudyPlanSubtopics);
+  const dashSubPreviewNum = Number(src.dashboardSubtopicPreviewCount);
   return {
     enabled: src.enabled !== false,
     model: ['gemini-3-flash-preview', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'].includes(src.model) ? src.model : 'gemini-3-flash-preview',
@@ -7847,6 +7859,12 @@ function sanitizeAiSettings(raw) {
     enableCareerWebSearch: src.enableCareerWebSearch === true,
     enableQuestionTutor: src.enableQuestionTutor !== false,
     enableWeaknessPlan: src.enableWeaknessPlan !== false,
+    minExamsForStudyPlan: Number.isFinite(minStudyExamsNum) ? Math.min(20, Math.max(0, Math.round(minStudyExamsNum))) : 2,
+    studyPlanCooldownHours: Number.isFinite(studyCooldownNum) ? Math.min(168, Math.max(0, Math.round(studyCooldownNum))) : 24,
+    studyPlanMinNewExamsForRefresh: Number.isFinite(studyMinNewNum) ? Math.min(10, Math.max(0, Math.round(studyMinNewNum))) : 1,
+    maxStudyPlanDays: Number.isFinite(maxStudyDaysNum) ? Math.min(30, Math.max(7, Math.round(maxStudyDaysNum))) : 30,
+    maxStudyPlanSubtopics: Number.isFinite(maxStudySubNum) ? Math.min(30, Math.max(5, Math.round(maxStudySubNum))) : 20,
+    dashboardSubtopicPreviewCount: Number.isFinite(dashSubPreviewNum) ? Math.min(30, Math.max(5, Math.round(dashSubPreviewNum))) : 10,
     enableJobEligibility: src.enableJobEligibility !== false,
     enableAdminJobAutofill: src.enableAdminJobAutofill !== false,
     enableAdminExplanationGen: src.enableAdminExplanationGen !== false,
@@ -8129,7 +8147,392 @@ app.post('/api/ai/explain-question', aiStudentLimiter, async (req, res) => {
   }
 });
 
-// 2. STUDENT AI: Personalized Weakness Diagnosis & 7-Day Study Plan (Cached 24h per student)
+// Shared Helper: Deep Student Time, Subtopic, Repeat-Attempt, Bookmark & Profile Analytics (100% MySQL)
+async function buildStudentDeepAnalytics(normEmail, uid = null) {
+  const genericSkip = new Set(['general', 'library and information science', 'library science', 'lis', 'ugc net', 'ugc net lis', 'general knowledge']);
+
+  const [[allResults], [mistakeRows], [streakRows], [profileRows], [userRows], [bookmarkRows]] = await Promise.all([
+    pool.query(
+      'SELECT id, quiz_id, quiz_title, topic, score, max_score, percentage, correct_answers, wrong_answers, skipped_questions, time_spent_seconds, user_answers_json, attempted_at FROM results WHERE LOWER(TRIM(COALESCE(candidate_email, ""))) = ? ORDER BY attempted_at DESC LIMIT 40',
+      [normEmail]
+    ),
+    pool.query(
+      'SELECT m.question_id, m.quiz_title, m.status, m.wrong_count, m.question_json, q.subtopic_tags, q.topic FROM user_mistakes m LEFT JOIN questions q ON q.id = m.question_id WHERE LOWER(TRIM(m.candidate_email)) = ? ORDER BY m.wrong_count DESC, m.last_missed_at DESC',
+      [normEmail]
+    ),
+    pool.query(
+      'SELECT current_streak, longest_streak, total_qotd_solved, total_qotd_correct FROM user_streaks WHERE LOWER(TRIM(user_email)) = ? LIMIT 1',
+      [normEmail]
+    ),
+    pool.query(
+      'SELECT profile_json FROM user_career_profiles WHERE LOWER(TRIM(user_email)) = ? LIMIT 1',
+      [normEmail]
+    ),
+    pool.query(
+      'SELECT uid, name, target_exam FROM users WHERE LOWER(TRIM(email)) = ? LIMIT 1',
+      [normEmail]
+    ),
+    uid
+      ? pool.query('SELECT b.question_id, b.quiz_title, q.subtopic_tags, q.topic FROM bookmarks b LEFT JOIN questions q ON q.id = b.question_id WHERE b.uid = ? ORDER BY b.bookmarked_at DESC LIMIT 100', [uid])
+      : pool.query('SELECT b.question_id, b.quiz_title, q.subtopic_tags, q.topic FROM bookmarks b INNER JOIN users u ON u.uid = b.uid LEFT JOIN questions q ON q.id = b.question_id WHERE LOWER(TRIM(u.email)) = ? ORDER BY b.bookmarked_at DESC LIMIT 100', [normEmail]),
+  ]);
+
+  const subjectMap = new Map();
+  const repeatMap = new Map();
+  const qIdSet = new Set();
+  const parsedAnswersByResult = [];
+
+  for (const r of allResults) {
+    const subj = String(r.topic || 'Library and Information Science').trim() || 'Library and Information Science';
+    if (!subjectMap.has(subj)) {
+      subjectMap.set(subj, { subject: subj, attempts: 0, totalPct: 0, totalSeconds: 0 });
+    }
+    const se = subjectMap.get(subj);
+    se.attempts += 1;
+    se.totalPct += Number(r.percentage || 0);
+    se.totalSeconds += Math.max(0, Number(r.time_spent_seconds || 0));
+
+    const qKey = String(r.quiz_id || r.quiz_title || '');
+    if (qKey) {
+      if (!repeatMap.has(qKey)) {
+        repeatMap.set(qKey, { quizTitle: r.quiz_title, attempts: [] });
+      }
+      repeatMap.get(qKey).attempts.push({ pct: Number(r.percentage || 0), at: r.attempted_at });
+    }
+
+    if (r.user_answers_json && parsedAnswersByResult.length < 25) {
+      try {
+        const ansObj = typeof r.user_answers_json === 'string' ? JSON.parse(r.user_answers_json) : r.user_answers_json;
+        if (ansObj && typeof ansObj === 'object') {
+          const entries = Object.entries(ansObj);
+          if (entries.length > 0) {
+            parsedAnswersByResult.push({ result: r, entries });
+            for (const [qid] of entries) qIdSet.add(String(qid));
+          }
+        }
+      } catch { /* ignore */ }
+    }
+  }
+
+  const subjectBreakdown = Array.from(subjectMap.values()).map((s) => ({
+    subject: s.subject,
+    attempts: s.attempts,
+    avgPct: s.attempts > 0 ? Math.round(s.totalPct / s.attempts) : 0,
+    totalSeconds: s.totalSeconds,
+  })).sort((a, b) => b.attempts - a.attempts);
+
+  const repeatExamStats = Array.from(repeatMap.values())
+    .filter((x) => x.attempts.length >= 2)
+    .map((x) => {
+      const sorted = [...x.attempts].sort((a, b) => String(a.at).localeCompare(String(b.at)));
+      const firstPct = Math.round(sorted[0].pct);
+      const latestPct = Math.round(sorted[sorted.length - 1].pct);
+      return {
+        quizTitle: x.quizTitle,
+        attemptCount: sorted.length,
+        firstPct,
+        latestPct,
+        deltaPct: latestPct - firstPct,
+      };
+    })
+    .sort((a, b) => b.attemptCount - a.attemptCount)
+    .slice(0, 10);
+
+  const qMetaMap = new Map();
+  const allQIds = Array.from(qIdSet);
+  if (allQIds.length > 0) {
+    for (let i = 0; i < allQIds.length; i += 400) {
+      const chunk = allQIds.slice(i, i + 400);
+      const [qRows] = await pool.query(
+        'SELECT id, question_english, question_text, topic, subtopic_tags, correct_option_id FROM questions WHERE id IN (?)',
+        [chunk]
+      );
+      for (const qr of qRows) qMetaMap.set(String(qr.id), qr);
+    }
+  }
+
+  const subtopicTimeMap = new Map();
+  const subjectTimeMap = new Map();
+  const slowestList = [];
+  let totalMarkedForReview = 0;
+  let markedWrongCount = 0;
+  let markedCorrectCount = 0;
+
+  for (const { result, entries } of parsedAnswersByResult) {
+    for (const [qid, ans] of entries) {
+      if (!ans || typeof ans !== 'object') continue;
+      const secs = Math.min(600, Math.max(0, Math.round(Number(ans.timeSpentSeconds || 0))));
+      const qm = qMetaMap.get(String(qid));
+      const selected = ans.selectedOptionId ? String(ans.selectedOptionId).trim().toUpperCase() : null;
+      const correctOpt = qm?.correct_option_id ? String(qm.correct_option_id).trim().toUpperCase() : null;
+      const status = !selected ? 'skipped' : (correctOpt && selected === correctOpt ? 'correct' : 'wrong');
+
+      if (ans.isMarkedForReview) {
+        totalMarkedForReview += 1;
+        if (status === 'correct') markedCorrectCount += 1;
+        else markedWrongCount += 1;
+      }
+
+      const rawTags = String(qm?.subtopic_tags || '')
+        .split(',')
+        .map((t) => t.trim())
+        .filter((t) => t.length >= 2 && !genericSkip.has(t.toLowerCase()));
+      const primaryTags = rawTags.slice(0, 2);
+      const fallbackTopic = String(qm?.topic || result.topic || 'LIS').trim();
+
+      const subjName = String(result.topic || qm?.topic || 'Library and Information Science').trim();
+      if (!subjectTimeMap.has(subjName)) {
+        subjectTimeMap.set(subjName, { subject: subjName, totalSeconds: 0, questionCount: 0, correctCount: 0, wrongCount: 0, skippedCount: 0 });
+      }
+      const stm = subjectTimeMap.get(subjName);
+      stm.totalSeconds += secs;
+      stm.questionCount += 1;
+      if (status === 'correct') stm.correctCount += 1;
+      else if (status === 'wrong') stm.wrongCount += 1;
+      else stm.skippedCount += 1;
+
+      const tagsToCredit = primaryTags.length > 0 ? primaryTags : (!genericSkip.has(fallbackTopic.toLowerCase()) ? [fallbackTopic] : []);
+      for (const tag of tagsToCredit) {
+        const tk = tag.toLowerCase();
+        if (!subtopicTimeMap.has(tk)) {
+          subtopicTimeMap.set(tk, { subtopic: tag, totalSeconds: 0, questionCount: 0, correctCount: 0, wrongCount: 0, skippedCount: 0 });
+        }
+        const entry = subtopicTimeMap.get(tk);
+        entry.totalSeconds += secs;
+        entry.questionCount += 1;
+        if (status === 'correct') entry.correctCount += 1;
+        else if (status === 'wrong') entry.wrongCount += 1;
+        else entry.skippedCount += 1;
+      }
+
+      if (secs >= 15 && qm) {
+        slowestList.push({
+          questionId: String(qid),
+          questionText: String(qm.question_english || qm.question_text || '').replace(/\s+/g, ' ').trim().slice(0, 180),
+          quizTitle: String(result.quiz_title || 'Mock Test'),
+          subtopic: primaryTags[0] || fallbackTopic,
+          timeSpentSeconds: secs,
+          status,
+          markedForReview: Boolean(ans.isMarkedForReview),
+          attemptedAt: result.attempted_at,
+        });
+      }
+    }
+  }
+
+  const subtopicTimeStats = Array.from(subtopicTimeMap.values())
+    .map((s) => {
+      const avgSeconds = s.questionCount > 0 ? Math.round(s.totalSeconds / s.questionCount) : 0;
+      const attempted = s.correctCount + s.wrongCount;
+      const accuracyPct = attempted > 0 ? Math.round((s.correctCount / attempted) * 100) : 0;
+      const speedTag = avgSeconds > 65 ? 'Slow' : avgSeconds >= 25 ? 'Optimal' : 'Fast';
+      return { ...s, avgSeconds, accuracyPct, speedTag };
+    })
+    .sort((a, b) => b.totalSeconds - a.totalSeconds || b.avgSeconds - a.avgSeconds);
+
+  const subjectTimeStats = Array.from(subjectTimeMap.values())
+    .map((s) => {
+      const avgSeconds = s.questionCount > 0 ? Math.round(s.totalSeconds / s.questionCount) : 0;
+      const attempted = s.correctCount + s.wrongCount;
+      const accuracyPct = attempted > 0 ? Math.round((s.correctCount / attempted) * 100) : 0;
+      return { ...s, avgSeconds, accuracyPct };
+    })
+    .sort((a, b) => b.totalSeconds - a.totalSeconds);
+
+  const slowestByQ = new Map();
+  for (const item of slowestList) {
+    const prev = slowestByQ.get(item.questionId);
+    if (!prev || item.timeSpentSeconds > prev.timeSpentSeconds) {
+      slowestByQ.set(item.questionId, item);
+    }
+  }
+  const slowestQuestions = Array.from(slowestByQ.values())
+    .sort((a, b) => b.timeSpentSeconds - a.timeSpentSeconds)
+    .slice(0, 30);
+
+  const subWeakMap = new Map();
+  let activeMistakeCount = 0;
+  let masteredMistakeCount = 0;
+  for (const r of mistakeRows) {
+    if (r.status === 'mastered') masteredMistakeCount += 1;
+    else activeMistakeCount += 1;
+    const rawTags = String(r.subtopic_tags || '')
+      .split(',')
+      .map((t) => t.trim())
+      .filter((t) => t.length >= 2 && !genericSkip.has(t.toLowerCase()));
+    const primaryTags = rawTags.slice(0, 2);
+    if (primaryTags.length === 0 && r.topic && !genericSkip.has(String(r.topic).toLowerCase().trim())) {
+      primaryTags.push(String(r.topic).trim());
+    }
+    for (const tag of primaryTags) {
+      const k = tag.toLowerCase();
+      if (!subWeakMap.has(k)) {
+        subWeakMap.set(k, { tag, activeCount: 0, masteredCount: 0, totalWrongCount: 0 });
+      }
+      const entry = subWeakMap.get(k);
+      if (r.status === 'mastered') entry.masteredCount += 1;
+      else entry.activeCount += 1;
+      entry.totalWrongCount += Math.max(1, Number(r.wrong_count || 1));
+    }
+  }
+  const allWeakSubtopics = Array.from(subWeakMap.values())
+    .map((s) => {
+      const total = s.activeCount + s.masteredCount;
+      const tStat = subtopicTimeMap.get(s.tag.toLowerCase());
+      const avgSeconds = tStat && tStat.questionCount > 0 ? Math.round(tStat.totalSeconds / tStat.questionCount) : 0;
+      return {
+        ...s,
+        recoveryPct: total > 0 ? Math.round((s.masteredCount / total) * 100) : 0,
+        avgSeconds,
+        totalSeconds: tStat ? tStat.totalSeconds : 0,
+      };
+    })
+    .sort((a, b) => b.activeCount - a.activeCount || b.totalWrongCount - a.totalWrongCount);
+
+  const bmMap = new Map();
+  for (const b of bookmarkRows) {
+    const rawTags = String(b.subtopic_tags || '')
+      .split(',')
+      .map((t) => t.trim())
+      .filter((t) => t.length >= 2 && !genericSkip.has(t.toLowerCase()));
+    for (const tag of rawTags.slice(0, 2)) {
+      const k = tag.toLowerCase();
+      if (!bmMap.has(k)) bmMap.set(k, { subtopic: tag, count: 0 });
+      bmMap.get(k).count += 1;
+    }
+  }
+  const bookmarkedSubtopics = Array.from(bmMap.values()).sort((a, b) => b.count - a.count).slice(0, 15);
+
+  let careerProfile = null;
+  if (profileRows[0]?.profile_json) {
+    try { careerProfile = JSON.parse(profileRows[0].profile_json); } catch {}
+  }
+
+  return {
+    totalAttempts: allResults.length,
+    recentResults: allResults.slice(0, 12),
+    subjectBreakdown,
+    repeatExamStats,
+    subjectTimeStats,
+    subtopicTimeStats,
+    slowestQuestions,
+    reviewPattern: { totalMarkedForReview, markedWrongCount, markedCorrectCount },
+    allWeakSubtopics,
+    activeMistakeCount,
+    masteredMistakeCount,
+    topMistakes: mistakeRows.filter((m) => m.status !== 'mastered').slice(0, 20),
+    bookmarkedCount: bookmarkRows.length,
+    bookmarkedSubtopics,
+    streak: streakRows[0] || { current_streak: 0, longest_streak: 0, total_qotd_solved: 0, total_qotd_correct: 0 },
+    careerProfile,
+    targetExam: userRows[0]?.target_exam || 'UGC NET / JRF (LIS)',
+  };
+}
+
+// 2A. STUDENT AI: Study Plan Eligibility, Cooldown & Dynamic Subtopic Meta
+app.get('/api/ai/study-plan/meta', async (req, res) => {
+  const candidate = getAuthenticatedCandidate(req);
+  if (!candidate || !candidate.email) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+  try {
+    const normEmail = String(candidate.email).toLowerCase().trim();
+    const isAdmin = isAdminAuthenticatedRequest(req) || candidate.role === 'admin';
+    const [settings, [cntRows], [cacheRows], [subRows]] = await Promise.all([
+      getAiSettings(),
+      pool.query('SELECT COUNT(*) AS cnt FROM results WHERE LOWER(TRIM(COALESCE(candidate_email, ""))) = ?', [normEmail]),
+      pool.query('SELECT response_json, created_at FROM ai_cache WHERE cache_key = ? LIMIT 1', [`study_plan:${normEmail}`]),
+      pool.query(
+        'SELECT q.subtopic_tags FROM user_mistakes m LEFT JOIN questions q ON q.id = m.question_id WHERE LOWER(TRIM(m.candidate_email)) = ? AND m.status = "active"',
+        [normEmail]
+      ),
+    ]);
+
+    const completedExams = Number(cntRows[0]?.cnt || 0);
+    const minExamsRequired = settings.minExamsForStudyPlan;
+    const unlocked = isAdmin || completedExams >= minExamsRequired;
+
+    const genericSkip = new Set(['general', 'library and information science', 'library science', 'lis', 'ugc net', 'ugc net lis', 'general knowledge']);
+    const uniqSub = new Set();
+    for (const r of subRows) {
+      String(r.subtopic_tags || '').split(',').map((t) => t.trim()).filter((t) => t.length >= 2 && !genericSkip.has(t.toLowerCase())).slice(0, 2).forEach((t) => uniqSub.add(t.toLowerCase()));
+    }
+    const availableWeakSubtopics = uniqSub.size;
+
+    let canRefresh = unlocked;
+    let refreshBlockedReason = null;
+    let hoursUntilRefresh = 0;
+    let newExamsSinceLastPlan = completedExams;
+
+    if (cacheRows[0]?.response_json && !isAdmin) {
+      let cachedObj = {};
+      try { cachedObj = JSON.parse(cacheRows[0].response_json); } catch {}
+      const genAtMs = new Date(cachedObj.generatedAt || cacheRows[0].created_at || 0).getTime();
+      const prevAttempts = Number(cachedObj.attemptsAtGeneration ?? 0);
+      newExamsSinceLastPlan = Math.max(0, completedExams - prevAttempts);
+      const elapsedHrs = Number.isFinite(genAtMs) && genAtMs > 0 ? (Date.now() - genAtMs) / (1000 * 60 * 60) : 999;
+
+      if (settings.studyPlanCooldownHours > 0 && elapsedHrs < settings.studyPlanCooldownHours) {
+        hoursUntilRefresh = Math.max(1, Math.ceil(settings.studyPlanCooldownHours - elapsedHrs));
+        canRefresh = false;
+        refreshBlockedReason = `Refresh available in ${hoursUntilRefresh}h (cooldown: ${settings.studyPlanCooldownHours}h).`;
+      } else if (settings.studyPlanMinNewExamsForRefresh > 0 && newExamsSinceLastPlan < settings.studyPlanMinNewExamsForRefresh) {
+        canRefresh = false;
+        const needMore = settings.studyPlanMinNewExamsForRefresh - newExamsSinceLastPlan;
+        refreshBlockedReason = `Complete ${needMore} new exam${needMore === 1 ? '' : 's'} before refreshing your plan.`;
+      }
+    }
+
+    return res.json({
+      enabled: Boolean(settings.enabled && settings.enableWeaknessPlan),
+      completedExams,
+      minExamsRequired,
+      unlocked,
+      maxPlanDays: settings.maxStudyPlanDays,
+      maxSubtopicsCap: settings.maxStudyPlanSubtopics,
+      availableWeakSubtopics,
+      cooldownHours: settings.studyPlanCooldownHours,
+      minNewExamsForRefresh: settings.studyPlanMinNewExamsForRefresh,
+      canRefresh,
+      refreshBlockedReason,
+      hoursUntilRefresh,
+      newExamsSinceLastPlan,
+      isAdminBypass: isAdmin,
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// 2A-2. STUDENT AI: Toggle Daily Plan Progress Checkboxes (100% MySQL, Zero AI Cost)
+app.post('/api/ai/study-plan/progress', async (req, res) => {
+  const candidate = getAuthenticatedCandidate(req);
+  if (!candidate || !candidate.email) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+  try {
+    const normEmail = String(candidate.email).toLowerCase().trim();
+    const dayLabel = String(req.body?.day || '').trim().slice(0, 40);
+    if (!dayLabel) return res.status(400).json({ error: 'Day label required.' });
+
+    const cacheKey = `study_plan:${normEmail}`;
+    const [rows] = await pool.query('SELECT response_json FROM ai_cache WHERE cache_key = ? LIMIT 1', [cacheKey]);
+    if (rows.length === 0 || !rows[0].response_json) {
+      return res.status(404).json({ error: 'No saved study plan found.' });
+    }
+    const planObj = JSON.parse(rows[0].response_json);
+    const current = Array.isArray(planObj.completedDays) ? planObj.completedDays.map(String) : [];
+    const exists = current.includes(dayLabel);
+    planObj.completedDays = exists ? current.filter((d) => d !== dayLabel) : [...current, dayLabel];
+
+    await pool.query('UPDATE ai_cache SET response_json = ? WHERE cache_key = ?', [JSON.stringify(planObj), cacheKey]);
+    return res.json({ success: true, completedDays: planObj.completedDays });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// 2. STUDENT AI: Deep 9-Signal Personalized Weakness Diagnosis & Flexible-Day Study Plan
 app.post('/api/ai/study-plan', aiStudentLimiter, async (req, res) => {
   const candidate = getAuthenticatedCandidate(req);
   if (!candidate || !candidate.email) {
@@ -8144,13 +8547,44 @@ app.post('/api/ai/study-plan', aiStudentLimiter, async (req, res) => {
     const normEmail = String(candidate.email).toLowerCase().trim();
     const isAdmin = isAdminAuthenticatedRequest(req) || candidate.role === 'admin';
     const forceRefresh = req.body?.force === true;
+    const requestedDays = Math.min(settings.maxStudyPlanDays || 30, Math.max(3, Math.round(Number(req.body?.planDays) || 7)));
+    const requestedSubtopics = Math.min(settings.maxStudyPlanSubtopics || 20, Math.max(3, Math.round(Number(req.body?.subtopicCount) || settings.maxStudyPlanSubtopics || 20)));
     const cacheKey = `study_plan:${normEmail}`;
 
-    if (!forceRefresh) {
-      const cached = await getAiCache(cacheKey, 24 * 60 * 60 * 1000);
-      if (cached) {
-        await logAiUsage({ feature: 'study_plan', actorEmail: normEmail, actorRole: 'student', model: settings.model, cached: true, promptSummary: '7-Day Personalized Study Plan' });
-        return res.json({ ...cached, cached: true });
+    const deep = await buildStudentDeepAnalytics(normEmail, candidate.uid || null);
+
+    if (!isAdmin && settings.minExamsForStudyPlan > 0 && deep.totalAttempts < settings.minExamsForStudyPlan) {
+      return res.status(403).json({
+        code: 'MIN_EXAMS_REQUIRED',
+        error: `Complete at least ${settings.minExamsForStudyPlan} mock tests first so AI has enough real data to diagnose your weak subtopics (${deep.totalAttempts}/${settings.minExamsForStudyPlan} completed).`,
+      });
+    }
+    if (deep.totalAttempts === 0 && deep.activeMistakeCount === 0) {
+      return res.status(400).json({ error: 'Attempt at least 1 mock test first so AI can diagnose your strengths and weak areas.' });
+    }
+
+    const [existingCacheRows] = await pool.query('SELECT response_json, created_at FROM ai_cache WHERE cache_key = ? LIMIT 1', [cacheKey]);
+    if (existingCacheRows[0]?.response_json) {
+      let cachedPlan = null;
+      try { cachedPlan = JSON.parse(existingCacheRows[0].response_json); } catch {}
+      if (cachedPlan) {
+        if (!forceRefresh && Number(cachedPlan.planDays || 7) === requestedDays) {
+          await logAiUsage({ feature: 'study_plan', actorEmail: normEmail, actorRole: isAdmin ? 'admin' : 'student', model: settings.model, cached: true, promptSummary: `${requestedDays}-Day Personalized Study Plan` });
+          return res.json({ ...cachedPlan, cached: true });
+        }
+        if (forceRefresh && !isAdmin) {
+          const genAtMs = new Date(cachedPlan.generatedAt || existingCacheRows[0].created_at || 0).getTime();
+          const elapsedHrs = Number.isFinite(genAtMs) && genAtMs > 0 ? (Date.now() - genAtMs) / (1000 * 60 * 60) : 999;
+          const newExams = Math.max(0, deep.totalAttempts - Number(cachedPlan.attemptsAtGeneration ?? 0));
+          if (settings.studyPlanCooldownHours > 0 && elapsedHrs < settings.studyPlanCooldownHours) {
+            const hrsLeft = Math.max(1, Math.ceil(settings.studyPlanCooldownHours - elapsedHrs));
+            return res.status(429).json({ error: `Study plan refresh cooldown active. Next refresh available in ${hrsLeft}h (saved plan remains accessible below).` });
+          }
+          if (settings.studyPlanMinNewExamsForRefresh > 0 && newExams < settings.studyPlanMinNewExamsForRefresh) {
+            const needMore = settings.studyPlanMinNewExamsForRefresh - newExams;
+            return res.status(429).json({ error: `Complete at least ${needMore} more new mock exam${needMore === 1 ? '' : 's'} before regenerating your study plan.` });
+          }
+        }
       }
     }
 
@@ -8159,53 +8593,75 @@ app.post('/api/ai/study-plan', aiStudentLimiter, async (req, res) => {
       return res.status(429).json({ error: `Daily AI limit reached (${settings.dailyLimitPerStudent}/day). Try again tomorrow.` });
     }
 
-    const [[recentResults], [topMistakes], [mistakeTotals], [streakRows]] = await Promise.all([
-      pool.query(
-        'SELECT quiz_title, topic, score, max_score, percentage, correct_answers, wrong_answers, skipped_questions, attempted_at FROM results WHERE candidate_email = ? ORDER BY attempted_at DESC LIMIT 10',
-        [normEmail]
-      ),
-      pool.query(
-        "SELECT quiz_title, wrong_count, question_json FROM user_mistakes WHERE candidate_email = ? AND status = 'active' ORDER BY wrong_count DESC, last_missed_at DESC LIMIT 20",
-        [normEmail]
-      ),
-      pool.query(
-        "SELECT SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) AS active_cnt, SUM(CASE WHEN status = 'mastered' THEN 1 ELSE 0 END) AS mastered_cnt FROM user_mistakes WHERE candidate_email = ?",
-        [normEmail]
-      ),
-      pool.query(
-        "SELECT current_streak, total_qotd_solved, total_qotd_correct FROM user_streaks WHERE user_email = ? LIMIT 1",
-        [normEmail]
-      ),
-    ]);
+    const activeWeakSubtopics = deep.allWeakSubtopics.filter((s) => s.activeCount > 0);
+    const effectiveSubtopicCount = Math.min(requestedSubtopics, activeWeakSubtopics.length);
+    const selectedWeakSubtopics = activeWeakSubtopics.slice(0, effectiveSubtopicCount);
+    const masteredSubtopics = deep.allWeakSubtopics.filter((s) => s.masteredCount > 0).slice(0, 8);
 
-    if (recentResults.length === 0 && topMistakes.length === 0) {
-      return res.status(400).json({ error: 'Attempt at least 1 mock test first so AI can diagnose your strengths and weak areas.' });
-    }
-
-    const resultSummary = recentResults.map((r) => `- ${r.quiz_title} (${r.topic || 'LIS'}): ${r.percentage}% (${r.correct_answers}C / ${r.wrong_answers}W / ${r.skipped_questions}S)`).join('\n');
-    const mistakeSummary = topMistakes.map((m) => {
-      let qText = '';
-      let topic = '';
-      try {
-        const q = JSON.parse(m.question_json || '{}');
-        qText = (q.questionEnglish || q.questionText || '').slice(0, 120);
-        topic = q.topic || '';
-      } catch { /* ignore */ }
-      return `- [${m.wrong_count}x missed | ${topic || m.quiz_title}] ${qText}`;
-    }).join('\n');
+    const subjectSummary = deep.subjectBreakdown.map((s) => `- ${s.subject}: ${s.attempts} exams, avg ${s.avgPct}%, total time ${Math.round(s.totalSeconds / 60)}m`).join('\n');
+    const repeatSummary = deep.repeatExamStats.map((r) => `- ${r.quizTitle}: attempted ${r.attemptCount}x (${r.firstPct}% -> ${r.latestPct}%, delta ${r.deltaPct >= 0 ? '+' : ''}${r.deltaPct}%)`).join('\n');
+    const weakSubSummary = selectedWeakSubtopics.map((s) => `- ${s.tag}: ${s.activeCount} active weak Qs (${s.totalWrongCount}x missed, ${s.masteredCount} mastered${s.avgSeconds > 0 ? `, avg ${s.avgSeconds}s/Q` : ''})`).join('\n');
+    const slowSubSummary = deep.subtopicTimeStats.slice(0, 10).map((s) => `- ${s.subtopic}: avg ${s.avgSeconds}s/Q (${s.speedTag}), total ${Math.round(s.totalSeconds / 60)}m across ${s.questionCount} Qs, accuracy ${s.accuracyPct}%`).join('\n');
+    const slowQSummary = deep.slowestQuestions.slice(0, 8).map((q) => `- [${q.timeSpentSeconds}s | ${q.status} | ${q.subtopic}] ${q.questionText.slice(0, 110)}`).join('\n');
+    const bookmarkSummary = deep.bookmarkedSubtopics.slice(0, 8).map((b) => `${b.subtopic} (${b.count})`).join(', ');
+    const resultSummary = deep.recentResults.slice(0, 10).map((r) => `- ${r.quiz_title} (${r.topic || 'LIS'}): ${r.percentage}% (${r.correct_answers}C / ${r.wrong_answers}W / ${r.skipped_questions}S, ${Math.round(Number(r.time_spent_seconds || 0) / 60)}m)`).join('\n');
+    const profileLine = deep.careerProfile
+      ? `${deep.careerProfile.degree || 'MLIS'} | ${deep.careerProfile.marksDivision || ''} | NET: ${deep.careerProfile.hasNet ? 'Yes' : 'No'} | Exp: ${deep.careerProfile.experienceYears || '0'} yrs | Skills: ${(deep.careerProfile.skills || []).join(', ') || 'Standard LIS'}`
+      : 'Not saved yet';
 
     const parsed = await callGeminiJson({
       model: settings.model,
-      systemInstruction: `You are an expert UGC NET LIS & Librarian Recruitment mentor. Analyze the student's recent exam scores and top missed questions. Return STRICT JSON with keys: "summary" (2-3 encouraging, data-backed sentences), "strengths" (array of 2-3 short strings), "weakTopics" (array of 3-4 specific weak topic names), "sevenDayPlan" (array of 7 objects each with "day" like "Day 1", "focus" short topic title, and "action" crisp 1-sentence study + practice task).`,
-      userPrompt: `Student: ${candidate.name || 'Aspirant'}\nMistake Notebook Status: ${Number(mistakeTotals[0]?.active_cnt || 0)} active wrong Qs, ${Number(mistakeTotals[0]?.mastered_cnt || 0)} mastered\nDaily Study Streak: ${Number(streakRows[0]?.current_streak || 0)} days (${Number(streakRows[0]?.total_qotd_correct || 0)}/${Number(streakRows[0]?.total_qotd_solved || 0)} QOTD correct)\n\nRecent Exam Attempts:\n${resultSummary || 'None'}\n\nTop Active Mistakes from Mistake Notebook:\n${mistakeSummary || 'None'}`,
+      systemInstruction: `You are a senior UGC NET LIS (Code 59), KVS/NVS/DSSSB & IIT/NIT Librarian Recruitment mentor.
+CRITICAL AUTHENTICITY RULE: Ground EVERY insight strictly in the student's real subtopic miss counts, per-question time-spent data, bookmarked subtopics, repeat-attempt trends, and qualification below. Never give generic advice like "study more" — reference exact LIS subtopics, standards, years, schedules, or speed traps (e.g., if a subtopic has >65s/Q and low accuracy, call out the time-trap!).
+Return STRICT JSON with keys:
+- "summary": 2-3 sharp, data-backed sentences citing their real subtopics, speed pattern, and target exam
+- "strengths": array of 2-4 concise data-backed strengths (e.g., improving repeat scores, fast accuracy, mastered subtopics)
+- "weakTopics": array of up to ${Math.min(10, Math.max(3, effectiveSubtopicCount))} exact weak LIS subtopic names from their data
+- "timeInsights": array of 2-3 crisp time-management & exam-strategy findings from their per-question time & mark-for-review data
+- "sevenDayPlan": array of EXACTLY ${requestedDays} day objects each with "day" ("Day 1".."Day ${requestedDays}"), "focus" (specific LIS subtopic), and "action" (concrete 1-2 sentence study + timed practice task tailored to their qualification & weak/slow areas).`,
+      userPrompt: `Student: ${candidate.name || 'Aspirant'}
+Target Exam: ${deep.targetExam}
+Qualification Profile: ${profileLine}
+Mistake Notebook: ${deep.activeMistakeCount} active wrong Qs, ${deep.masteredMistakeCount} mastered
+Bookmarks Saved: ${deep.bookmarkedCount} questions | Top Bookmarked Subtopics: ${bookmarkSummary || 'None'}
+Marked for Review Pattern: ${deep.reviewPattern.totalMarkedForReview} flagged (${deep.reviewPattern.markedCorrectCount} correct, ${deep.reviewPattern.markedWrongCount} wrong/skipped)
+Daily Streak: ${Number(deep.streak.current_streak || 0)} days (${Number(deep.streak.total_qotd_correct || 0)}/${Number(deep.streak.total_qotd_solved || 0)} QOTD correct)
+
+1. Broader Subjects Attempted:
+${subjectSummary || 'None'}
+
+2. Repeat Exam Progression (Same Paper Retaken):
+${repeatSummary || 'No papers retaken yet'}
+
+3. Top ${selectedWeakSubtopics.length} Weak LIS Subtopics (Exact Miss Counts & Avg Speed):
+${weakSubSummary || 'None'}
+
+4. Mastered Subtopics:
+${masteredSubtopics.map((s) => `${s.tag} (${s.masteredCount} mastered)`).join(', ') || 'None yet'}
+
+5. Time Spent by LIS Subtopic (Avg Seconds/Q & Accuracy):
+${slowSubSummary || 'Not enough timed data yet'}
+
+6. Slowest / Time-Trap Questions:
+${slowQSummary || 'None'}
+
+7. Recent Exam Attempts:
+${resultSummary || 'None'}`,
     });
 
+    const nowIso = new Date().toISOString();
     const result = {
       summary: String(parsed.summary || '').trim(),
-      strengths: Array.isArray(parsed.strengths) ? parsed.strengths.map(String).slice(0, 5) : [],
-      weakTopics: Array.isArray(parsed.weakTopics) ? parsed.weakTopics.map(String).slice(0, 6) : [],
+      strengths: Array.isArray(parsed.strengths) ? parsed.strengths.map(String).slice(0, 6) : [],
+      weakTopics: Array.isArray(parsed.weakTopics) ? parsed.weakTopics.map(String).slice(0, 12) : selectedWeakSubtopics.slice(0, 6).map((s) => s.tag),
+      timeInsights: Array.isArray(parsed.timeInsights) ? parsed.timeInsights.map(String).slice(0, 4) : [],
+      planDays: requestedDays,
+      subtopicsAnalyzed: selectedWeakSubtopics.length,
+      completedDays: [],
+      generatedAt: nowIso,
+      attemptsAtGeneration: deep.totalAttempts,
       sevenDayPlan: Array.isArray(parsed.sevenDayPlan)
-        ? parsed.sevenDayPlan.slice(0, 7).map((d, i) => ({
+        ? parsed.sevenDayPlan.slice(0, requestedDays).map((d, i) => ({
             day: String(d?.day || `Day ${i + 1}`),
             focus: String(d?.focus || ''),
             action: String(d?.action || ''),
@@ -8214,21 +8670,57 @@ app.post('/api/ai/study-plan', aiStudentLimiter, async (req, res) => {
     };
 
     await setAiCache(cacheKey, 'study_plan', settings.model, result);
-    await logAiUsage({ feature: 'study_plan', actorEmail: normEmail, actorRole: 'student', model: settings.model, cached: false, promptSummary: `Study Plan (${recentResults.length} exams, ${topMistakes.length} mistakes)` });
+    await logAiUsage({
+      feature: 'study_plan',
+      actorEmail: normEmail,
+      actorRole: isAdmin ? 'admin' : 'student',
+      model: settings.model,
+      cached: false,
+      promptSummary: `${requestedDays}-Day Plan (${deep.totalAttempts} exams, ${selectedWeakSubtopics.length} subtopics)`,
+      requestPayload: { requestedDays, subtopicsAnalyzed: selectedWeakSubtopics.length, targetExam: deep.targetExam, subjects: deep.subjectBreakdown.length },
+      responsePayload: result,
+    });
     recordAuditLog({
       eventType: 'ai_study_plan',
       severity: 'info',
       actorName: candidate.name || 'Student',
       actorEmail: normEmail,
-      actorRole: 'student',
-      actionTitle: `AI 7-Day Study Plan Generated: ${candidate.name || normEmail}`,
-      detailsText: `Analyzed ${recentResults.length} exams & ${topMistakes.length} active mistakes. Weak topics: ${result.weakTopics.join(', ') || 'None'}.`,
+      actorRole: isAdmin ? 'admin' : 'student',
+      actionTitle: `AI ${requestedDays}-Day Study Plan Generated: ${candidate.name || normEmail}`,
+      detailsText: `Analyzed ${deep.totalAttempts} exams, ${selectedWeakSubtopics.length} weak subtopics, ${deep.slowestQuestions.length} timed Qs & ${deep.bookmarkedCount} bookmarks.`,
       ipAddress: req.ip || '127.0.0.1',
     });
 
     return res.json({ ...result, cached: false });
   } catch (err) {
     return res.status(err.statusCode || 500).json({ error: err.message });
+  }
+});
+
+// 2D. STUDENT DASHBOARD: Deep Per-Question, Subject & Subtopic Time Analytics (100% MySQL, Zero AI Cost)
+app.get('/api/dashboard/time-analytics', async (req, res) => {
+  const candidate = getAuthenticatedCandidate(req);
+  if (!candidate || !candidate.email) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+  try {
+    const normEmail = String(candidate.email).toLowerCase().trim();
+    const [settings, deep] = await Promise.all([
+      getAiSettings(),
+      buildStudentDeepAnalytics(normEmail, candidate.uid || null),
+    ]);
+    return res.json({
+      subjectTimeStats: deep.subjectTimeStats,
+      subtopicTimeStats: deep.subtopicTimeStats,
+      slowestQuestions: deep.slowestQuestions,
+      reviewPattern: deep.reviewPattern,
+      bookmarkedSubtopics: deep.bookmarkedSubtopics,
+      bookmarkedCount: deep.bookmarkedCount,
+      repeatExamStats: deep.repeatExamStats,
+      dashboardSubtopicPreviewCount: settings.dashboardSubtopicPreviewCount || 10,
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
   }
 });
 
@@ -10735,10 +11227,9 @@ app.get("/api/dashboard/subtopic-analytics", async (req, res) => {
           recoveryPct: total > 0 ? Math.round((s.masteredCount / total) * 100) : 0,
         };
       })
-      .sort((a, b) => b.activeCount - a.activeCount || b.totalWrongCount - a.totalWrongCount)
-      .slice(0, 12);
+      .sort((a, b) => b.activeCount - a.activeCount || b.totalWrongCount - a.totalWrongCount);
 
-    return res.json({ subtopics, totalRecords: rows.length });
+    return res.json({ subtopics, totalSubtopics: subtopics.length, totalRecords: rows.length });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
