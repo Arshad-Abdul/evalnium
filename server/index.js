@@ -9142,7 +9142,6 @@ async function computeSyllabusCoverage(examObj) {
 
   for (const row of qRows) {
     addMajor(row.quiz_topic);
-    addMajor(row.quiz_category);
     addMajor(row.q_topic);
 
     const tags = String(row.subtopic_tags || '')
