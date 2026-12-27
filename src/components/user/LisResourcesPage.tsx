@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { EditorialReviewerStrip } from '../common/EditorialReviewerStrip';
 import {
   Search,
   ExternalLink,
@@ -1835,6 +1836,8 @@ export const LisResourcesPage: React.FC<LisResourcesPageProps> = ({
           </div>
         </div>
       )}
+
+      <EditorialReviewerStrip scopeLabel="UGC NET Paper 2 (Code 59) syllabus, KVS/NVS guides & recommended LIS books" />
     </div>
   );
 };

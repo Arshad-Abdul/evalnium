@@ -28,6 +28,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { AiJobEligibilityCard } from './AiHelpers';
 import { SubmitJobModal } from './SubmitJobModal';
+import { EditorialReviewerStrip } from '../common/EditorialReviewerStrip';
 import { promptDialog, toast } from '../../utils/feedback';
 import type { Quiz } from '../../types/quiz';
 import {
@@ -45,6 +46,8 @@ import {
 
 interface LisJobsPageProps {
   initialSlug?: string | null;
+  initialStateFilter?: string | null;
+  initialQualificationFilter?: string | null;
   quizzes: Quiz[];
   onSelectQuiz: (quiz: Quiz) => void;
   onSyncJobUrl: (slug: string | null) => void;
@@ -80,6 +83,8 @@ function readInitialQueryParams() {
 
 export const LisJobsPage: React.FC<LisJobsPageProps> = ({
   initialSlug,
+  initialStateFilter,
+  initialQualificationFilter,
   quizzes,
   onSelectQuiz,
   onSyncJobUrl,
@@ -101,8 +106,8 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
   const [activeCategory, setActiveCategory] = useState<string>(initialQuery.tab);
   const [statusMode, setStatusMode] = useState<'active' | 'expired' | 'saved'>(initialQuery.status);
   const [searchTerm, setSearchTerm] = useState<string>('');
-  const [selectedState, setSelectedState] = useState<string>('All');
-  const [selectedQualification, setSelectedQualification] = useState<string>('All');
+  const [selectedState, setSelectedState] = useState<string>(initialStateFilter || 'All');
+  const [selectedQualification, setSelectedQualification] = useState<string>(initialQualificationFilter || 'All');
   const [selectedMode, setSelectedMode] = useState<string>('All');
   const [sortBy, setSortBy] = useState<'newest' | 'closing_soon'>('newest');
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState<boolean>(false);
@@ -114,6 +119,20 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
     enabled: true,
     requireSignIn: false,
   });
+
+  useEffect(() => {
+    if (initialStateFilter) {
+      setSelectedState(initialStateFilter);
+      setCurrentPage(1);
+    }
+  }, [initialStateFilter]);
+
+  useEffect(() => {
+    if (initialQualificationFilter) {
+      setSelectedQualification(initialQualificationFilter);
+      setCurrentPage(1);
+    }
+  }, [initialQualificationFilter]);
 
   useEffect(() => {
     fetch('/api/jobs/submission-config')
@@ -1763,6 +1782,78 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Programmatic State & Qualification Directory Links (SEO + Quick Jump) */}
+      <section className="pt-4 border-t border-slate-200 space-y-2.5 text-xs">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="font-bold text-slate-600 mr-1">By Qualification:</span>
+          {[
+            { slug: 'mlis', label: 'MLIS Jobs', filter: 'MLIS' },
+            { slug: 'blis', label: 'BLIS Jobs', filter: 'BLIS' },
+            { slug: 'ugc-net', label: 'UGC NET / SET', filter: 'UGC NET / SET' },
+            { slug: 'phd', label: 'PhD Jobs', filter: 'PhD' },
+            { slug: 'dlis-clis', label: 'CLIS / Diploma', filter: 'CLIS / Diploma' },
+          ].map((ql) => (
+            <a
+              key={ql.slug}
+              href={`/jobs/qualification/${ql.slug}`}
+              onClick={(e) => {
+                e.preventDefault();
+                setSelectedQualification(ql.filter);
+                setSelectedState('All');
+                setCurrentPage(1);
+                window.history.pushState({}, '', `/jobs/qualification/${ql.slug}`);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className={`px-2.5 py-1 rounded-full border font-semibold transition-colors ${
+                selectedQualification === ql.filter
+                  ? 'bg-blue-700 text-white border-blue-700'
+                  : 'bg-white text-slate-600 border-slate-200 hover:border-blue-400 hover:text-blue-700'
+              }`}
+            >
+              {ql.label}
+            </a>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="font-bold text-slate-600 mr-1">By State:</span>
+          {[
+            { slug: 'delhi', label: 'Delhi' },
+            { slug: 'maharashtra', label: 'Maharashtra' },
+            { slug: 'telangana', label: 'Telangana' },
+            { slug: 'uttar-pradesh', label: 'Uttar Pradesh' },
+            { slug: 'rajasthan', label: 'Rajasthan' },
+            { slug: 'karnataka', label: 'Karnataka' },
+            { slug: 'tamil-nadu', label: 'Tamil Nadu' },
+            { slug: 'west-bengal', label: 'West Bengal' },
+            { slug: 'bihar', label: 'Bihar' },
+            { slug: 'kerala', label: 'Kerala' },
+            { slug: 'all-india', label: 'All India' },
+          ].map((st) => (
+            <a
+              key={st.slug}
+              href={`/jobs/state/${st.slug}`}
+              onClick={(e) => {
+                e.preventDefault();
+                setSelectedState(st.label);
+                setSelectedQualification('All');
+                setCurrentPage(1);
+                window.history.pushState({}, '', `/jobs/state/${st.slug}`);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className={`px-2.5 py-1 rounded-full border font-medium transition-colors ${
+                selectedState === st.label
+                  ? 'bg-blue-700 text-white border-blue-700'
+                  : 'bg-white text-slate-600 border-slate-200 hover:border-blue-400 hover:text-blue-700'
+              }`}
+            >
+              {st.label}
+            </a>
+          ))}
+        </div>
+      </section>
+
+      <EditorialReviewerStrip scopeLabel="verified Librarian vacancies, recruitment PDFs & LIS events" />
 
       <SubmitJobModal
         isOpen={showSubmitModal}

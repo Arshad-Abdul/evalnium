@@ -37,6 +37,7 @@ import {
   type MarcBlock,
 } from '../../data/lisMarcDdcData';
 import { toast } from '../../utils/feedback';
+import { EditorialReviewerStrip } from '../common/EditorialReviewerStrip';
 
 export type LisToolId = 'experience-calculator' | 'chrono-atlas' | 'marc-ddc-finder';
 
@@ -1412,6 +1413,8 @@ export const LisToolsPage: React.FC<LisToolsPageProps> = ({
           )}
         </div>
       )}
+
+      <EditorialReviewerStrip scopeLabel="DoPT age norms, 19 Indian Library Acts chronology, MARC 21 & DDC 23 reference tables" />
     </div>
   );
 };

@@ -109,6 +109,8 @@ function MainAppContent() {
     }
   }, [currentUser?.uid, currentUser?.email, activeTab]);
   const [activeJobSlug, setActiveJobSlug] = useState<string | null>(null);
+  const [activeJobStateFilter, setActiveJobStateFilter] = useState<string | null>(null);
+  const [activeJobQualFilter, setActiveJobQualFilter] = useState<string | null>(null);
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [isLoadingQuizzes, setIsLoadingQuizzes] = useState<boolean>(true);
   const [attemptsHistory, setAttemptsHistory] = useState<QuizAttemptResult[]>([]);
@@ -312,6 +314,43 @@ function MainAppContent() {
     if (pathname === '/jobs' || hash === '#/jobs') {
       setActiveTab('jobs');
       setActiveJobSlug(null);
+      setActiveJobStateFilter(null);
+      setActiveJobQualFilter(null);
+      examPhaseRef.current = 'catalog';
+      setExamPhase('catalog');
+      setSelectedQuiz(null);
+      return;
+    }
+    const jobStateMatch = pathname.match(/^\/jobs\/state\/([^/]+)/) || hash.match(/^#\/jobs\/state\/([^/]+)/);
+    if (jobStateMatch && jobStateMatch[1]) {
+      const label = decodeURIComponent(jobStateMatch[1])
+        .split('-')
+        .filter(Boolean)
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+        .join(' ');
+      setActiveTab('jobs');
+      setActiveJobSlug(null);
+      setActiveJobStateFilter(label);
+      setActiveJobQualFilter(null);
+      examPhaseRef.current = 'catalog';
+      setExamPhase('catalog');
+      setSelectedQuiz(null);
+      return;
+    }
+    const jobQualMatch = pathname.match(/^\/jobs\/qualification\/([^/]+)/) || hash.match(/^#\/jobs\/qualification\/([^/]+)/);
+    if (jobQualMatch && jobQualMatch[1]) {
+      const slug = decodeURIComponent(jobQualMatch[1]).toLowerCase();
+      const qualMap: Record<string, string> = {
+        mlis: 'MLIS',
+        blis: 'BLIS',
+        'ugc-net': 'UGC NET / SET',
+        phd: 'PhD',
+        'dlis-clis': 'CLIS / Diploma',
+      };
+      setActiveTab('jobs');
+      setActiveJobSlug(null);
+      setActiveJobStateFilter(null);
+      setActiveJobQualFilter(qualMap[slug] || 'All');
       examPhaseRef.current = 'catalog';
       setExamPhase('catalog');
       setSelectedQuiz(null);
@@ -321,6 +360,8 @@ function MainAppContent() {
     if (jobMatch && jobMatch[1]) {
       setActiveTab('jobs');
       setActiveJobSlug(decodeURIComponent(jobMatch[1]));
+      setActiveJobStateFilter(null);
+      setActiveJobQualFilter(null);
       examPhaseRef.current = 'catalog';
       setExamPhase('catalog');
       setSelectedQuiz(null);
@@ -1421,6 +1462,8 @@ function MainAppContent() {
             <div className={activeTab === 'jobs' ? '' : 'hidden'}>
               <LisJobsPage
                 initialSlug={activeJobSlug}
+                initialStateFilter={activeJobStateFilter}
+                initialQualificationFilter={activeJobQualFilter}
                 quizzes={candidateVisibleQuizzes}
                 onSelectQuiz={(q) => {
                   setActiveTab('user');

@@ -17,6 +17,8 @@ import {
   Activity,
   Search,
   User,
+  CheckCircle2,
+  Circle,
 } from 'lucide-react';
 import { EditProfileModal } from '../auth/EditProfileModal';
 import { MistakeNotebookSection } from './MistakeNotebookSection';
@@ -55,6 +57,13 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
 }) => {
   const { currentUser } = useAuth();
   const [hubTab, setHubTab] = useState<'overview' | 'mistakes' | 'saved' | 'career' | 'interview'>(initialHubTab);
+  const [onboardingDismissed, setOnboardingDismissed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('evalnium_dash_onboarding_dismissed_v1') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [interviewPostOverride, setInterviewPostOverride] = useState<string | null>(initialInterviewPost);
   const [visitedHubTabs, setVisitedHubTabs] = useState<Set<'overview' | 'mistakes' | 'saved' | 'career' | 'interview'>>(
     () => new Set([initialHubTab])
@@ -441,6 +450,120 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
       )}
 
       <div className={hubTab === 'overview' ? 'space-y-4 sm:space-y-6' : 'hidden'}>
+      {/* First-Time 3-Step Quick-Start Onboarding Checklist (shown until 2 mock tests completed) */}
+      {!onboardingDismissed && totalAttemptsCount < 2 && (() => {
+        const hasTarget = Boolean(currentUser?.targetExam && currentUser.targetExam.trim().length > 0);
+        const hasFirstTest = totalAttemptsCount >= 1;
+        const hasTwoTests = totalAttemptsCount >= 2;
+        const doneCount = [hasTarget, hasFirstTest, hasTwoTests].filter(Boolean).length;
+        const starterQuiz = quizzes.find((q) => q.isPublished !== false && q.quizType !== 'live_contest') || quizzes[0];
+        return (
+          <section className="bg-white border border-blue-200 rounded-xl p-4 sm:p-5 space-y-3.5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-blue-700">Quick-Start Checklist</span>
+                  <span className="px-2 py-0.5 rounded-full bg-blue-50 border border-blue-200 text-blue-800 text-[11px] font-mono font-bold">
+                    {doneCount}/3 Done
+                  </span>
+                </div>
+                <h2 className="text-base font-bold text-slate-900 mt-0.5">Get Your Personalized LIS Prep Running in 3 Steps</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setOnboardingDismissed(true);
+                  try { localStorage.setItem('evalnium_dash_onboarding_dismissed_v1', '1'); } catch { }
+                }}
+                aria-label="Dismiss quick-start checklist"
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
+              <div
+                className="h-full bg-blue-700 rounded-full transition-all duration-300"
+                style={{ width: `${Math.round((doneCount / 3) * 100)}%` }}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {/* Step 1 */}
+              <div className={`p-3.5 rounded-xl border flex flex-col justify-between gap-2.5 ${hasTarget ? 'bg-emerald-50/50 border-emerald-200' : 'bg-slate-50/70 border-slate-200'}`}>
+                <div className="flex items-start gap-2">
+                  {hasTarget
+                    ? <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                    : <Circle className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />}
+                  <div>
+                    <div className="text-xs font-bold text-slate-900">1. Set Target LIS Exam</div>
+                    <p className="text-[11px] text-slate-600 mt-0.5">
+                      {hasTarget ? `Saved: ${currentUser?.targetExam}` : 'Tell Evalnium whether you target UGC NET, KVS/NVS, or IIT Librarian.'}
+                    </p>
+                  </div>
+                </div>
+                {!hasTarget && (
+                  <button
+                    type="button"
+                    onClick={() => setShowEditProfileModal(true)}
+                    className="self-start px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-xs font-semibold text-slate-800 cursor-pointer"
+                  >
+                    Set Target Exam
+                  </button>
+                )}
+              </div>
+
+              {/* Step 2 */}
+              <div className={`p-3.5 rounded-xl border flex flex-col justify-between gap-2.5 ${hasFirstTest ? 'bg-emerald-50/50 border-emerald-200' : 'bg-blue-50/40 border-blue-200'}`}>
+                <div className="flex items-start gap-2">
+                  {hasFirstTest
+                    ? <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                    : <Circle className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />}
+                  <div>
+                    <div className="text-xs font-bold text-slate-900">2. Complete 1st Free Mock Test</div>
+                    <p className="text-[11px] text-slate-600 mt-0.5">
+                      {hasFirstTest ? 'Completed! Your Mistake Notebook & Heatmap are now active.' : 'Starts your 365-day Study Heatmap, Syllabus Tracker & Mistake Notebook.'}
+                    </p>
+                  </div>
+                </div>
+                {!hasFirstTest && (
+                  <button
+                    type="button"
+                    onClick={() => (starterQuiz ? onSelectQuiz(starterQuiz) : onNavigateToCatalog())}
+                    className="self-start px-3 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Play className="w-3 h-3 fill-white" />
+                    <span>Start 1st Mock Test</span>
+                  </button>
+                )}
+              </div>
+
+              {/* Step 3 */}
+              <div className="p-3.5 rounded-xl border bg-slate-50/70 border-slate-200 flex flex-col justify-between gap-2.5">
+                <div className="flex items-start gap-2">
+                  <Circle className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+                  <div>
+                    <div className="text-xs font-bold text-slate-900">3. Unlock AI Weakness Study Plan</div>
+                    <p className="text-[11px] text-slate-600 mt-0.5">
+                      Complete 2 tests ({totalAttemptsCount}/2 done) so AI builds a real plan from your weak subtopics &amp; speed traps.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={onNavigateToCatalog}
+                  className="self-start px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-xs font-semibold text-slate-800 inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <span>Browse All Mock Tests</span>
+                  <ArrowRight className="w-3 h-3" />
+                </button>
+              </div>
+            </div>
+          </section>
+        );
+      })()}
+
       {/* Unified 4-Cell Ledger Metric Strip (Clean 2x2 grid on mobile, 4-col bar on desktop) */}
       <div className="portal-card overflow-hidden grid grid-cols-2 lg:grid-cols-4 border-collapse">
         <div className="p-3.5 sm:p-5 space-y-1 border-b border-r lg:border-b-0 border-slate-200">

@@ -18101,7 +18101,8 @@ app.get('/llms.txt', async (req, res, next) => {
       `- [Interactive LIS Chrono Atlas & 19 Indian Public Library Acts Table](https://evalnium.com/tools/chrono-atlas) — UGC NET chronology timeline, cess comparison table & self-quiz\n` +
       `- [MARC 21 Fields & DDC 23rd Edition Reference Finder](https://evalnium.com/tools/marc-ddc-finder) — Searchable MARC 21 tags (001–856), DDC 000–999 + 6 Auxiliary Tables & Colon PMEST guide\n` +
       `- [RSS Feed — Latest LIS Jobs & Admit Cards](https://evalnium.com/jobs/rss.xml)\n` +
-      `- [RSS Feed — Latest Free LIS CBT Mock Tests](https://evalnium.com/exams/rss.xml)`
+      `- [RSS Feed — Latest Free LIS CBT Mock Tests](https://evalnium.com/exams/rss.xml)\n` +
+      `- [MLIS Librarian Jobs in India](https://evalnium.com/jobs/qualification/mlis) · [BLIS Jobs](https://evalnium.com/jobs/qualification/blis) · [UGC NET LIS Jobs](https://evalnium.com/jobs/qualification/ugc-net) · [Delhi LIS Jobs](https://evalnium.com/jobs/state/delhi)`
     );
     if (seoTopics?.items?.length > 0) {
       sections.push(
@@ -18133,6 +18134,47 @@ app.get('/llms.txt', async (req, res, next) => {
     next();
   }
 });
+
+const EEAT_REVIEWER_PERSON_JSONLD = {
+  '@type': 'Person',
+  'name': 'Arshad Abdul',
+  'jobTitle': 'Library Assistant',
+  'affiliation': {
+    '@type': 'Organization',
+    'name': 'Indian Institute of Technology Hyderabad',
+    'sameAs': 'https://www.iith.ac.in/',
+  },
+  'url': 'https://evalnium.com/about',
+};
+
+const EEAT_REVIEWER_HTML_BOX = `<aside style="margin-top:24px;padding:12px 16px;background:#ffffff;border:1px solid #e2e8f0;border-left:3px solid #1d4ed8;border-radius:8px;font-size:12.5px;color:#475569;line-height:1.55;"><strong style="color:#0f172a;">Editorial Verification &amp; Review:</strong> Curated and verified by the <strong style="color:#0f172a;">Evalnium LIS Editorial Team</strong> — led by <strong style="color:#0f172a;">Arshad Abdul</strong>, Library Assistant, Indian Institute of Technology Hyderabad (IIT Hyderabad). Official notifications and UGC NET LIS syllabus norms are cross-checked against primary sources.</aside>`;
+
+const SEO_JOB_STATES = [
+  { slug: 'all-india', label: 'All India' },
+  { slug: 'delhi', label: 'Delhi' },
+  { slug: 'maharashtra', label: 'Maharashtra' },
+  { slug: 'telangana', label: 'Telangana' },
+  { slug: 'uttar-pradesh', label: 'Uttar Pradesh' },
+  { slug: 'rajasthan', label: 'Rajasthan' },
+  { slug: 'karnataka', label: 'Karnataka' },
+  { slug: 'tamil-nadu', label: 'Tamil Nadu' },
+  { slug: 'west-bengal', label: 'West Bengal' },
+  { slug: 'bihar', label: 'Bihar' },
+  { slug: 'kerala', label: 'Kerala' },
+  { slug: 'gujarat', label: 'Gujarat' },
+  { slug: 'haryana', label: 'Haryana' },
+  { slug: 'madhya-pradesh', label: 'Madhya Pradesh' },
+  { slug: 'punjab', label: 'Punjab' },
+  { slug: 'odisha', label: 'Odisha' },
+];
+
+const SEO_JOB_QUALIFICATIONS = [
+  { slug: 'mlis', label: 'MLIS', title: 'MLIS Librarian & Assistant Librarian Jobs in India', pattern: 'MLIS|M\\.?L\\.?I\\.?S|Master.*Library', searchFull: false },
+  { slug: 'blis', label: 'BLIS', title: 'BLIS Library Assistant & Librarian Vacancies in India', pattern: 'BLIS|B\\.?L\\.?I\\.?S|Bachelor.*Library', searchFull: false },
+  { slug: 'ugc-net', label: 'UGC NET / SET', title: 'UGC NET / SET Qualified Assistant Librarian & College Librarian Jobs', pattern: 'UGC[ -]?NET|NET/?SET|SLET|Assistant (University )?Librarian', searchFull: true },
+  { slug: 'phd', label: 'PhD', title: 'PhD Deputy Librarian, University Librarian & LIS Faculty Jobs', pattern: 'Ph\\.?D|Doctorate', searchFull: false },
+  { slug: 'dlis-clis', label: 'CLIS / Diploma', title: 'DLIS / CLIS Diploma Library Attendant & Junior Library Jobs', pattern: 'DLIS|CLIS|Diploma.*Library|Certificate.*Library', searchFull: false },
+];
 
 app.get([
   '/', '/exams', '/rankings', '/doubts', '/about', '/resources', '/books', '/jobs',
@@ -18273,7 +18315,9 @@ app.get([
         seoJobsCache = { fetchedAt: Date.now(), rows };
       }
       if (publishedJobs.length > 0) {
-        examLinksHtml = `<h2>Latest Library &amp; Information Science Jobs, Traineeships &amp; Notifications</h2><ul>${publishedJobs
+        const browseByQualHtml = `<p style="font-size:13px;margin:12px 0;"><strong>Browse by Qualification:</strong> ${SEO_JOB_QUALIFICATIONS.map((q) => `<a href="https://evalnium.com/jobs/qualification/${q.slug}">${escapeHtmlMeta(q.label)} Jobs</a>`).join(' · ')}</p>`;
+        const browseByStateHtml = `<p style="font-size:13px;margin:0 0 16px;"><strong>Browse by State:</strong> ${SEO_JOB_STATES.map((s) => `<a href="https://evalnium.com/jobs/state/${s.slug}">${escapeHtmlMeta(s.label)}</a>`).join(' · ')}</p>`;
+        examLinksHtml = `<h2>Latest Library &amp; Information Science Jobs, Traineeships &amp; Notifications</h2>${browseByQualHtml}${browseByStateHtml}<ul>${publishedJobs
           .map((j) => {
             const url = `https://evalnium.com/jobs/${encodeURIComponent(j.slug || j.id)}`;
             return `<li><a href="${escapeHtmlMeta(url)}">${escapeHtmlMeta(j.title)} — ${escapeHtmlMeta(j.organization)}</a> (${escapeHtmlMeta(j.location || j.state || 'India')})${j.last_date ? ` · Last Date: ${escapeHtmlMeta(j.last_date)}` : ''}</li>`;
@@ -18282,14 +18326,19 @@ app.get([
 
         extraJsonLd = {
           '@context': 'https://schema.org',
-          '@type': 'ItemList',
-          'name': 'Evalnium LIS Jobs, Traineeships & Notifications',
-          'itemListElement': publishedJobs.map((j, idx) => ({
-            '@type': 'ListItem',
-            'position': idx + 1,
-            'name': `${j.title} — ${j.organization}`,
-            'url': `https://evalnium.com/jobs/${encodeURIComponent(j.slug || j.id)}`
-          }))
+          '@graph': [
+            {
+              '@type': 'ItemList',
+              'name': 'Evalnium LIS Jobs, Traineeships & Notifications',
+              'itemListElement': publishedJobs.map((j, idx) => ({
+                '@type': 'ListItem',
+                'position': idx + 1,
+                'name': `${j.title} — ${j.organization}`,
+                'url': `https://evalnium.com/jobs/${encodeURIComponent(j.slug || j.id)}`
+              }))
+            },
+            EEAT_REVIEWER_PERSON_JSONLD
+          ]
         };
       }
     } else if (reqPath === '/doubts') {
@@ -18370,7 +18419,8 @@ app.get([
                 'acceptedAnswer': { '@type': 'Answer', 'text': 'In MARC 21 Bibliographic format, 020 is ISBN, 022 is ISSN, 082 is DDC Classification Number, 245 is Title Statement, 264 is RDA Publication/Copyright, 336/337/338 are RDA Content/Media/Carrier types, and 856 is Electronic Location and Access (URL).' }
               }
             ]
-          }
+          },
+          EEAT_REVIEWER_PERSON_JSONLD
         ]
       };
     } else if (reqPath === '/terms') {
@@ -18379,7 +18429,7 @@ app.get([
       examLinksHtml = `<h2>Privacy Policy</h2><p>Evalnium collects learner profile details, practice attempt history, and essential security logs strictly to authenticate accounts, generate scorecards and rankings, and maintain platform reliability. Evalnium uses HTTP-only session cookies, hashes passwords with salt, never sells learner data to third parties, and never exposes private email or phone details on public leaderboards.</p>`;
     }
 
-    const seoBodyHtml = `<main style="max-width:960px;margin:0 auto;padding:24px;font-family:system-ui,-apple-system,sans-serif;color:#0f172a;background:#f8fafc;"><header style="padding-bottom:12px;border-bottom:1px solid #e2e8f0;margin-bottom:16px;"><strong style="font-size:16px;">Evalnium</strong><nav style="margin-top:8px;font-size:13px;"><a href="https://evalnium.com/">Home</a> · <a href="https://evalnium.com/exams">LIS Mock Tests</a> · <a href="https://evalnium.com/topics">Topic-Wise LIS MCQs</a> · <a href="https://evalnium.com/jobs">LIS Jobs &amp; Vacancies</a> · <a href="https://evalnium.com/resources">LIS Syllabus &amp; Books</a> · <a href="https://evalnium.com/rankings">Rankings</a> · <a href="https://evalnium.com/doubts">Doubts Hub</a> · <a href="https://evalnium.com/about">About</a></nav></header><h1 style="font-size:22px;margin:0 0 8px;">${escapeHtmlMeta(meta.title)}</h1><p style="font-size:14px;color:#475569;margin:0 0 16px;">${escapeHtmlMeta(meta.description)}</p>${examLinksHtml}</main>`;
+    const seoBodyHtml = `<main style="max-width:960px;margin:0 auto;padding:24px;font-family:system-ui,-apple-system,sans-serif;color:#0f172a;background:#f8fafc;"><header style="padding-bottom:12px;border-bottom:1px solid #e2e8f0;margin-bottom:16px;"><strong style="font-size:16px;">Evalnium</strong><nav style="margin-top:8px;font-size:13px;"><a href="https://evalnium.com/">Home</a> · <a href="https://evalnium.com/exams">LIS Mock Tests</a> · <a href="https://evalnium.com/topics">Topic-Wise LIS MCQs</a> · <a href="https://evalnium.com/tools">LIS Free Tools</a> · <a href="https://evalnium.com/jobs">LIS Jobs &amp; Vacancies</a> · <a href="https://evalnium.com/resources">LIS Syllabus &amp; Books</a> · <a href="https://evalnium.com/rankings">Rankings</a> · <a href="https://evalnium.com/doubts">Doubts Hub</a> · <a href="https://evalnium.com/about">About</a></nav></header><h1 style="font-size:22px;margin:0 0 8px;">${escapeHtmlMeta(meta.title)}</h1><p style="font-size:14px;color:#475569;margin:0 0 16px;">${escapeHtmlMeta(meta.description)}</p>${examLinksHtml}${EEAT_REVIEWER_HTML_BOX}</main>`;
 
     const html = renderSeoHtml({
       title: meta.title,
@@ -18394,6 +18444,135 @@ app.get([
     return res.send(html);
   } catch (err) {
     console.error('Error rendering route SEO HTML:', err);
+    next();
+  }
+});
+
+app.get('/jobs/state/:stateSlug', async (req, res, next) => {
+  try {
+    const rawSlug = String(req.params.stateSlug || '').trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
+    const matched = SEO_JOB_STATES.find((s) => s.slug === rawSlug);
+    const stateLabel = matched
+      ? matched.label
+      : rawSlug.split('-').filter(Boolean).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+    if (!stateLabel) return res.redirect(302, '/jobs');
+
+    const [rows] = await pool.query(
+      `SELECT id, slug, category, title, organization, location, state, qualification, pay_scale, last_date
+       FROM lis_jobs
+       WHERE is_published = 1
+         AND (LOWER(COALESCE(state, '')) LIKE LOWER(?) OR LOWER(COALESCE(location, '')) LIKE LOWER(?) OR LOWER(COALESCE(state, '')) = 'all india')
+       ORDER BY (LOWER(COALESCE(state, '')) LIKE LOWER(?)) DESC, created_at DESC
+       LIMIT 40`,
+      [`%${stateLabel}%`, `%${stateLabel}%`, `%${stateLabel}%`]
+    );
+
+    const canonicalUrl = `https://evalnium.com/jobs/state/${encodeURIComponent(matched ? matched.slug : rawSlug)}`;
+    const title = `LIS & Librarian Jobs in ${stateLabel} (2026) — Latest Vacancies & Traineeships | Evalnium`;
+    const description = `Latest Library & Information Science (LIS) jobs, Librarian vacancies, IIT/NIT Library Trainee internships, and recruitment notifications in ${stateLabel} & All India on Evalnium.`;
+    const jobsListHtml = rows.length > 0
+      ? `<ul>${rows.map((j) => `<li><a href="https://evalnium.com/jobs/${encodeURIComponent(j.slug || j.id)}"><strong>${escapeHtmlMeta(j.title)} — ${escapeHtmlMeta(j.organization)}</strong></a> (${escapeHtmlMeta(j.location || j.state || 'India')})${j.qualification ? ` · ${escapeHtmlMeta(j.qualification)}` : ''}${j.last_date ? ` · Last Date: ${escapeHtmlMeta(j.last_date)}` : ''}</li>`).join('')}</ul>`
+      : `<p>Check back soon for new ${escapeHtmlMeta(stateLabel)} Librarian notifications, or <a href="https://evalnium.com/jobs">browse all active LIS vacancies across India</a>.</p>`;
+
+    const otherStatesHtml = `<p style="font-size:13px;margin-top:16px;"><strong>Browse by State:</strong> ${SEO_JOB_STATES.map((s) => `<a href="https://evalnium.com/jobs/state/${s.slug}">${escapeHtmlMeta(s.label)}</a>`).join(' · ')}</p>`;
+    const seoBodyHtml = `<main style="max-width:960px;margin:0 auto;padding:24px;font-family:system-ui,-apple-system,sans-serif;color:#0f172a;background:#f8fafc;"><nav style="font-size:13px;margin-bottom:12px;"><a href="https://evalnium.com/">Home</a> › <a href="https://evalnium.com/jobs">LIS Jobs</a> › ${escapeHtmlMeta(stateLabel)}</nav><h1 style="font-size:22px;margin:0 0 8px;">${escapeHtmlMeta(title)}</h1><p style="font-size:14px;color:#475569;margin:0 0 16px;">${escapeHtmlMeta(description)}</p>${jobsListHtml}${otherStatesHtml}${EEAT_REVIEWER_HTML_BOX}</main>`;
+
+    const extraJsonLd = {
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'ItemList',
+          'name': `LIS Jobs in ${stateLabel}`,
+          'itemListElement': rows.slice(0, 25).map((j, idx) => ({
+            '@type': 'ListItem',
+            'position': idx + 1,
+            'name': `${j.title} — ${j.organization}`,
+            'url': `https://evalnium.com/jobs/${encodeURIComponent(j.slug || j.id)}`,
+          })),
+        },
+        {
+          '@type': 'BreadcrumbList',
+          'itemListElement': [
+            { '@type': 'ListItem', 'position': 1, 'name': 'Home', 'item': 'https://evalnium.com/' },
+            { '@type': 'ListItem', 'position': 2, 'name': 'LIS Jobs', 'item': 'https://evalnium.com/jobs' },
+            { '@type': 'ListItem', 'position': 3, 'name': stateLabel, 'item': canonicalUrl },
+          ],
+        },
+        EEAT_REVIEWER_PERSON_JSONLD,
+      ],
+    };
+
+    const html = renderSeoHtml({ title, description, canonicalUrl, extraJsonLd, seoBodyHtml });
+    if (!html) return next();
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    return res.send(html);
+  } catch (err) {
+    console.error('Error rendering /jobs/state/:stateSlug:', err);
+    next();
+  }
+});
+
+app.get('/jobs/qualification/:qualSlug', async (req, res, next) => {
+  try {
+    const rawSlug = String(req.params.qualSlug || '').trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
+    const matched = SEO_JOB_QUALIFICATIONS.find((q) => q.slug === rawSlug);
+    if (!matched) return res.redirect(302, '/jobs');
+
+    const sqlFilter = matched.searchFull
+      ? "CONCAT_WS(' ', COALESCE(qualification, ''), COALESCE(eligibility_details, ''), COALESCE(summary, ''), COALESCE(title, '')) REGEXP ?"
+      : "COALESCE(qualification, '') REGEXP ?";
+
+    const [rows] = await pool.query(
+      `SELECT id, slug, category, title, organization, location, state, qualification, pay_scale, last_date
+       FROM lis_jobs
+       WHERE is_published = 1
+         AND ${sqlFilter}
+       ORDER BY created_at DESC
+       LIMIT 40`,
+      [matched.pattern]
+    );
+
+    const canonicalUrl = `https://evalnium.com/jobs/qualification/${encodeURIComponent(matched.slug)}`;
+    const title = `${matched.title} (2026) | Evalnium LIS Jobs`;
+    const description = `Verified ${matched.label} Library & Information Science vacancies, IIT/NIT traineeships, Central University, KVS/NVS/DSSSB recruitment notifications, and AI clause-by-clause eligibility checker on Evalnium.`;
+    const jobsListHtml = rows.length > 0
+      ? `<ul>${rows.map((j) => `<li><a href="https://evalnium.com/jobs/${encodeURIComponent(j.slug || j.id)}"><strong>${escapeHtmlMeta(j.title)} — ${escapeHtmlMeta(j.organization)}</strong></a> (${escapeHtmlMeta(j.location || j.state || 'India')})${j.qualification ? ` · ${escapeHtmlMeta(j.qualification)}` : ''}${j.last_date ? ` · Last Date: ${escapeHtmlMeta(j.last_date)}` : ''}</li>`).join('')}</ul>`
+      : `<p>Check back soon for new ${escapeHtmlMeta(matched.label)} vacancies, or <a href="https://evalnium.com/jobs">browse all active LIS openings</a>.</p>`;
+
+    const otherQualsHtml = `<p style="font-size:13px;margin-top:16px;"><strong>Browse by Qualification:</strong> ${SEO_JOB_QUALIFICATIONS.map((q) => `<a href="https://evalnium.com/jobs/qualification/${q.slug}">${escapeHtmlMeta(q.label)} Jobs</a>`).join(' · ')}</p>`;
+    const seoBodyHtml = `<main style="max-width:960px;margin:0 auto;padding:24px;font-family:system-ui,-apple-system,sans-serif;color:#0f172a;background:#f8fafc;"><nav style="font-size:13px;margin-bottom:12px;"><a href="https://evalnium.com/">Home</a> › <a href="https://evalnium.com/jobs">LIS Jobs</a> › ${escapeHtmlMeta(matched.label)}</nav><h1 style="font-size:22px;margin:0 0 8px;">${escapeHtmlMeta(title)}</h1><p style="font-size:14px;color:#475569;margin:0 0 16px;">${escapeHtmlMeta(description)}</p>${jobsListHtml}${otherQualsHtml}${EEAT_REVIEWER_HTML_BOX}</main>`;
+
+    const extraJsonLd = {
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'ItemList',
+          'name': matched.title,
+          'itemListElement': rows.slice(0, 25).map((j, idx) => ({
+            '@type': 'ListItem',
+            'position': idx + 1,
+            'name': `${j.title} — ${j.organization}`,
+            'url': `https://evalnium.com/jobs/${encodeURIComponent(j.slug || j.id)}`,
+          })),
+        },
+        {
+          '@type': 'BreadcrumbList',
+          'itemListElement': [
+            { '@type': 'ListItem', 'position': 1, 'name': 'Home', 'item': 'https://evalnium.com/' },
+            { '@type': 'ListItem', 'position': 2, 'name': 'LIS Jobs', 'item': 'https://evalnium.com/jobs' },
+            { '@type': 'ListItem', 'position': 3, 'name': `${matched.label} Jobs`, 'item': canonicalUrl },
+          ],
+        },
+        EEAT_REVIEWER_PERSON_JSONLD,
+      ],
+    };
+
+    const html = renderSeoHtml({ title, description, canonicalUrl, extraJsonLd, seoBodyHtml });
+    if (!html) return next();
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    return res.send(html);
+  } catch (err) {
+    console.error('Error rendering /jobs/qualification/:qualSlug:', err);
     next();
   }
 });
@@ -18850,7 +19029,8 @@ app.get('/topics/:slug', async (req, res, next) => {
             { '@type': 'ListItem', 'position': 2, 'name': 'LIS Topic MCQs', 'item': 'https://evalnium.com/topics' },
             { '@type': 'ListItem', 'position': 3, 'name': matched.label, 'item': canonical }
           ]
-        }
+        },
+        EEAT_REVIEWER_PERSON_JSONLD
       ]
     };
 
@@ -18862,7 +19042,7 @@ app.get('/topics/:slug', async (req, res, next) => {
       return `<article class="q-card"><div class="q-num">Question ${i + 1} · ${escapeHtmlMeta(q.quiz_title || 'LIS PYQ Bank')}</div><p class="q-stem">${escapeHtmlMeta(q.question_english || q.question_text || '')}</p>${opts.length ? `<ul class="opts">${opts.map((o) => `<li><strong>(${escapeHtmlMeta(o.option_letter)})</strong> ${escapeHtmlMeta(o.option_text)}</li>`).join('')}</ul>` : ''}<details><summary>View Correct Answer &amp; Explanation</summary><div class="ans-box"><strong>Answer: (${escapeHtmlMeta(correctLetter)})</strong> ${correctOpt ? escapeHtmlMeta(correctOpt.option_text) : ''}${exp ? `<p style="margin:6px 0 0;color:#1e293b">${escapeHtmlMeta(exp)}</p>` : ''}</div></details></article>`;
     }).join('');
 
-    const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtmlMeta(title)}</title><meta name="description" content="${escapeHtmlMeta(desc)}"><link rel="canonical" href="${canonical}"><meta name="robots" content="index, follow"><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"><script type="application/ld+json">${JSON.stringify(jsonLd)}</script><style>${TOPIC_PAGE_STYLES}</style></head><body><header class="topbar"><div class="topbar-in"><a href="https://evalnium.com/" class="brand">Evalnium</a><nav class="nav"><a href="https://evalnium.com/exams">Mock Tests</a><a href="https://evalnium.com/topics" style="color:#1d4ed8">LIS Topics</a><a href="https://evalnium.com/jobs">LIS Jobs</a><a href="https://evalnium.com/resources">Syllabus &amp; Books</a><a href="https://evalnium.com/doubts">Doubts</a></nav></div></header><main class="wrap"><div class="crumb"><a href="https://evalnium.com/">Home</a> › <a href="https://evalnium.com/topics">LIS Topic MCQs</a> › ${escapeHtmlMeta(matched.label)}</div><div class="masthead"><h1>${escapeHtmlMeta(matched.label)} — Important MCQs &amp; Solved PYQs (${matched.count} Qs)</h1><p class="lead">${escapeHtmlMeta(desc)}</p></div><div class="cta-bar"><div><strong style="font-size:14.5px;display:block;margin-bottom:2px">Practice ${escapeHtmlMeta(matched.label)} in Timed NTA CBT Mode</strong><span style="font-size:12.5px;color:#475569">Auto-tracked Mistake Notebook, Bilingual EN/HI &amp; AI Weakness Diagnosis — 100% Free</span></div><a class="btn" href="https://evalnium.com/exams?topic=${encodeURIComponent(matched.label)}">Start Free CBT Practice →</a></div>${qHtml}${uniqueQuizzes.length ? `<section style="margin-top:24px"><h2 style="font-size:17px;margin:0 0 10px">Full Mock Tests Featuring ${escapeHtmlMeta(matched.label)}</h2><div class="grid">${uniqueQuizzes.map((qz) => `<a class="chip" href="https://evalnium.com/exam/${encodeURIComponent(qz.slug || '')}"><span>${escapeHtmlMeta(qz.title)}</span><span class="cnt">CBT →</span></a>`).join('')}</div></section>` : ''}<section style="margin-top:28px"><h2 style="font-size:17px;margin:0 0 10px">Explore More High-Weightage LIS Topics</h2><div class="grid">${related.map((it) => `<a class="chip" href="https://evalnium.com/topics/${encodeURIComponent(it.slug)}"><span>${escapeHtmlMeta(it.label)}</span><span class="cnt">${it.count} Qs</span></a>`).join('')}</div></section></main></body></html>`;
+    const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtmlMeta(title)}</title><meta name="description" content="${escapeHtmlMeta(desc)}"><link rel="canonical" href="${canonical}"><meta name="robots" content="index, follow"><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"><script type="application/ld+json">${JSON.stringify(jsonLd)}</script><style>${TOPIC_PAGE_STYLES}</style></head><body><header class="topbar"><div class="topbar-in"><a href="https://evalnium.com/" class="brand">Evalnium</a><nav class="nav"><a href="https://evalnium.com/exams">Mock Tests</a><a href="https://evalnium.com/topics" style="color:#1d4ed8">LIS Topics</a><a href="https://evalnium.com/tools">LIS Tools</a><a href="https://evalnium.com/jobs">LIS Jobs</a><a href="https://evalnium.com/resources">Syllabus &amp; Books</a><a href="https://evalnium.com/doubts">Doubts</a></nav></div></header><main class="wrap"><div class="crumb"><a href="https://evalnium.com/">Home</a> › <a href="https://evalnium.com/topics">LIS Topic MCQs</a> › ${escapeHtmlMeta(matched.label)}</div><div class="masthead"><h1>${escapeHtmlMeta(matched.label)} — Important MCQs &amp; Solved PYQs (${matched.count} Qs)</h1><p class="lead">${escapeHtmlMeta(desc)}</p></div><div class="cta-bar"><div><strong style="font-size:14.5px;display:block;margin-bottom:2px">Practice ${escapeHtmlMeta(matched.label)} in Timed NTA CBT Mode</strong><span style="font-size:12.5px;color:#475569">Auto-tracked Mistake Notebook, Bilingual EN/HI &amp; AI Weakness Diagnosis — 100% Free</span></div><a class="btn" href="https://evalnium.com/exams?topic=${encodeURIComponent(matched.label)}">Start Free CBT Practice →</a></div>${qHtml}${uniqueQuizzes.length ? `<section style="margin-top:24px"><h2 style="font-size:17px;margin:0 0 10px">Full Mock Tests Featuring ${escapeHtmlMeta(matched.label)}</h2><div class="grid">${uniqueQuizzes.map((qz) => `<a class="chip" href="https://evalnium.com/exam/${encodeURIComponent(qz.slug || '')}"><span>${escapeHtmlMeta(qz.title)}</span><span class="cnt">CBT →</span></a>`).join('')}</div></section>` : ''}<section style="margin-top:28px"><h2 style="font-size:17px;margin:0 0 10px">Explore More High-Weightage LIS Topics</h2><div class="grid">${related.map((it) => `<a class="chip" href="https://evalnium.com/topics/${encodeURIComponent(it.slug)}"><span>${escapeHtmlMeta(it.label)}</span><span class="cnt">${it.count} Qs</span></a>`).join('')}</div></section>${EEAT_REVIEWER_HTML_BOX}</main></body></html>`;
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=600');
     return res.send(html);
@@ -19078,6 +19258,14 @@ app.get('/sitemap.xml', async (req, res) => {
       const slugOrId = j.slug || j.id;
       const modDate = j.updated_at ? new Date(j.updated_at).toISOString().split('T')[0] : todayDate;
       xml += `  <url>\n    <loc>https://evalnium.com/jobs/${encodeURIComponent(slugOrId)}</loc>\n    <lastmod>${modDate}</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>0.85</priority>\n  </url>\n`;
+    }
+
+    for (const st of SEO_JOB_STATES) {
+      xml += `  <url>\n    <loc>https://evalnium.com/jobs/state/${encodeURIComponent(st.slug)}</loc>\n    <lastmod>${todayDate}</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>0.82</priority>\n  </url>\n`;
+    }
+
+    for (const ql of SEO_JOB_QUALIFICATIONS) {
+      xml += `  <url>\n    <loc>https://evalnium.com/jobs/qualification/${encodeURIComponent(ql.slug)}</loc>\n    <lastmod>${todayDate}</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>0.82</priority>\n  </url>\n`;
     }
 
     for (const t of (seoTopics.items || [])) {
