@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { confirmDialog } from '../../utils/feedback';
 import {
   BellRing,
   Mail,
@@ -121,7 +122,12 @@ export const LiveRemindersManager: React.FC = () => {
   };
 
   const handleBroadcastBell = async (q: QuizReminderSummary) => {
-    if (!window.confirm(`Send in-app Bell Notification to all ${q.activeReminders} opted-in students for "${q.title}"?`)) return;
+    const ok = await confirmDialog({
+      title: 'Broadcast In-App Notification',
+      message: `Send in-app Bell Notification to all ${q.activeReminders} opted-in students for "${q.title}"?`,
+      confirmText: 'Send Notification',
+    });
+    if (!ok) return;
     setWorking(true);
     setNotice(null);
     try {
@@ -156,7 +162,13 @@ export const LiveRemindersManager: React.FC = () => {
   };
 
   const deleteReminder = async (id: string) => {
-    if (!window.confirm('Delete this student reminder opt-in?')) return;
+    const ok = await confirmDialog({
+      title: 'Delete Student Reminder',
+      message: 'Delete this student reminder opt-in?',
+      confirmText: 'Delete',
+      variant: 'danger',
+    });
+    if (!ok) return;
     setWorking(true);
     try {
       const res = await fetch(`/api/admin/live-reminders/${encodeURIComponent(id)}`, {

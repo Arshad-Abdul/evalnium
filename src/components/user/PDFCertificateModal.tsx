@@ -1,8 +1,6 @@
 import React, { useRef, useEffect } from 'react';
 import { X, Download, Award, ShieldCheck, CheckCircle2 } from 'lucide-react';
 import confetti from 'canvas-confetti';
-import html2canvas from 'html2canvas';
-import jsPDF from 'jspdf';
 
 interface PDFCertificateModalProps {
   isOpen: boolean;
@@ -47,6 +45,10 @@ export const PDFCertificateModal: React.FC<PDFCertificateModalProps> = ({
     if (!certificateRef.current) return;
 
     try {
+      const [{ default: html2canvas }, { default: jsPDF }] = await Promise.all([
+        import('html2canvas'),
+        import('jspdf'),
+      ]);
       const canvas = await html2canvas(certificateRef.current, {
         scale: 2,
         useCORS: true,

@@ -25,11 +25,6 @@ export default defineConfig({
               test: /node_modules[\\/]lucide-react/,
               priority: 20,
             },
-            {
-              name: 'pdf-export',
-              test: /node_modules[\\/](jspdf|html2canvas|canvg)[\\/]/,
-              priority: 25,
-            },
           ],
         },
       },

@@ -6,6 +6,7 @@ import {
   DEFAULT_CATALOG_DISPLAY_SETTINGS,
 } from '../../types/catalogSettings';
 import { ConfirmModal } from '../common/ConfirmModal';
+import { confirmDialog, promptDialog, toast } from '../../utils/feedback';
 import { Plus, Trash2, FileDown, Layers, Clock, Megaphone, BookOpen, Database, CheckCircle, Users, Edit, AlertCircle, CheckCircle2, WifiOff, Activity, ChevronDown, ChevronRight, Eye, EyeOff, Trophy, LogOut, Globe, Radio, Laptop, Smartphone, Monitor, ShieldCheck, UserCheck, Search, Filter, RefreshCw, Compass, MapPin, Download, Image as ImageIcon, BarChart2, Calendar, TrendingUp, History, Terminal, Mail, Phone, Briefcase, Building2, GraduationCap, KeyRound, Copy, ExternalLink, ShieldAlert, Bookmark, Share2, Check, X } from 'lucide-react';
 import { getStoredResults, fetchResultsFromServer, fetchQuizPaperFromCloud } from '../../utils/storage';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
@@ -20,6 +21,7 @@ import { ExamCountdownManager } from './ExamCountdownManager';
 import { LiveRemindersManager } from './LiveRemindersManager';
 import { QuizPreviewModal } from './QuizPreviewModal';
 import { StudentDoubtsManager } from './StudentDoubtsManager';
+import { QuestionReportsManager } from './QuestionReportsManager';
 import { BannerManager } from './BannerManager';
 import { AnnouncementManager } from './AnnouncementManager';
 import { EmailManager } from './EmailManager';
@@ -30,7 +32,7 @@ import { AuditLogsManager } from './AuditLogsManager';
 const QuizImporter = lazyWithRetry(() => import('./QuizImporter').then(m => ({ default: m.QuizImporter })));
 const CandidateResponseModal = lazyWithRetry(() => import('./CandidateResponseModal').then(m => ({ default: m.CandidateResponseModal })));
 const CandidateBookmarksModal = lazyWithRetry(() => import('./CandidateBookmarksModal').then(m => ({ default: m.CandidateBookmarksModal })));
-export type AdminSubTab = 'overview' | 'import' | 'manage' | 'exam_responses' | 'candidates' | 'announcements' | 'mysql' | 'live' | 'users' | 'visitors' | 'banners' | 'catalog_display' | 'qotd' | 'mistakes' | 'ai_studio' | 'syllabus' | 'exam_countdowns' | 'live_reminders' | 'audit' | 'emails' | 'discussions' | 'resources' | 'jobs';
+export type AdminSubTab = 'overview' | 'import' | 'manage' | 'exam_responses' | 'candidates' | 'announcements' | 'mysql' | 'live' | 'users' | 'visitors' | 'banners' | 'catalog_display' | 'qotd' | 'mistakes' | 'ai_studio' | 'syllabus' | 'exam_countdowns' | 'live_reminders' | 'audit' | 'emails' | 'discussions' | 'question_reports' | 'resources' | 'jobs';
 
 interface AdminDashboardProps {
   quizzes: Quiz[];
@@ -276,7 +278,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           }
         } catch (err) {
           console.error('Error purging visitor logs:', err);
-          alert('Failed to purge visitor logs.');
+          toast.error('Failed to purge visitor logs.');
         } finally {
           setPurgingLogs(false);
         }
@@ -405,12 +407,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           });
           if (res.ok) {
             setRegisteredUsers(prev => prev.filter(u => u.uid !== uid));
+            toast.success('Candidate deleted.');
           } else {
-            alert('Failed to delete user.');
+            toast.error('Failed to delete user.');
           }
         } catch (e) {
           console.error('Error deleting user:', e);
-          alert('Error deleting user.');
+          toast.error('Error deleting user.');
         }
       },
     });
@@ -542,7 +545,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             localStorage.setItem(RESULTS_KEY, JSON.stringify(cached.filter((r: { id: string }) => r.id !== resultId)));
           } catch { }
         } catch {
-          alert('Failed to delete result. Check server connection.');
+          toast.error('Failed to delete result. Check server connection.');
         }
       },
     });
@@ -582,7 +585,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             localStorage.setItem(RESULTS_KEY, JSON.stringify(filtered));
           } catch { }
         } catch {
-          alert('Failed to delete candidate attempts. Please verify server connection.');
+          toast.error('Failed to delete candidate attempts. Please verify server connection.');
         }
       },
     });
@@ -611,7 +614,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             localStorage.setItem(RESULTS_KEY, JSON.stringify(filtered));
           } catch { }
         } catch {
-          alert('Failed to delete exam submissions. Please verify server connection.');
+          toast.error('Failed to delete exam submissions. Please verify server connection.');
         }
       },
     });
@@ -755,7 +758,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [dispatchingResultId, setDispatchingResultId] = useState<string | null>(null);
 
   const handleDispatchResultEmails = async (quiz: Quiz) => {
-    if (!window.confirm(`Do you want to send result scorecard notification emails to all candidates who attempted "${quiz.title}"?`)) {
+    const ok = await confirmDialog({
+      title: 'Send Result Scorecard Emails',
+      message: `Send result scorecard notification emails to all candidates who attempted "${quiz.title}"?`,
+      confirmText: 'Send Emails',
+    });
+    if (!ok) {
       return;
     }
     setDispatchingResultId(quiz.id);
@@ -767,12 +775,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       });
       const data = await res.json();
       if (res.ok) {
-        alert(`✅ Result emails successfully dispatched to ${data.count || 0} candidate(s)!`);
+        toast.success(`Result emails dispatched to ${data.count || 0} candidate(s).`);
       } else {
-        alert(`❌ Failed to dispatch result emails: ${data.error || 'Server error'}`);
+        toast.error(`Failed to dispatch result emails: ${data.error || 'Server error'}`);
       }
     } catch (err: any) {
-      alert(`❌ Network error while dispatching emails: ${err.message}`);
+      toast.error(`Network error while dispatching emails: ${err.message}`);
     } finally {
       setDispatchingResultId(null);
     }
@@ -965,6 +973,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             defaultTab: 'discussions',
             items: [
               { id: 'discussions', label: 'Student Doubts Hub' },
+              { id: 'question_reports', label: 'Question Reports' },
               { id: 'jobs', label: 'Jobs & Events' },
               { id: 'resources', label: 'Books & Resources' },
               { id: 'catalog_display', label: 'Home Discovery' },
@@ -2240,8 +2249,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                           {/* Purge Menu */}
                           <button
-                            onClick={() => {
-                              const days = prompt("Purge historical visitor logs older than N days (enter number of days, e.g., '30', '7', or 'all'):", "30");
+                            onClick={async () => {
+                              const days = await promptDialog({
+                                title: 'Purge Historical Visitor Logs',
+                                message: "Enter number of days (e.g., '30', '7', or 'all'):",
+                                defaultValue: '30',
+                                placeholder: '30 or all',
+                                confirmText: 'Continue',
+                              });
                               if (days) handlePurgeLogs(days.trim());
                             }}
                             disabled={purgingLogs}
@@ -2895,6 +2910,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 {visitedSubTabs.has('discussions') && (
                   <div className={activeSubTab === 'discussions' ? '' : 'hidden'}>
                     <StudentDoubtsManager quizzes={quizzes} />
+                  </div>
+                )}
+
+                {visitedSubTabs.has('question_reports') && (
+                  <div className={activeSubTab === 'question_reports' ? '' : 'hidden'}>
+                    <QuestionReportsManager quizzes={quizzes} onEditQuiz={handleEditQuizClick} />
                   </div>
                 )}
 

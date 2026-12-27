@@ -1,10 +1,12 @@
+import { toast } from './feedback';
+
 /**
  * Bilingual Web Speech Synthesis Utility (English & Hindi Text-to-Speech)
  */
 
 export function speakText(text: string, onEnd?: () => void): () => void {
   if (!('speechSynthesis' in window)) {
-    alert('Audio Reader is not supported in your browser.');
+    toast.warning('Audio Reader is not supported in your browser.');
     return () => {};
   }
 

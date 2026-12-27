@@ -3,10 +3,11 @@ import type { QuizAttemptResult, Quiz, Question, UserAnswer } from '../../types/
 import { getStoredResults } from '../../utils/storage';
 import { translateToHindi } from '../../utils/translator';
 import { getItemPrefix, cleanItemText } from '../../utils/listFormat';
-import { Trophy, AlertCircle, RotateCcw, Home, HelpCircle, BookOpen, Languages, Target, UserCheck, Clock, CheckCircle2, XCircle, Award, Bookmark, MessageSquare, Share2 } from 'lucide-react';
+import { Trophy, AlertCircle, RotateCcw, Home, HelpCircle, BookOpen, Languages, Target, UserCheck, Clock, CheckCircle2, XCircle, Award, Bookmark, MessageSquare, Share2, Flag } from 'lucide-react';
 import { AudioPlayerButton } from '../common/AudioPlayerButton';
 import { FormattedQuestionStem } from '../common/FormattedQuestionStem';
 import { QuestionDiscussion } from '../exam/QuestionDiscussion';
+import { ReportQuestionModal, type ReportQuestionTarget } from '../exam/ReportQuestionModal';
 import { AiExplainButton } from './AiHelpers';
 import { useAuth } from '../../context/AuthContext';
 import { getQuizTypeDescriptor } from '../../utils/badgeHelper';
@@ -118,6 +119,8 @@ export const ExamResultView: React.FC<ExamResultViewProps> = ({
   const [filterType, setFilterType] = useState<'all' | 'correct' | 'wrong' | 'skipped'>('all');
   const [languageMode, setLanguageMode] = useState<'dual' | 'en' | 'hi'>('dual');
   const [allAttempts, setAllAttempts] = useState<QuizAttemptResult[]>([]);
+  const [reportTarget, setReportTarget] = useState<ReportQuestionTarget | null>(null);
+  const [reportedQIds, setReportedQIds] = useState<Set<string>>(() => new Set());
   const [showCertModal, setShowCertModal] = useState<boolean>(false);
   const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(() => {
     const existing = getStoredSavedEntries(currentUser?.uid);
@@ -795,6 +798,30 @@ export const ExamResultView: React.FC<ExamResultViewProps> = ({
                         {bookmarkedIds.has(q.id) ? 'Saved' : 'Save'}
                       </span>
                     </button>
+                    {!isPreview && (
+                      <button
+                        type="button"
+                        disabled={reportedQIds.has(q.id)}
+                        onClick={() => setReportTarget({
+                          quizId: quiz.id,
+                          quizTitle: quiz.title,
+                          questionId: q.id,
+                          questionNumber: idx + 1,
+                          questionTextPreview: (q.questionEnglish || q.questionText || '').slice(0, 400),
+                        })}
+                        className={`px-2 py-1 rounded-lg border text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer ${
+                          reportedQIds.has(q.id)
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-700 cursor-default'
+                            : 'bg-white hover:bg-amber-50 border-slate-200 text-slate-500 hover:text-amber-700 hover:border-amber-200'
+                        }`}
+                        title={reportedQIds.has(q.id) ? 'Reported for Admin review' : 'Report wrong answer key or typo'}
+                      >
+                        <Flag className="w-3.5 h-3.5" />
+                        <span className="text-[11px] font-semibold hidden sm:inline">
+                          {reportedQIds.has(q.id) ? 'Reported' : 'Report'}
+                        </span>
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -1062,6 +1089,12 @@ export const ExamResultView: React.FC<ExamResultViewProps> = ({
           />
         </Suspense>
       )}
+
+      <ReportQuestionModal
+        target={reportTarget}
+        onClose={() => setReportTarget(null)}
+        onReported={(qId) => setReportedQIds((prev) => new Set([...prev, qId]))}
+      />
     </div>
   );
 };

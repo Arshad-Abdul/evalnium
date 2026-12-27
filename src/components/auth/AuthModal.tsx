@@ -1,9 +1,12 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { User, Mail, X, CheckCircle, ShieldCheck, KeyRound, RefreshCw, ArrowLeft, Loader2, Phone, MapPin, Briefcase, Building2, GraduationCap, AlertTriangle, ExternalLink, Eye, EyeOff } from 'lucide-react';
-import { LegalPolicyModal, type LegalDocType } from '../common/LegalPolicyModal';
+import type { LegalDocType } from '../common/LegalPolicyModal';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import { TargetExamSelector, DEFAULT_LIS_EXAM } from './TargetExamSelector';
 import { COUNTRY_CODES } from '../../utils/countryCodes';
+
+const LegalPolicyModal = lazyWithRetry(() => import('../common/LegalPolicyModal').then((m) => ({ default: m.LegalPolicyModal })));
 
 const COMMON_DOMAIN_TYPOS: Record<string, string> = {
   // Gmail typos
@@ -1345,7 +1348,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
         )}
 
       </div>
-      <LegalPolicyModal docType={legalDoc} onClose={() => setLegalDoc(null)} />
+      {legalDoc && (
+        <Suspense fallback={null}>
+          <LegalPolicyModal docType={legalDoc} onClose={() => setLegalDoc(null)} />
+        </Suspense>
+      )}
     </div>
   );
 };

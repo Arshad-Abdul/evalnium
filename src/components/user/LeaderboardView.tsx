@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, Suspense } from 'react';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import type { LeaderboardEntry } from '../../types/auth';
 import type { Quiz, QuizAttemptResult } from '../../types/quiz';
 import { getStoredResults, getStoredQuizzes } from '../../utils/storage';
@@ -9,8 +10,9 @@ import {
   Calculator, Gauge, Activity, Percent, X, ArrowLeft
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { AuthModal } from '../auth/AuthModal';
 import { SubjectFilterBar } from '../common/SubjectFilterBar';
+
+const AuthModal = lazyWithRetry(() => import('../auth/AuthModal').then((m) => ({ default: m.AuthModal })));
 
 interface LeaderboardViewProps {
   quizzes?: Quiz[];
@@ -305,7 +307,11 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
 
         {renderMethodologySection()}
 
-        <AuthModal isOpen={showAuthModal} onClose={() => setShowAuthModal(false)} />
+        {showAuthModal && (
+          <Suspense fallback={null}>
+            <AuthModal isOpen={showAuthModal} onClose={() => setShowAuthModal(false)} />
+          </Suspense>
+        )}
       </div>
     );
   }

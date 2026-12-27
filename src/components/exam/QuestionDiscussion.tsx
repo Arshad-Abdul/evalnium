@@ -18,6 +18,8 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { compressDiscussionImage, renderTextWithLinks } from '../../utils/discussionHelper';
+import { confirmDialog, toast } from '../../utils/feedback';
+import { CardListSkeleton } from '../common/Skeletons';
 
 export interface DiscussionItem {
   id: number;
@@ -106,7 +108,7 @@ export const QuestionDiscussion: React.FC<QuestionDiscussionProps> = ({
       const base64 = await compressDiscussionImage(file);
       setAttachedImage(base64);
     } catch (err: any) {
-      alert(err.message || 'Failed to process image.');
+      toast.error(err.message || 'Failed to process image.');
     } finally {
       setCompressingImage(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -163,7 +165,13 @@ export const QuestionDiscussion: React.FC<QuestionDiscussionProps> = ({
   };
 
   const handleDelete = async (id: number) => {
-    if (!confirm('Are you sure you want to delete this comment?')) return;
+    const ok = await confirmDialog({
+      title: 'Delete Comment',
+      message: 'Are you sure you want to delete this comment?',
+      confirmText: 'Delete',
+      variant: 'danger',
+    });
+    if (!ok) return;
     try {
       const res = await fetch(`${getApiBaseUrl()}/discussions/${id}`, {
         method: 'DELETE',
@@ -171,9 +179,11 @@ export const QuestionDiscussion: React.FC<QuestionDiscussionProps> = ({
       });
       if (res.ok) {
         setDiscussions((prev) => prev.filter((d) => d.id !== id));
+        toast.success('Comment deleted.');
       }
     } catch (e) {
       console.error('Failed to delete comment:', e);
+      toast.error('Failed to delete comment.');
     }
   };
 
@@ -190,7 +200,7 @@ export const QuestionDiscussion: React.FC<QuestionDiscussionProps> = ({
   const handleSaveEditComment = async (id: number) => {
     const trimmed = editCommentText.trim();
     if (!trimmed) {
-      alert('Comment text cannot be empty.');
+      toast.warning('Comment text cannot be empty.');
       return;
     }
     setSavingCommentEdit(true);
@@ -210,13 +220,14 @@ export const QuestionDiscussion: React.FC<QuestionDiscussionProps> = ({
         );
         setEditingCommentId(null);
         setEditCommentText('');
+        toast.success('Comment updated.');
       } else {
         const err = await res.json().catch(() => ({}));
-        alert(err.error || 'Failed to update comment.');
+        toast.error(err.error || 'Failed to update comment.');
       }
     } catch (e) {
       console.error('Failed to update comment:', e);
-      alert('Network error while updating comment.');
+      toast.error('Network error while updating comment.');
     } finally {
       setSavingCommentEdit(false);
     }
@@ -327,9 +338,7 @@ export const QuestionDiscussion: React.FC<QuestionDiscussionProps> = ({
 
       {/* Discussion List */}
       {loading && discussions.length === 0 ? (
-        <div className="text-center py-4 text-slate-400 text-xs font-medium">
-          Loading discussion thread...
-        </div>
+        <CardListSkeleton count={2} compact />
       ) : discussions.length === 0 ? (
         <div className="text-center py-4 text-slate-400 text-xs font-medium bg-slate-50/50 rounded-xl border border-dashed border-slate-200">
           No doubts or discussions yet. Be the first to start the conversation on this question!

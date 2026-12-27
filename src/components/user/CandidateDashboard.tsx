@@ -1,4 +1,5 @@
 import React, { useEffect, useState, lazy, Suspense } from 'react';
+import { ScorecardSkeleton } from '../common/Skeletons';
 import type { Quiz, Question, QuizAttemptResult } from '../../types/quiz';
 import { useAuth } from '../../context/AuthContext';
 import { fetchQuizReviewFromCloud } from '../../utils/storage';
@@ -294,11 +295,7 @@ export const CandidateDashboard: React.FC<CandidateDashboardProps> = ({
         </div>
 
         {reviewQuiz ? (
-          <Suspense fallback={
-            <div className="portal-card p-10 text-center text-xs font-mono text-slate-500">
-              Loading full-page scorecard &amp; answer analysis...
-            </div>
-          }>
+          <Suspense fallback={<ScorecardSkeleton />}>
             <ExamResultView
               result={reviewAttempt}
               quiz={reviewQuestions ? { ...reviewQuiz, questions: reviewQuestions } : reviewQuiz}

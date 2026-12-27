@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { promptDialog, toast } from '../../utils/feedback';
 import {
   Activity,
   Terminal,
@@ -190,11 +191,14 @@ export const AuditLogsManager: React.FC<{ isActive?: boolean }> = ({ isActive = 
     }
   }, [logs, viewMode]);
 
-  const handlePurge = () => {
-    const option = prompt(
-      "⚠️ Purge Audit History: Enter number of days (e.g. '30' for older than 30 days, '7' for older than 7 days, or 'all' to clear all logs):",
-      "30"
-    );
+  const handlePurge = async () => {
+    const option = await promptDialog({
+      title: 'Purge Audit History',
+      message: "Enter number of days (e.g. '30' for older than 30 days, '7' for older than 7 days, or 'all' to clear all logs):",
+      defaultValue: '30',
+      placeholder: '30 or all',
+      confirmText: 'Continue',
+    });
     if (!option) return;
 
     const daysVal = option.trim();
@@ -219,15 +223,15 @@ export const AuditLogsManager: React.FC<{ isActive?: boolean }> = ({ isActive = 
       });
       if (res.ok) {
         const data = await res.json();
-        alert(data.message || 'Audit logs purged successfully.');
+        toast.success(data.message || 'Audit logs purged successfully.');
         setCurrentPage(1);
         fetchLogs(1);
       } else {
-        alert('Failed to purge audit logs.');
+        toast.error('Failed to purge audit logs.');
       }
     } catch (e) {
       console.error('Purge error:', e);
-      alert('Error occurred while purging logs.');
+      toast.error('Error occurred while purging logs.');
     } finally {
       setPurging(false);
     }

@@ -22,8 +22,8 @@ import { EvalniumLogo } from './brand/EvalniumLogo';
 import { NotificationBell } from './NotificationBell';
 import { ThemeToggle } from './ThemeToggle';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
-import { AuthModal } from './auth/AuthModal';
 
+const AuthModal = lazyWithRetry(() => import('./auth/AuthModal').then((m) => ({ default: m.AuthModal })));
 const EditProfileModal = lazyWithRetry(() => import('./auth/EditProfileModal').then((m) => ({ default: m.EditProfileModal })));
 const AboutModal = lazyWithRetry(() => import('./common/AboutModal').then((m) => ({ default: m.AboutModal })));
 
@@ -659,9 +659,11 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
       )}
 
-      {/* Authentication (eager, 0ms instant), Profile & About Modals */}
+      {/* Authentication, Profile & About Modals (lazy-loaded on click) */}
       {showAuthModal && (
-        <AuthModal isOpen={showAuthModal} onClose={() => setShowAuthModal(false)} />
+        <Suspense fallback={null}>
+          <AuthModal isOpen={showAuthModal} onClose={() => setShowAuthModal(false)} />
+        </Suspense>
       )}
       {showEditProfileModal && (
         <Suspense

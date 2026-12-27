@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { confirmDialog } from '../../utils/feedback';
 import {
   BookOpen,
   Plus,
@@ -284,7 +285,13 @@ export const SyllabusManager: React.FC = () => {
 
   const handleDeleteExam = async () => {
     if (!activeExam || presets.length <= 1) return;
-    if (!window.confirm(`Delete "${activeExam.label}" syllabus? (Your questions in the database will NOT be deleted.)`)) return;
+    const ok = await confirmDialog({
+      title: 'Delete Exam Syllabus',
+      message: `Delete "${activeExam.label}" syllabus? (Your questions in the database will NOT be deleted.)`,
+      confirmText: 'Delete Syllabus',
+      variant: 'danger',
+    });
+    if (!ok) return;
     const next = presets.filter((p) => p.id !== activeExam.id);
     const saved = await persistPresets(next, `Deleted "${activeExam.label}" syllabus.`);
     if (saved && saved[0]) {
@@ -317,7 +324,13 @@ export const SyllabusManager: React.FC = () => {
   const handleDeleteUnit = async (unitId: string) => {
     if (!activeExam || activeExam.units.length <= 1) return;
     const u = activeExam.units.find((x) => x.id === unitId);
-    if (!window.confirm(`Remove "${u?.code}: ${u?.title}" from this syllabus? (Bank questions will NOT be deleted.)`)) return;
+    const ok = await confirmDialog({
+      title: 'Remove Syllabus Unit',
+      message: `Remove "${u?.code}: ${u?.title}" from this syllabus? (Bank questions will NOT be deleted.)`,
+      confirmText: 'Remove Unit',
+      variant: 'danger',
+    });
+    if (!ok) return;
     const nextPresets = presets.map((p) =>
       p.id === activeExam.id ? { ...p, units: p.units.filter((x) => x.id !== unitId) } : p
     );

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { confirmDialog } from '../../utils/feedback';
 import {
   CalendarClock,
   Plus,
@@ -175,7 +176,13 @@ export const ExamCountdownManager: React.FC = () => {
   };
 
   const deleteGlobal = async (id: string) => {
-    if (!window.confirm('Delete this official exam countdown?')) return;
+    const ok = await confirmDialog({
+      title: 'Delete Official Countdown',
+      message: 'Delete this official exam countdown?',
+      confirmText: 'Delete',
+      variant: 'danger',
+    });
+    if (!ok) return;
     setSaving(true);
     try {
       const res = await fetch(`/api/admin/exam-countdowns/global/${encodeURIComponent(id)}`, {
@@ -207,7 +214,13 @@ export const ExamCountdownManager: React.FC = () => {
   };
 
   const deleteUserCountdown = async (id: string) => {
-    if (!window.confirm('Delete this student custom target date?')) return;
+    const ok = await confirmDialog({
+      title: 'Delete Student Target Date',
+      message: 'Delete this student custom target date?',
+      confirmText: 'Delete',
+      variant: 'danger',
+    });
+    if (!ok) return;
     setSaving(true);
     try {
       const res = await fetch(`/api/admin/exam-countdowns/user/${encodeURIComponent(id)}`, {

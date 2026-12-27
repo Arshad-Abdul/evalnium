@@ -7,6 +7,7 @@ import {
 import type { Quiz } from '../../types/quiz';
 import type { BannerItem } from '../home/HeroBannerCarousel';
 import { ConfirmModal } from '../common/ConfirmModal';
+import { toast } from '../../utils/feedback';
 
 interface BannerManagerProps {
   quizzes: Quiz[];
@@ -116,12 +117,12 @@ export const BannerManager: React.FC<BannerManagerProps> = ({ quizzes }) => {
     if (!file) return;
 
     if (!file.type.startsWith('image/')) {
-      alert('Please upload an image file (PNG, JPG, WebP, SVG).');
+      toast.warning('Please upload an image file (PNG, JPG, WebP, SVG).');
       return;
     }
 
     if (file.size > 10 * 1024 * 1024) {
-      alert('Image file is too large (>10MB). Please upload a smaller image.');
+      toast.warning('Image file is too large (>10MB). Please upload a smaller image.');
       return;
     }
 
@@ -181,7 +182,7 @@ export const BannerManager: React.FC<BannerManagerProps> = ({ quizzes }) => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!imageUrl.trim()) {
-      alert('Please provide an Image (uploaded or URL).');
+      toast.warning('Please provide an Image (uploaded or URL).');
       return;
     }
 
@@ -216,7 +217,7 @@ export const BannerManager: React.FC<BannerManagerProps> = ({ quizzes }) => {
             window.dispatchEvent(new Event('evalnium_banners_updated'));
           }
         } else {
-          alert(await extractErrorMessage(res, 'Failed to update banner'));
+          toast.error(await extractErrorMessage(res, 'Failed to update banner'));
         }
       } else {
         const res = await fetch(`${getApiBaseUrl()}/banners`, {
@@ -232,13 +233,14 @@ export const BannerManager: React.FC<BannerManagerProps> = ({ quizzes }) => {
           if (typeof window !== 'undefined') {
             window.dispatchEvent(new Event('evalnium_banners_updated'));
           }
+          toast.success('Banner created.');
         } else {
-          alert(await extractErrorMessage(res, 'Failed to create banner'));
+          toast.error(await extractErrorMessage(res, 'Failed to create banner'));
         }
       }
     } catch (e) {
       console.error(e);
-      alert('Network error saving banner. Please ensure backend server is running.');
+      toast.error('Network error saving banner. Please ensure backend server is running.');
     }
   };
 

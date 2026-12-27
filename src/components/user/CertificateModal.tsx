@@ -2,8 +2,6 @@ import React, { useEffect, useState, useRef } from 'react';
 import QRCode from 'qrcode';
 import { Award, CheckCircle, Download, Printer, ShieldCheck, X, Sparkles, ExternalLink, QrCode } from 'lucide-react';
 import type { QuizAttemptResult } from '../../types/quiz';
-import html2canvas from 'html2canvas';
-import { jsPDF } from 'jspdf';
 
 interface CertificateModalProps {
   result: QuizAttemptResult;
@@ -36,6 +34,10 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({ result, onCl
     if (!certRef.current) return;
     setDownloading(true);
     try {
+      const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
+        import('html2canvas'),
+        import('jspdf'),
+      ]);
       const canvas = await html2canvas(certRef.current, {
         scale: 2,
         useCORS: true,

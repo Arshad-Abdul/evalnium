@@ -2141,6 +2141,29 @@ async function initDatabase(retryCount = 0) {
         INDEX idx_er_user (user_email)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
     `);
+    // P0 #2: Candidate Question Error / Wrong Answer Key Reports Queue
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS question_reports (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        quiz_id VARCHAR(120) NOT NULL,
+        quiz_title VARCHAR(255) NOT NULL,
+        question_id VARCHAR(120) NOT NULL,
+        question_number INT DEFAULT 0,
+        question_text_preview TEXT NULL,
+        reported_by_email VARCHAR(255) NOT NULL,
+        reported_by_name VARCHAR(255) DEFAULT 'Candidate',
+        issue_type VARCHAR(60) NOT NULL DEFAULT 'wrong_answer_key',
+        details TEXT NULL,
+        status ENUM('open', 'reviewed', 'resolved', 'dismissed') NOT NULL DEFAULT 'open',
+        admin_note TEXT NULL,
+        resolved_by VARCHAR(120) NULL,
+        resolved_at VARCHAR(60) NULL,
+        created_at VARCHAR(60) NOT NULL,
+        INDEX idx_qrep_status (status),
+        INDEX idx_qrep_quiz (quiz_id),
+        INDEX idx_qrep_user_q (reported_by_email, question_id)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `);
     try {
       const [[ecCnt]] = await pool.query('SELECT COUNT(*) AS cnt FROM exam_countdowns');
       if (Number(ecCnt?.cnt || 0) === 0) {
@@ -15361,7 +15384,7 @@ async function findInactiveStreakCandidates(inactivityDays = 7, cooldownDays = 1
   const [rows] = await pool.query(
     `SELECT u.uid, u.name, u.email, u.target_exam, u.created_at,
             MAX(r.attempted_at) AS last_attempt_at,
-            (SELECT COUNT(*) FROM user_mistakes um WHERE um.user_email = u.email AND um.status = 'active') AS active_mistakes
+            (SELECT COUNT(*) FROM user_mistakes um WHERE LOWER(um.candidate_email) = LOWER(u.email) AND um.status = 'active') AS active_mistakes
      FROM users u
      LEFT JOIN results r ON LOWER(r.candidate_email) = LOWER(u.email)
      WHERE u.email IS NOT NULL
@@ -15868,6 +15891,271 @@ app.post('/api/admin/email/test', authenticateAdmin, async (req, res) => {
   } catch (err) {
     console.error('Failed to send test email preview:', err);
     res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ==========================================
+// 7B. QUESTION ERROR REPORTS & ADMIN REVIEW QUEUE
+// ==========================================
+const DEFAULT_QUESTION_REPORT_SETTINGS = {
+  enabled: true,
+  maxReportsPerDay: 15,
+};
+
+async function getQuestionReportSettings() {
+  const merged = { ...DEFAULT_QUESTION_REPORT_SETTINGS };
+  if (pool) {
+    try {
+      const [rows] = await pool.query(
+        "SELECT setting_value FROM system_settings WHERE setting_key = 'question_report_settings' LIMIT 1"
+      );
+      if (rows && rows.length > 0 && rows[0].setting_value) {
+        const parsed = JSON.parse(rows[0].setting_value);
+        if (parsed && typeof parsed === 'object') {
+          merged.enabled = parsed.enabled !== false;
+          merged.maxReportsPerDay = Math.min(100, Math.max(1, Number(parsed.maxReportsPerDay) || 15));
+        }
+      }
+    } catch { }
+  }
+  return merged;
+}
+
+const VALID_REPORT_ISSUE_TYPES = new Set([
+  'wrong_answer_key',
+  'typo_grammar',
+  'ambiguous_options',
+  'wrong_explanation',
+  'translation_issue',
+  'other',
+]);
+
+app.post('/api/questions/report', async (req, res) => {
+  try {
+    const candidate = getAuthenticatedCandidate(req);
+    const isAdmin = isAdminAuthenticatedRequest(req);
+    if (!candidate && !isAdmin) {
+      return res.status(401).json({ error: 'Please sign in to report a question issue.' });
+    }
+
+    const settings = await getQuestionReportSettings();
+    if (!settings.enabled && !isAdmin) {
+      return res.status(403).json({ error: 'Question reporting is temporarily disabled by Admin.' });
+    }
+
+    const reporterEmail = String(candidate?.email || 'admin@evalnium.com').toLowerCase().trim();
+    const reporterName = String(candidate?.name || (isAdmin ? 'Admin' : 'Candidate')).trim().slice(0, 160);
+    const quizId = String(req.body?.quizId || '').trim().slice(0, 120);
+    const quizTitle = String(req.body?.quizTitle || 'Mock Assessment').trim().slice(0, 255);
+    const questionId = String(req.body?.questionId || '').trim().slice(0, 120);
+    const questionNumber = Math.max(0, parseInt(req.body?.questionNumber, 10) || 0);
+    const questionTextPreview = String(req.body?.questionTextPreview || '').trim().slice(0, 600);
+    const issueType = VALID_REPORT_ISSUE_TYPES.has(String(req.body?.issueType || ''))
+      ? String(req.body.issueType)
+      : 'wrong_answer_key';
+    const details = String(req.body?.details || '').trim().slice(0, 1000);
+
+    if (!quizId || !questionId) {
+      return res.status(400).json({ error: 'quizId and questionId are required.' });
+    }
+
+    // Prevent duplicate reports for the same question by the same user within 24h
+    const since24hIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const [dupRows] = await pool.query(
+      `SELECT id FROM question_reports
+       WHERE reported_by_email = ? AND question_id = ? AND created_at >= ? LIMIT 1`,
+      [reporterEmail, questionId, since24hIso]
+    );
+    if (dupRows.length > 0) {
+      return res.status(409).json({ error: 'You already flagged this question recently. Our team is reviewing it.' });
+    }
+
+    if (!isAdmin) {
+      const [[dayCountRow]] = await pool.query(
+        `SELECT COUNT(*) AS cnt FROM question_reports WHERE reported_by_email = ? AND created_at >= ?`,
+        [reporterEmail, since24hIso]
+      );
+      if (Number(dayCountRow?.cnt || 0) >= settings.maxReportsPerDay) {
+        return res.status(429).json({ error: `Daily question report limit (${settings.maxReportsPerDay}/day) reached.` });
+      }
+    }
+
+    const nowIso = new Date().toISOString();
+    const [ins] = await pool.query(
+      `INSERT INTO question_reports
+       (quiz_id, quiz_title, question_id, question_number, question_text_preview, reported_by_email, reported_by_name, issue_type, details, status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?)`,
+      [quizId, quizTitle, questionId, questionNumber, questionTextPreview, reporterEmail, reporterName, issueType, details, nowIso]
+    );
+
+    await recordAuditLog({
+      eventType: 'question_reported',
+      severity: 'warning',
+      actorName: reporterName,
+      actorEmail: reporterEmail,
+      actorRole: isAdmin ? 'admin' : 'candidate',
+      actionTitle: `Question Flagged (${issueType}): ${quizTitle} Q.${questionNumber || '?'}`,
+      detailsText: details || questionTextPreview.slice(0, 200),
+      ipAddress: req.ip || '127.0.0.1',
+    });
+
+    return res.json({
+      success: true,
+      reportId: ins.insertId,
+      message: 'Question flagged for Admin review. Thank you for helping keep Evalnium accurate!',
+    });
+  } catch (err) {
+    console.error('Error submitting question report:', err);
+    return res.status(500).json({ error: err.message || 'Could not submit question report.' });
+  }
+});
+
+app.get('/api/admin/question-reports', authenticateAdmin, async (req, res) => {
+  try {
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 15));
+    const offset = (page - 1) * limit;
+    const status = String(req.query.status || 'all').trim();
+    const issueType = String(req.query.issueType || 'all').trim();
+    const search = String(req.query.search || '').trim();
+
+    const conds = [];
+    const params = [];
+    if (status && status !== 'all') {
+      conds.push('status = ?');
+      params.push(status);
+    }
+    if (issueType && issueType !== 'all') {
+      conds.push('issue_type = ?');
+      params.push(issueType);
+    }
+    if (search) {
+      conds.push('(quiz_title LIKE ? OR question_text_preview LIKE ? OR reported_by_name LIKE ? OR reported_by_email LIKE ? OR details LIKE ?)');
+      const term = `%${search}%`;
+      params.push(term, term, term, term, term);
+    }
+    const whereSql = conds.length > 0 ? `WHERE ${conds.join(' AND ')}` : '';
+
+    const [[statsRow], [[countRow]], [rows], settings] = await Promise.all([
+      pool.query(`
+        SELECT
+          COUNT(*) AS total,
+          SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END) AS open_cnt,
+          SUM(CASE WHEN status = 'reviewed' THEN 1 ELSE 0 END) AS reviewed_cnt,
+          SUM(CASE WHEN status = 'resolved' THEN 1 ELSE 0 END) AS resolved_cnt,
+          SUM(CASE WHEN status = 'dismissed' THEN 1 ELSE 0 END) AS dismissed_cnt
+        FROM question_reports
+      `).then(([r]) => r),
+      pool.query(`SELECT COUNT(*) AS cnt FROM question_reports ${whereSql}`, params),
+      pool.query(
+        `SELECT * FROM question_reports ${whereSql} ORDER BY FIELD(status, 'open', 'reviewed', 'resolved', 'dismissed'), id DESC LIMIT ? OFFSET ?`,
+        [...params, limit, offset]
+      ),
+      getQuestionReportSettings(),
+    ]);
+
+    const totalMatching = Number(countRow?.cnt || 0);
+    return res.json({
+      success: true,
+      reports: rows,
+      settings,
+      stats: {
+        total: Number(statsRow?.total || 0),
+        open: Number(statsRow?.open_cnt || 0),
+        reviewed: Number(statsRow?.reviewed_cnt || 0),
+        resolved: Number(statsRow?.resolved_cnt || 0),
+        dismissed: Number(statsRow?.dismissed_cnt || 0),
+      },
+      pagination: {
+        page,
+        limit,
+        totalMatching,
+        totalPages: Math.max(1, Math.ceil(totalMatching / limit)),
+      },
+    });
+  } catch (err) {
+    console.error('Error fetching question reports:', err);
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.put('/api/admin/question-reports/settings', authenticateAdmin, async (req, res) => {
+  try {
+    const prev = await getQuestionReportSettings();
+    const next = {
+      enabled: req.body.enabled !== undefined ? Boolean(req.body.enabled) : prev.enabled,
+      maxReportsPerDay: Math.min(100, Math.max(1, Number(req.body.maxReportsPerDay ?? prev.maxReportsPerDay) || 15)),
+    };
+    const serialized = JSON.stringify(next);
+    await pool.query(
+      "INSERT INTO system_settings (setting_key, setting_value) VALUES ('question_report_settings', ?) ON DUPLICATE KEY UPDATE setting_value = ?",
+      [serialized, serialized]
+    );
+    await recordAuditLog({
+      eventType: 'admin_action',
+      severity: 'info',
+      actorName: 'Admin System',
+      actionTitle: 'Question Reporting Settings Updated',
+      detailsText: `Enabled: ${next.enabled ? 'ON' : 'OFF'} | Max/day/user: ${next.maxReportsPerDay}`,
+      ipAddress: req.ip || '127.0.0.1',
+    });
+    return res.json({ success: true, settings: next });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.patch('/api/admin/question-reports/:id', authenticateAdmin, async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (!id) return res.status(400).json({ error: 'Invalid report id.' });
+    const status = String(req.body?.status || '').trim();
+    const adminNote = String(req.body?.adminNote ?? '').trim().slice(0, 1000);
+    if (!['open', 'reviewed', 'resolved', 'dismissed'].includes(status)) {
+      return res.status(400).json({ error: 'Invalid status value.' });
+    }
+    const resolvedAt = status === 'resolved' || status === 'dismissed' ? new Date().toISOString() : null;
+    const resolvedBy = status === 'resolved' || status === 'dismissed' ? 'Admin' : null;
+    const [result] = await pool.query(
+      `UPDATE question_reports SET status = ?, admin_note = ?, resolved_by = ?, resolved_at = ? WHERE id = ?`,
+      [status, adminNote || null, resolvedBy, resolvedAt, id]
+    );
+    if (result.affectedRows === 0) return res.status(404).json({ error: 'Report not found.' });
+
+    await recordAuditLog({
+      eventType: 'admin_action',
+      severity: 'success',
+      actorName: 'Admin System',
+      actionTitle: `Question Report #${id} marked ${status}`,
+      detailsText: adminNote || `Status changed to ${status}`,
+      ipAddress: req.ip || '127.0.0.1',
+    });
+
+    return res.json({ success: true });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/admin/question-reports/:id', authenticateAdmin, async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (!id) return res.status(400).json({ error: 'Invalid report id.' });
+    const [result] = await pool.query('DELETE FROM question_reports WHERE id = ?', [id]);
+    if (result.affectedRows === 0) return res.status(404).json({ error: 'Report not found.' });
+
+    await recordAuditLog({
+      eventType: 'admin_action',
+      severity: 'info',
+      actorName: 'Admin System',
+      actionTitle: `Question Report #${id} Deleted`,
+      detailsText: 'Permanently removed from Question Reports Queue.',
+      ipAddress: req.ip || '127.0.0.1',
+    });
+
+    return res.json({ success: true });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
   }
 });
 

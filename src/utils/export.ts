@@ -1,11 +1,12 @@
 import type { LeaderboardEntry } from '../types/auth';
+import { toast } from './feedback';
 
 /**
  * CSV / Excel Export Utility for Leaderboards and Student Marksheets
  */
 export function exportLeaderboardToCSV(entries: LeaderboardEntry[], filename = 'evalnium_leaderboard_ranks.csv'): void {
   if (!entries || entries.length === 0) {
-    alert('No rank logs available to export.');
+    toast.warning('No rank logs available to export.');
     return;
   }
 

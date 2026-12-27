@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { confirmDialog, toast } from '../../utils/feedback';
 import {
   MessageSquare,
   Search,
@@ -123,11 +124,11 @@ export const StudentDoubtsManager: React.FC<StudentDoubtsManagerProps> = ({ quiz
         setTimeout(() => setActionSuccessMessage(null), 3000);
         fetchDiscussions();
       } else {
-        alert('Failed to post reply. Please check your admin session.');
+        toast.error('Failed to post reply. Please check your admin session.');
       }
     } catch (e) {
       console.error('Error posting faculty reply:', e);
-      alert('Network error while posting reply.');
+      toast.error('Network error while posting reply.');
     } finally {
       setSubmittingReplyId(null);
     }
@@ -141,7 +142,7 @@ export const StudentDoubtsManager: React.FC<StudentDoubtsManagerProps> = ({ quiz
       const compressed = await compressDiscussionImage(file);
       setReplyImageMap((prev) => ({ ...prev, [itemId]: compressed }));
     } catch (err: any) {
-      alert(err?.message || 'Could not process image.');
+      toast.error(err?.message || 'Could not process image.');
     } finally {
       setReplyImageUploadingMap((prev) => ({ ...prev, [itemId]: false }));
       e.target.value = '';
@@ -165,7 +166,13 @@ export const StudentDoubtsManager: React.FC<StudentDoubtsManagerProps> = ({ quiz
   };
 
   const handleDelete = async (id: number) => {
-    if (!confirm('Are you sure you want to permanently delete this comment/doubt?')) {
+    const ok = await confirmDialog({
+      title: 'Delete Discussion',
+      message: 'Are you sure you want to permanently delete this comment/doubt?',
+      confirmText: 'Delete',
+      variant: 'danger',
+    });
+    if (!ok) {
       return;
     }
 
@@ -176,9 +183,11 @@ export const StudentDoubtsManager: React.FC<StudentDoubtsManagerProps> = ({ quiz
       });
       if (res.ok) {
         setDiscussions((prev) => prev.filter((d) => d.id !== id));
+        toast.success('Comment deleted.');
       }
     } catch (e) {
       console.error('Failed to delete discussion item:', e);
+      toast.error('Failed to delete comment.');
     }
   };
 
@@ -195,7 +204,7 @@ export const StudentDoubtsManager: React.FC<StudentDoubtsManagerProps> = ({ quiz
   const handleSaveEdit = async (id: number) => {
     const trimmed = editText.trim();
     if (!trimmed) {
-      alert('Comment text cannot be empty.');
+      toast.warning('Comment text cannot be empty.');
       return;
     }
     setSavingEditId(id);
@@ -219,11 +228,11 @@ export const StudentDoubtsManager: React.FC<StudentDoubtsManagerProps> = ({ quiz
         setTimeout(() => setActionSuccessMessage(null), 3000);
       } else {
         const err = await res.json().catch(() => ({}));
-        alert(err.error || 'Failed to update comment.');
+        toast.error(err.error || 'Failed to update comment.');
       }
     } catch (e) {
       console.error('Failed to update discussion comment:', e);
-      alert('Network error while updating comment.');
+      toast.error('Network error while updating comment.');
     } finally {
       setSavingEditId(null);
     }

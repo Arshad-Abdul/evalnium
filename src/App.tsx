@@ -34,16 +34,17 @@ import { AnnouncementBanner } from './components/user/AnnouncementBanner';
 import { HeaderAdBanner } from './components/home/HeaderAdBanner';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { CookieConsentBanner } from './components/common/CookieConsentBanner';
-import { QuickSearchPalette } from './components/common/QuickSearchPalette';
+import { FeedbackHost } from './components/common/FeedbackHost';
+import { PageTabSkeleton } from './components/common/Skeletons';
 import { BookOpen, LayoutDashboard, Briefcase, MessageSquare, Library } from 'lucide-react';
 import { parseISTDateMs } from './utils/countdown';
 import { seedBannerSlot } from './utils/bannerFeed';
 import { lazyWithRetry } from './utils/lazyWithRetry';
-
-import { AuthModal } from './components/auth/AuthModal';
-import { QuizInstructionsModal } from './components/user/QuizInstructionsModal';
 import { readStoredTheme, type EvalniumThemeMode } from './components/ThemeToggle';
 
+const QuickSearchPalette = lazyWithRetry(() => import('./components/common/QuickSearchPalette').then(m => ({ default: m.QuickSearchPalette })));
+const AuthModal = lazyWithRetry(() => import('./components/auth/AuthModal').then(m => ({ default: m.AuthModal })));
+const QuizInstructionsModal = lazyWithRetry(() => import('./components/user/QuizInstructionsModal').then(m => ({ default: m.QuizInstructionsModal })));
 const RetroPortalView = lazyWithRetry(() => import('./components/user/RetroPortalView').then(m => ({ default: m.RetroPortalView })));
 
 const AdminDashboard = lazyWithRetry(() => import('./components/admin/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
@@ -58,7 +59,8 @@ const LisResourcesPage = lazyWithRetry(() => import('./components/user/LisResour
 const LisJobsPage = lazyWithRetry(() => import('./components/user/LisJobsPage').then(m => ({ default: m.LisJobsPage })));
 const AdminLockModal = lazyWithRetry(() => import('./components/admin/AdminLockModal').then(m => ({ default: m.AdminLockModal })));
 const EditProfileModal = lazyWithRetry(() => import('./components/auth/EditProfileModal').then(m => ({ default: m.EditProfileModal })));
-import { LegalPolicyModal, LegalPolicyPage } from './components/common/LegalPolicyModal';
+const LegalPolicyModal = lazyWithRetry(() => import('./components/common/LegalPolicyModal').then(m => ({ default: m.LegalPolicyModal })));
+const LegalPolicyPage = lazyWithRetry(() => import('./components/common/LegalPolicyModal').then(m => ({ default: m.LegalPolicyPage })));
 
 function MainAppContent() {
   const { isAdminAuthenticated, logoutAdmin, currentUser } = useAuth();
@@ -1264,11 +1266,15 @@ function MainAppContent() {
             onRequireAuth={() => setShowAuthModal(true)}
           />
         </Suspense>
-        <AuthModal
-          isOpen={showAuthModal}
-          onClose={() => setShowAuthModal(false)}
-          onSuccess={() => setShowAuthModal(false)}
-        />
+        {showAuthModal && (
+          <Suspense fallback={null}>
+            <AuthModal
+              isOpen={showAuthModal}
+              onClose={() => setShowAuthModal(false)}
+              onSuccess={() => setShowAuthModal(false)}
+            />
+          </Suspense>
+        )}
       </>
     );
   }
@@ -1306,11 +1312,7 @@ function MainAppContent() {
           <HeaderAdBanner quizzes={candidateVisibleQuizzes} onSelectQuiz={handleSelectQuiz} className="w-full" containerClassName="w-full" />
         )}
 
-        <Suspense fallback={
-          <div className="text-center py-20 text-slate-500 text-xs font-mono font-bold animate-pulse">
-            Loading Evalnium CBT Module...
-          </div>
-        }>
+        <Suspense fallback={<PageTabSkeleton />}>
           {visitedTabs.has('admin') && isAdminAuthenticated && (!currentUser || currentUser.role === 'admin') && (
             <div className={activeTab === 'admin' ? '' : 'hidden'}>
               <AdminDashboard
@@ -1515,11 +1517,13 @@ function MainAppContent() {
       )}
 
       {showAuthModal && (
-        <AuthModal
-          isOpen={showAuthModal}
-          onClose={() => setShowAuthModal(false)}
-          onSuccess={() => setShowAuthModal(false)}
-        />
+        <Suspense fallback={null}>
+          <AuthModal
+            isOpen={showAuthModal}
+            onClose={() => setShowAuthModal(false)}
+            onSuccess={() => setShowAuthModal(false)}
+          />
+        </Suspense>
       )}
 
       {showCompleteProfileModal && (
@@ -1782,25 +1786,29 @@ function MainAppContent() {
 
       <ScrollToTopButton />
 
-      {/* Global Ctrl+K Quick-Jump Search Palette */}
-      <QuickSearchPalette
-        isOpen={quickSearchOpen}
-        onClose={() => setQuickSearchOpen(false)}
-        quizzes={quizzes}
-        onSelectQuiz={(quiz) => handleSelectQuiz(quiz)}
-        onOpenJob={(slug) => {
-          setActiveJobSlug(slug);
-          handleTabChange('jobs', false, { scrollToTop: true });
-          window.history.pushState({ path: `/jobs/${encodeURIComponent(slug)}` }, '', `/jobs/${encodeURIComponent(slug)}`);
-        }}
-        onNavigateTab={(tab) => handleTabChange(tab, false, { scrollToTop: true })}
-        onLaunchSubtopic={(subtopic) => {
-          handleTabChange('user', false, { scrollToTop: true });
-          setTimeout(() => {
-            window.dispatchEvent(new CustomEvent('evalnium:launch-topic-practice', { detail: { topic: subtopic, source: 'quick_search' } }));
-          }, 80);
-        }}
-      />
+      {/* Global Ctrl+K Quick-Jump Search Palette (Lazy-loaded only when opened) */}
+      {quickSearchOpen && (
+        <Suspense fallback={null}>
+          <QuickSearchPalette
+            isOpen={quickSearchOpen}
+            onClose={() => setQuickSearchOpen(false)}
+            quizzes={quizzes}
+            onSelectQuiz={(quiz) => handleSelectQuiz(quiz)}
+            onOpenJob={(slug) => {
+              setActiveJobSlug(slug);
+              handleTabChange('jobs', false, { scrollToTop: true });
+              window.history.pushState({ path: `/jobs/${encodeURIComponent(slug)}` }, '', `/jobs/${encodeURIComponent(slug)}`);
+            }}
+            onNavigateTab={(tab) => handleTabChange(tab, false, { scrollToTop: true })}
+            onLaunchSubtopic={(subtopic) => {
+              handleTabChange('user', false, { scrollToTop: true });
+              setTimeout(() => {
+                window.dispatchEvent(new CustomEvent('evalnium:launch-topic-practice', { detail: { topic: subtopic, source: 'quick_search' } }));
+              }, 80);
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* Mobile App-Style Bottom Navigation Bar — LinkedIn/Instagram 20px icons + Evalnium Blue active indicator */}
       {!isExamRunning && activeTab !== 'admin' && (
@@ -1865,6 +1873,7 @@ export default function App() {
     <ErrorBoundary>
       <AuthProvider>
         <MainAppContent />
+        <FeedbackHost />
       </AuthProvider>
     </ErrorBoundary>
   );

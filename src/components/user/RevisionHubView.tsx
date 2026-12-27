@@ -23,6 +23,7 @@ import { MistakeNotebookSection } from './MistakeNotebookSection';
 import { AiExplainButton } from './AiHelpers';
 import { AudioPlayerButton } from '../common/AudioPlayerButton';
 import { FormattedQuestionStem } from '../common/FormattedQuestionStem';
+import { confirmDialog, toast } from '../../utils/feedback';
 import { isCorrectOptionId, formatCorrectOptionIds, hasAnswerKey } from '../../utils/listFormat';
 import { useAuth } from '../../context/AuthContext';
 import { useAntiPiracyGuard, ForensicWatermark, ScreenshotBlurShield } from '../common/AntiPiracyGuard';
@@ -109,14 +110,21 @@ export const RevisionHubView: React.FC<RevisionHubViewProps> = ({
     setEntries(updated);
   };
 
-  const handleClearAll = () => {
-    if (!confirm('Are you sure you want to remove all saved questions from your Revision Bank?')) {
+  const handleClearAll = async () => {
+    const ok = await confirmDialog({
+      title: 'Clear Saved Questions',
+      message: 'Are you sure you want to remove all saved questions from your Revision Bank?',
+      confirmText: 'Remove All',
+      variant: 'danger',
+    });
+    if (!ok) {
       return;
     }
     entries.forEach((e) => {
       removeBookmarkedQuestion(e.id, currentUser?.uid);
     });
     setEntries([]);
+    toast.success('Cleared saved questions.');
   };
 
   // Groupings by Quiz Title for Filter Bar

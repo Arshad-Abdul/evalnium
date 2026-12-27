@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import type { Question, UserAnswer } from '../../types/quiz';
 import { translateToHindi } from '../../utils/translator';
 import { getItemPrefix, cleanItemText } from '../../utils/listFormat';
-import { Bookmark, Clock, CheckCircle2, XCircle, BookOpen, Lock } from 'lucide-react';
+import { Bookmark, Clock, CheckCircle2, XCircle, BookOpen, Lock, Flag } from 'lucide-react';
 import { AudioPlayerButton } from '../common/AudioPlayerButton';
 import { FormattedQuestionStem } from '../common/FormattedQuestionStem';
 
@@ -17,6 +17,8 @@ interface QuestionCardProps {
   onSelectOption: (optionId: string) => void;
   onClearChoice: () => void;
   onToggleBookmark: () => void;
+  onReportQuestion?: () => void;
+  isReported?: boolean;
 }
 
 export const QuestionCard: React.FC<QuestionCardProps> = ({
@@ -30,6 +32,8 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
   onSelectOption,
   onClearChoice,
   onToggleBookmark,
+  onReportQuestion,
+  isReported = false,
 }) => {
   const selectedOptionId = userAnswer?.selectedOptionId || null;
   const selectedOptionIds = userAnswer?.selectedOptionIds || [];
@@ -436,17 +440,33 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
         </div>
       )}
 
-      {/* Action Footer: Clear Choice & Mark for Review */}
+      {/* Action Footer: Clear Choice, Report & Mark for Review */}
       <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-3">
           <button
             onClick={onClearChoice}
             disabled={!hasSelection || isAnswerLocked}
-            className="text-xs text-slate-500 hover:text-slate-800 disabled:opacity-30 font-medium whitespace-nowrap transition-colors"
+            className="text-xs text-slate-500 hover:text-slate-800 disabled:opacity-30 font-medium whitespace-nowrap transition-colors cursor-pointer"
             title={isAnswerLocked ? 'Answer is locked in practice mode' : 'Clear your answer choice'}
           >
             Clear Response
           </button>
+          {onReportQuestion && (
+            <button
+              type="button"
+              onClick={onReportQuestion}
+              disabled={isReported}
+              className={`inline-flex items-center gap-1 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                isReported
+                  ? 'text-emerald-700 cursor-default'
+                  : 'text-slate-400 hover:text-amber-700'
+              }`}
+              title={isReported ? 'Question reported for Admin review' : 'Report wrong answer key or typo'}
+            >
+              <Flag className="w-3.5 h-3.5 shrink-0" />
+              <span>{isReported ? 'Reported' : 'Report'}</span>
+            </button>
+          )}
           {isAnswerLocked && (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-900 font-semibold text-[11px] whitespace-nowrap" title="Choice locked to protect exam integrity">
               <Lock className="w-3 h-3 text-amber-700 shrink-0" />

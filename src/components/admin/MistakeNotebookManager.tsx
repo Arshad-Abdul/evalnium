@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { confirmDialog } from '../../utils/feedback';
 import {
   AlertTriangle,
   BarChart3,
@@ -111,7 +112,12 @@ export const MistakeNotebookManager: React.FC = () => {
   };
 
   const handleBackfill = async () => {
-    if (!confirm('Scan past submitted exam results and populate Mistake Notebooks for all students? Existing entries will not be duplicated.')) {
+    const ok = await confirmDialog({
+      title: 'Backfill Mistake Notebooks',
+      message: 'Scan past submitted exam results and populate Mistake Notebooks for all students? Existing entries will not be duplicated.',
+      confirmText: 'Run Backfill',
+    });
+    if (!ok) {
       return;
     }
     setBackfilling(true);
@@ -167,7 +173,13 @@ export const MistakeNotebookManager: React.FC = () => {
   };
 
   const handleAdminDeleteItem = async (id: number) => {
-    if (!confirm('Permanently delete this mistake record?')) return;
+    const ok = await confirmDialog({
+      title: 'Delete Mistake Record',
+      message: 'Permanently delete this mistake record?',
+      confirmText: 'Delete',
+      variant: 'danger',
+    });
+    if (!ok) return;
     await fetch(`${getApiBase()}/admin/mistakes/item/${id}`, {
       method: 'DELETE',
       credentials: 'include',

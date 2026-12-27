@@ -23,6 +23,8 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { FormattedQuestionStem } from '../common/FormattedQuestionStem';
 import { isCorrectOptionId, formatCorrectOptionIds, hasAnswerKey } from '../../utils/listFormat';
+import { confirmDialog, toast } from '../../utils/feedback';
+import { CardListSkeleton } from '../common/Skeletons';
 import { useAntiPiracyGuard, ForensicWatermark, ScreenshotBlurShield } from '../common/AntiPiracyGuard';
 import { AiExplainButton, AiMistakeFlashcardsCard } from './AiHelpers';
 import {
@@ -182,7 +184,13 @@ export const MistakeNotebookSection: React.FC<MistakeNotebookSectionProps> = ({
   };
 
   const handleDeleteMistake = async (questionId: string) => {
-    if (!confirm('Remove this question from your Mistake Notebook?')) return;
+    const ok = await confirmDialog({
+      title: 'Remove Mistake Entry',
+      message: 'Remove this question from your Mistake Notebook?',
+      confirmText: 'Remove',
+      variant: 'danger',
+    });
+    if (!ok) return;
     setActionBusyId(questionId);
     try {
       const res = await fetch(`${getApiBase()}/mistakes/${encodeURIComponent(questionId)}`, {
@@ -190,6 +198,7 @@ export const MistakeNotebookSection: React.FC<MistakeNotebookSectionProps> = ({
         credentials: 'include',
       });
       if (res.ok) {
+        toast.success('Removed from Mistake Notebook.');
         await fetchMistakes();
       }
     } finally {
@@ -353,7 +362,7 @@ export const MistakeNotebookSection: React.FC<MistakeNotebookSectionProps> = ({
       setRetestResult({ session: json.session, evaluatedDetails: json.evaluatedDetails || [] });
       await fetchMistakes();
     } catch (e) {
-      alert(e instanceof Error ? e.message : 'Unable to submit Mistake Re-Test.');
+      toast.error(e instanceof Error ? e.message : 'Unable to submit Mistake Re-Test.');
     } finally {
       setRetestSubmitting(false);
     }
@@ -367,12 +376,7 @@ export const MistakeNotebookSection: React.FC<MistakeNotebookSectionProps> = ({
   }, [retestTimeLeftSec, retestOpen, retestResult, retestSubmitting, settings.timerMode]);
 
   if (loading && !data) {
-    return (
-      <div className="bg-white rounded-xl border border-slate-200 p-10 text-center">
-        <RefreshCw className="w-6 h-6 text-indigo-600 animate-spin mx-auto mb-3" />
-        <p className="text-sm font-medium text-slate-600">Loading your Mistake Notebook...</p>
-      </div>
-    );
+    return <CardListSkeleton count={3} />;
   }
 
   if (error) {

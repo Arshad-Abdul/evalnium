@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { CardListSkeleton } from '../common/Skeletons';
 import {
   Briefcase,
   CheckCircle2,
@@ -674,9 +675,7 @@ export const AiCareerCounselorView: React.FC<{
 
       {/* Saved Counseling Reports */}
       {loadingHistory ? (
-        <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-xs text-slate-500">
-          Loading your saved career counseling sessions...
-        </div>
+        <CardListSkeleton count={2} />
       ) : activeSession ? (
         <div className="grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-5 items-start">
           {/* Past Sessions List */}

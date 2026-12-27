@@ -8,6 +8,7 @@ import {
 } from '../../utils/storage';
 import { translateToHindi } from '../../utils/translator';
 import { setEvalniumTheme } from '../ThemeToggle';
+import { confirmDialog } from '../../utils/feedback';
 
 interface RetroJob {
   id: string;
@@ -244,7 +245,11 @@ export const RetroPortalView: React.FC<RetroPortalViewProps> = ({
     const qs = activeQuiz.questions || [];
     const answeredCount = Object.keys(answers).length;
     if (answeredCount < qs.length) {
-      const ok = window.confirm(`Submit exam now? You answered ${answeredCount} of ${qs.length} questions.`);
+      const ok = await confirmDialog({
+        title: 'Submit Exam',
+        message: `Submit exam now? You answered ${answeredCount} of ${qs.length} questions.`,
+        confirmText: 'Submit Exam',
+      });
       if (!ok) return;
     }
     setSubmitting(true);
@@ -470,9 +475,15 @@ export const RetroPortalView: React.FC<RetroPortalViewProps> = ({
                 {' · '}
                 <a
                   href="#exit-exam"
-                  onClick={(e) => {
+                  onClick={async (e) => {
                     e.preventDefault();
-                    if (window.confirm('Leave this exam?')) setActiveQuiz(null);
+                    const ok = await confirmDialog({
+                      title: 'Leave Exam',
+                      message: 'Leave this exam without submitting?',
+                      confirmText: 'Leave Exam',
+                      variant: 'danger',
+                    });
+                    if (ok) setActiveQuiz(null);
                   }}
                   style={linkStyle}
                 >

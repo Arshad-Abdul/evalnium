@@ -9,6 +9,7 @@ import { Mail, Trash2, Plus, ArrowLeft, Save, ListChecks, HelpCircle, Layers, Cl
 import { QuizPreviewModal } from './QuizPreviewModal';
 import { AiBulkQuizAuditorModal } from './AiBulkQuizAuditorModal';
 import type { SyllabusPresetDef } from '../user/DashboardConsistencyAndSyllabus';
+import { toast } from '../../utils/feedback';
 
 
 interface McqPreviewEditorProps {
@@ -195,7 +196,7 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
       setAiTagProgress(`Tagged ${done} Qs`);
       setTimeout(() => setAiTagProgress(''), 4000);
     } catch (e) {
-      alert(e instanceof Error ? e.message : 'AI tagging failed.');
+      toast.error(e instanceof Error ? e.message : 'AI tagging failed.');
       setAiTagProgress('');
     } finally {
       setAiTaggingDraft(false);
@@ -399,7 +400,7 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
           questionEnglish: extracted.question,
         } : item));
       } else {
-        alert('Could not automatically isolate a reading passage from the question text. You can click "+ Add Passage" to paste or enter the passage text manually.');
+        toast.info('Could not automatically isolate a reading passage. Click "+ Add Passage" to paste it manually.');
       }
     };
 
@@ -422,7 +423,7 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
           questionEnglish: extracted.cleanStem || item.questionEnglish,
         } : item));
       } else {
-        alert('Could not automatically detect List I & List II columns in the question text. Please fill in the items manually in the boxes below.');
+        toast.info('Could not auto-detect List I & List II columns. Fill in the items manually below.');
       }
     };
 
@@ -546,7 +547,7 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
         });
         const json = await res.json();
         if (!res.ok) {
-          alert(json.error || 'AI explanation generation failed.');
+          toast.error(json.error || 'AI explanation generation failed.');
           return;
         }
         setQuestions(prev => prev.map(q => {
@@ -560,7 +561,7 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
           };
         }));
       } catch {
-        alert('Network error generating AI explanation.');
+        toast.error('Network error generating AI explanation.');
       }
     };
 
@@ -743,36 +744,36 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
     const activeMode = overrideMode || publishMode;
 
     if (questions.length === 0) {
-      alert('Quiz must have at least 1 question before saving.');
+      toast.warning('Quiz must have at least 1 question before saving.');
       return;
     }
 
     if (quizType === 'live_contest') {
       if (!scheduledStartDateTime || !scheduledEndDateTime) {
-        alert('Validation Error: Strict Live Contest requires both Official Start Date & Time and Official Closing Date & Time.');
+        toast.warning('Strict Live Contest requires both Official Start Date & Time and Closing Date & Time.');
         return;
       }
       if (new Date(scheduledEndDateTime).getTime() <= new Date(scheduledStartDateTime).getTime()) {
-        alert('Validation Error: Official Closing Date & Time must be strictly after the Start Date & Time.');
+        toast.warning('Official Closing Date & Time must be strictly after the Start Date & Time.');
         return;
       }
     }
 
     if (quizType === 'scheduled_unlock') {
       if (!scheduledStartDateTime) {
-        alert('Validation Error: Scheduled Unlock (Daily Quiz) requires an Unlock Date & Time.');
+        toast.warning('Scheduled Unlock (Daily Quiz) requires an Unlock Date & Time.');
         return;
       }
     }
 
     if (activeMode === 'scheduled') {
       if (!publishAt) {
-        alert('Validation Error: Please select the Auto-Publish Date & Time.');
+        toast.warning('Please select the Auto-Publish Date & Time.');
         return;
       }
       if ((quizType === 'scheduled_unlock' || quizType === 'live_contest') && scheduledStartDateTime) {
         if (new Date(publishAt).getTime() > new Date(scheduledStartDateTime).getTime()) {
-          alert('Timing Conflict Error: Auto-Publish date cannot be AFTER the Exam Start/Unlock date! Students would not be able to see the exam until after it starts.');
+          toast.warning('Auto-Publish date cannot be AFTER the Exam Start/Unlock date.');
           return;
         }
       }
@@ -833,7 +834,7 @@ export const McqPreviewEditor: React.FC<McqPreviewEditorProps> = ({
 
   const handleOpenPreview = () => {
     if (questions.length === 0) {
-      alert('Add at least 1 question to preview.');
+      toast.warning('Add at least 1 question to preview.');
       return;
     }
     setPreviewQuiz(buildQuizObject(publishMode));

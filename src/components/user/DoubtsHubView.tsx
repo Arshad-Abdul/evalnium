@@ -28,6 +28,8 @@ import {
 import type { Quiz } from '../../types/quiz';
 import { useAuth } from '../../context/AuthContext';
 import { AiDoubtAssistButton } from './AiHelpers';
+import { confirmDialog, toast } from '../../utils/feedback';
+import { CardListSkeleton } from '../common/Skeletons';
 import { compressDiscussionImage, renderTextWithLinks } from '../../utils/discussionHelper';
 
 export interface PublicDiscussionItem {
@@ -130,7 +132,13 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
   };
 
   const handleDelete = async (id: number) => {
-    if (!confirm('Are you sure you want to permanently delete this comment?')) return;
+    const ok = await confirmDialog({
+      title: 'Delete Comment',
+      message: 'Are you sure you want to permanently delete this comment?',
+      confirmText: 'Delete',
+      variant: 'danger',
+    });
+    if (!ok) return;
     try {
       const res = await fetch(`${getApiBaseUrl()}/discussions/${id}`, {
         method: 'DELETE',
@@ -138,9 +146,11 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
       });
       if (res.ok) {
         setDiscussions((prev) => prev.filter((d) => d.id !== id));
+        toast.success('Comment deleted.');
       }
     } catch (e) {
       console.error('Failed to delete comment:', e);
+      toast.error('Failed to delete comment.');
     }
   };
 
@@ -157,7 +167,7 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
   const handleSaveEditComment = async (id: number) => {
     const trimmed = editCommentText.trim();
     if (!trimmed) {
-      alert('Comment text cannot be empty.');
+      toast.warning('Comment text cannot be empty.');
       return;
     }
     setSavingCommentEdit(true);
@@ -177,13 +187,14 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
         );
         setEditingCommentId(null);
         setEditCommentText('');
+        toast.success('Comment updated.');
       } else {
         const err = await res.json().catch(() => ({}));
-        alert(err.error || 'Failed to update comment.');
+        toast.error(err.error || 'Failed to update comment.');
       }
     } catch (e) {
       console.error('Failed to update comment:', e);
-      alert('Network error while updating comment.');
+      toast.error('Network error while updating comment.');
     } finally {
       setSavingCommentEdit(false);
     }
@@ -199,14 +210,14 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
       const base64 = await compressDiscussionImage(file);
       setReplyImageMap((prev) => ({ ...prev, [threadKey]: base64 }));
     } catch (err: any) {
-      alert(err.message || 'Image compression failed');
+      toast.error(err.message || 'Image compression failed.');
     }
   };
 
   const handlePostReply = async (quizId: string, questionId: string, threadKey: string) => {
     if (!currentUser) {
       if (onRequireAuth) onRequireAuth();
-      else alert('Please sign in to reply to doubts.');
+      else toast.info('Please sign in to reply to doubts.');
       return;
     }
 
@@ -241,13 +252,15 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
           delete updated[threadKey];
           return updated;
         });
+        toast.success('Reply posted.');
         fetchAllDiscussions();
       } else {
         const err = await res.json().catch(() => ({}));
-        alert(err.error || 'Failed to post reply.');
+        toast.error(err.error || 'Failed to post reply.');
       }
     } catch (e) {
       console.error('Failed to post reply:', e);
+      toast.error('Network error while posting reply.');
     } finally {
       setSubmittingThreadKey(null);
     }
@@ -257,16 +270,16 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
     e.preventDefault();
     if (!currentUser) {
       if (onRequireAuth) onRequireAuth();
-      else alert('Please sign in to ask a doubt.');
+      else toast.info('Please sign in to ask a doubt.');
       return;
     }
 
     if (!newDoubtQuizId) {
-      alert('Please select an examination paper.');
+      toast.warning('Please select an examination paper.');
       return;
     }
     if (!newDoubtComment.trim() && !newDoubtImage) {
-      alert('Please enter your question or attach an image.');
+      toast.warning('Please enter your question or attach an image.');
       return;
     }
 
@@ -410,7 +423,7 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
             onClick={() => {
               if (!currentUser) {
                 if (onRequireAuth) onRequireAuth();
-                else alert('Please sign in to ask a doubt.');
+                else toast.info('Please sign in to ask a doubt.');
                 return;
               }
               if (quizzes.length > 0 && !newDoubtQuizId) {
@@ -513,9 +526,7 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
 
       {/* Discussion Threads List */}
       {loading && threads.length === 0 ? (
-        <div className="text-center py-12 bg-white rounded-xl border border-slate-200 text-xs text-slate-400">
-          Loading doubts and discussions...
-        </div>
+        <CardListSkeleton count={3} />
       ) : filteredThreads.length === 0 ? (
         <div className="text-center py-12 bg-white rounded-xl border border-dashed border-slate-200 p-6 space-y-2">
           <MessageSquare className="w-8 h-8 text-slate-300 mx-auto" />
@@ -1105,7 +1116,7 @@ export const DoubtsHubView: React.FC<DoubtsHubViewProps> = ({
                           const base64 = await compressDiscussionImage(file);
                           setNewDoubtImage(base64);
                         } catch (err: any) {
-                          alert(err.message || 'Image failed to compress');
+                          toast.error(err.message || 'Image failed to compress.');
                         }
                       }}
                     />

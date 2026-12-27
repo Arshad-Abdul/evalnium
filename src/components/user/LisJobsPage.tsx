@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { AiJobEligibilityCard } from './AiHelpers';
+import { promptDialog, toast } from '../../utils/feedback';
 import type { Quiz } from '../../types/quiz';
 import {
   type LisJob,
@@ -158,7 +159,7 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
       if (onRequireAuth) {
         onRequireAuth();
       } else {
-        alert('Please sign in to save jobs to your Evalnium account.');
+        toast.info('Please sign in to save jobs to your Evalnium account.');
       }
       return;
     }
@@ -181,7 +182,7 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
       if (onRequireAuth) {
         onRequireAuth();
       } else {
-        alert('Please sign in to track your applied jobs.');
+        toast.info('Please sign in to track your applied jobs.');
       }
       return;
     }
@@ -344,10 +345,16 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
     try {
       await navigator.clipboard.writeText(shareText);
       setCopiedId(job.id);
+      toast.success('Job link copied to clipboard.');
       setTimeout(() => setCopiedId((curr) => (curr === job.id ? null : curr)), 2200);
     } catch {
       const url = `https://evalnium.com/jobs/${encodeURIComponent(job.slug || job.id)}`;
-      window.prompt('Copy job link:', url);
+      await promptDialog({
+        title: 'Copy Job Link',
+        message: 'Copy the link below to share this vacancy:',
+        defaultValue: url,
+        confirmText: 'Done',
+      });
     }
   };
 

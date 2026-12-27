@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { confirmDialog } from '../../utils/feedback';
 import {
   BookOpen,
   Plus,
@@ -225,7 +226,13 @@ export const ResourcesManager: React.FC<ResourcesManagerProps> = ({ quizzes }) =
   };
 
   const handleDeleteResourceType = async (t: LisResourceTypeDef) => {
-    if (!window.confirm(`Delete custom resource type "${t.label}"?`)) return;
+    const ok = await confirmDialog({
+      title: 'Delete Resource Type',
+      message: `Delete custom resource type "${t.label}"?`,
+      confirmText: 'Delete',
+      variant: 'danger',
+    });
+    if (!ok) return;
     setTypeModalBanner(null);
     try {
       const res = await fetch(`/api/admin/resource-types/${encodeURIComponent(t.slug)}`, {
@@ -431,7 +438,13 @@ export const ResourcesManager: React.FC<ResourcesManagerProps> = ({ quizzes }) =
   };
 
   const handleDelete = async (item: LisResource) => {
-    if (!window.confirm(`Permanently delete "${item.title}"?`)) return;
+    const ok = await confirmDialog({
+      title: 'Delete Study Resource',
+      message: `Permanently delete "${item.title}"?`,
+      confirmText: 'Delete',
+      variant: 'danger',
+    });
+    if (!ok) return;
     try {
       const res = await fetch(`/api/admin/resources/${encodeURIComponent(item.id)}`, {
         method: 'DELETE',

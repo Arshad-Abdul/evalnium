@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { confirmDialog, promptDialog } from '../../utils/feedback';
 import {
   Briefcase,
   Plus,
@@ -447,7 +448,13 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
   };
 
   const handleDelete = async (job: LisJob) => {
-    if (!window.confirm(`Delete "${job.title}" (${job.organization})? This cannot be undone.`)) return;
+    const ok = await confirmDialog({
+      title: 'Delete Job Listing',
+      message: `Delete "${job.title}" (${job.organization})? This cannot be undone.`,
+      confirmText: 'Delete',
+      variant: 'danger',
+    });
+    if (!ok) return;
     try {
       const res = await fetch(`/api/admin/jobs/${encodeURIComponent(job.id)}`, {
         method: 'DELETE',
@@ -468,7 +475,12 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
       setCopiedId(job.id);
       setTimeout(() => setCopiedId((curr) => (curr === job.id ? null : curr)), 2000);
     } catch {
-      window.prompt('Copy alert:', buildJobShareText(job));
+      await promptDialog({
+        title: 'Copy Job Alert',
+        message: 'Copy the formatted alert below:',
+        defaultValue: buildJobShareText(job),
+        confirmText: 'Done',
+      });
     }
   };
 
@@ -515,7 +527,13 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
   };
 
   const handleDeleteCategory = async (cat: LisJobCategoryRecord) => {
-    if (!window.confirm(`Delete category "${cat.label}"?`)) return;
+    const ok = await confirmDialog({
+      title: 'Delete Job Category',
+      message: `Delete category "${cat.label}"?`,
+      confirmText: 'Delete',
+      variant: 'danger',
+    });
+    if (!ok) return;
     setCatFeedback(null);
     try {
       const res = await fetch(`/api/admin/job-categories/${encodeURIComponent(cat.slug)}`, {

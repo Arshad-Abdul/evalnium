@@ -8,6 +8,8 @@ import { ProctoringMonitor } from '../exam/ProctoringMonitor';
 import { useAuth } from '../../context/AuthContext';
 import { ForensicWatermark } from '../common/AntiPiracyGuard';
 import { parseISTDateMs } from '../../utils/countdown';
+import { toast } from '../../utils/feedback';
+import { ReportQuestionModal, type ReportQuestionTarget } from '../exam/ReportQuestionModal';
 
 interface ExamRunnerProps {
   quiz: Quiz;
@@ -86,6 +88,9 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
   const [showSubmitModal, setShowSubmitModal] = useState(false);
   const [showExitPromptModal, setShowExitPromptModal] = useState(false);
   const [showMobilePalette, setShowMobilePalette] = useState(false);
+  const [reportTarget, setReportTarget] = useState<ReportQuestionTarget | null>(null);
+  const [reportedQIds, setReportedQIds] = useState<Set<string>>(() => new Set());
+  const touchStartRef = React.useRef<{ x: number; y: number; time: number } | null>(null);
   const [languageMode, setLanguageMode] = useState<'dual' | 'en' | 'hi'>(quiz.defaultLanguageMode || 'en');
   const [examViewMode, setExamViewMode] = useState<'single' | 'all'>(quiz.questionViewMode === 'all_only' ? 'all' : 'single');
   const [sectionTimeRemainingSeconds, setSectionTimeRemainingSeconds] = useState<number>(0);
@@ -295,7 +300,7 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
       setShowAntiCheatWarning(true);
       setLastViolationEvent({ id: Date.now() + Math.random(), type, details });
       if (violationCount >= maxViolations) {
-        alert(`🚨 ANTI-CHEATING VIOLATION: ${maxViolations} violation${maxViolations > 1 ? 's' : ''} detected. Exam is being automatically submitted now.`);
+        toast.error(`Anti-cheating limit reached (${maxViolations} violation${maxViolations > 1 ? 's' : ''}). Submitting exam automatically.`);
         handleForceSubmit();
       }
     };
@@ -1109,8 +1114,37 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
       {/* Main Examination Layout */}
       {examViewMode === 'single' ? (
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 items-start">
-          {/* Question Box */}
-          <div className="lg:col-span-3 bg-white p-5 sm:p-8 rounded-xl border border-slate-200 shadow-xs flex flex-col space-y-6 relative overflow-hidden">
+          {/* Question Box (Supports intentional mobile left/right swipe between questions) */}
+          <div
+            className="lg:col-span-3 bg-white p-5 sm:p-8 rounded-xl border border-slate-200 shadow-xs flex flex-col space-y-6 relative overflow-hidden"
+            onTouchStart={(e) => {
+              if (e.touches.length !== 1) return;
+              const target = e.target as HTMLElement | null;
+              if (target?.closest('table, pre, input, textarea, [data-no-swipe]')) {
+                touchStartRef.current = null;
+                return;
+              }
+              touchStartRef.current = {
+                x: e.touches[0].clientX,
+                y: e.touches[0].clientY,
+                time: Date.now(),
+              };
+            }}
+            onTouchEnd={(e) => {
+              const start = touchStartRef.current;
+              touchStartRef.current = null;
+              if (!start || e.changedTouches.length !== 1) return;
+              const dx = e.changedTouches[0].clientX - start.x;
+              const dy = e.changedTouches[0].clientY - start.y;
+              const elapsed = Date.now() - start.time;
+              if (elapsed > 650 || Math.abs(dx) < 64 || Math.abs(dx) < Math.abs(dy) * 1.55) return;
+              if (dx < 0 && canGoNext && currentQuestionIndex < activeQuestions.length - 1) {
+                handleNextQuestion();
+              } else if (dx > 0 && canGoPrev) {
+                handlePrevQuestion();
+              }
+            }}
+          >
             {/* Dynamic Anti-Leak Forensic Watermark (z-20 above card background) */}
             {quiz.enableWatermark !== false && (
               <ForensicWatermark
@@ -1146,7 +1180,20 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
                 onSelectOption={handleSelectOption}
                 onClearChoice={() => handleClearChoice(currentQuestion.id)}
                 onToggleBookmark={() => handleToggleMarkForReview(currentQuestion.id)}
+                isReported={reportedQIds.has(currentQuestion.id)}
+                onReportQuestion={!isPreview ? () => setReportTarget({
+                  quizId: quiz.id,
+                  quizTitle: quiz.title,
+                  questionId: currentQuestion.id,
+                  questionNumber: currentQuestionIndex + 1,
+                  questionTextPreview: (currentQuestion.questionEnglish || currentQuestion.questionText || '').slice(0, 400),
+                }) : undefined}
               />
+            </div>
+
+            {/* Subtle mobile swipe cue */}
+            <div className="sm:hidden text-center text-[11px] text-slate-400 select-none -mt-3">
+              Swipe left or right to switch questions
             </div>
 
             {/* Bottom Navigation Buttons */}
@@ -1294,11 +1341,25 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
                 }}
                 onClearChoice={() => handleClearChoice(q.id)}
                 onToggleBookmark={() => handleToggleMarkForReview(q.id)}
+                isReported={reportedQIds.has(q.id)}
+                onReportQuestion={!isPreview ? () => setReportTarget({
+                  quizId: quiz.id,
+                  quizTitle: quiz.title,
+                  questionId: q.id,
+                  questionNumber: idx + 1,
+                  questionTextPreview: (q.questionEnglish || q.questionText || '').slice(0, 400),
+                }) : undefined}
               />
             </div>
           ))}
         </div>
       )}
+
+      <ReportQuestionModal
+        target={reportTarget}
+        onClose={() => setReportTarget(null)}
+        onReported={(qId) => setReportedQIds((prev) => new Set([...prev, qId]))}
+      />
 
       {/* Confirmation Submit Modal */}
       {showSubmitModal && (
