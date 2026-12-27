@@ -21,6 +21,7 @@ import {
   BookOpen,
   Scale,
   Tag,
+  TrendingUp,
 } from 'lucide-react';
 import {
   CHRONO_CATEGORY_META,
@@ -36,16 +37,22 @@ import {
   MARC21_TAGS,
   type MarcBlock,
 } from '../../data/lisMarcDdcData';
+import {
+  UGC_NET_LIS_CUTOFFS,
+  NET_CATEGORY_META,
+  type NetCategoryKey,
+} from '../../data/ugcNetCutoffData';
 import { toast } from '../../utils/feedback';
 import { EditorialReviewerStrip } from '../common/EditorialReviewerStrip';
 
-export type LisToolId = 'experience-calculator' | 'chrono-atlas' | 'marc-ddc-finder';
+export type LisToolId = 'experience-calculator' | 'chrono-atlas' | 'marc-ddc-finder' | 'ugc-net-cutoff';
 
 interface LisToolsConfig {
   enabled: boolean;
   enableExperienceCalculator: boolean;
   enableChronoAtlas: boolean;
   enableMarcDdcFinder: boolean;
+  enableUgcNetCutoff: boolean;
   noticeBanner: string;
   customMilestones: ChronoMilestone[];
 }
@@ -173,9 +180,13 @@ export const LisToolsPage: React.FC<LisToolsPageProps> = ({
     enableExperienceCalculator: true,
     enableChronoAtlas: true,
     enableMarcDdcFinder: true,
+    enableUgcNetCutoff: true,
     noticeBanner: '',
     customMilestones: [],
   });
+  const [cutoffCategory, setCutoffCategory] = useState<NetCategoryKey>('UR');
+  const [myP1Marks, setMyP1Marks] = useState<number>(62);
+  const [myP2Marks, setMyP2Marks] = useState<number>(126);
 
   useEffect(() => {
     setActiveTool(initialTool);
@@ -192,6 +203,7 @@ export const LisToolsPage: React.FC<LisToolsPageProps> = ({
           enableExperienceCalculator: data.config.enableExperienceCalculator !== false,
           enableChronoAtlas: data.config.enableChronoAtlas !== false,
           enableMarcDdcFinder: data.config.enableMarcDdcFinder !== false,
+          enableUgcNetCutoff: data.config.enableUgcNetCutoff !== false,
           noticeBanner: String(data.config.noticeBanner || ''),
           customMilestones: Array.isArray(data.config.customMilestones) ? data.config.customMilestones : [],
         });
@@ -519,6 +531,7 @@ export const LisToolsPage: React.FC<LisToolsPageProps> = ({
     { id: 'experience-calculator', label: 'Experience & Age Calculator', shortLabel: 'Exp & Age', icon: Calculator, enabled: config.enableExperienceCalculator },
     { id: 'chrono-atlas', label: 'LIS Chrono Atlas & Acts', shortLabel: 'Chrono Atlas', icon: Clock, enabled: config.enableChronoAtlas },
     { id: 'marc-ddc-finder', label: 'MARC 21 & DDC 23 Finder', shortLabel: 'MARC / DDC', icon: BookMarked, enabled: config.enableMarcDdcFinder },
+    { id: 'ugc-net-cutoff', label: 'UGC NET LIS Cutoff Table', shortLabel: 'NET Cutoffs', icon: TrendingUp, enabled: config.enableUgcNetCutoff },
   ];
   const tabs = allTabs.filter((t) => t.enabled);
 
@@ -1414,7 +1427,168 @@ export const LisToolsPage: React.FC<LisToolsPageProps> = ({
         </div>
       )}
 
-      <EditorialReviewerStrip scopeLabel="DoPT age norms, 19 Indian Library Acts chronology, MARC 21 & DDC 23 reference tables" />
+      {/* =================================================================== */}
+      {/* TOOL 4: UGC NET LIS (CODE 59) YEAR-WISE CUTOFF TABLE & COMPARATOR   */}
+      {/* =================================================================== */}
+      {activeTool === 'ugc-net-cutoff' && config.enableUgcNetCutoff && (() => {
+        const latestCycle = UGC_NET_LIS_CUTOFFS[0];
+        const totalMyMarks = Math.max(0, Math.min(300, (Number(myP1Marks) || 0) + (Number(myP2Marks) || 0)));
+        const myPct = Math.round((totalMyMarks / 300) * 1000) / 10;
+        const latestJrf = latestCycle.jrf[cutoffCategory];
+        const latestNet = latestCycle.assistantProfessor[cutoffCategory];
+        const latestPhd = latestCycle.phdOnly?.[cutoffCategory] ?? Math.round(latestNet - 20);
+        const verdict =
+          totalMyMarks >= latestJrf
+            ? { label: 'Above Latest JRF Cutoff', tone: 'text-emerald-700 bg-emerald-50 border-emerald-200', delta: `+${totalMyMarks - latestJrf} marks above JRF` }
+            : totalMyMarks >= latestNet
+            ? { label: 'Above Assistant Professor (NET) Cutoff', tone: 'text-blue-700 bg-blue-50 border-blue-200', delta: `${latestJrf - totalMyMarks} marks short of JRF` }
+            : totalMyMarks >= latestPhd
+            ? { label: 'Above Category-3 (PhD Admission) Cutoff', tone: 'text-amber-700 bg-amber-50 border-amber-200', delta: `${latestNet - totalMyMarks} marks short of Asst. Prof.` }
+            : { label: 'Below Cutoff Benchmark — Keep Practicing', tone: 'text-rose-700 bg-rose-50 border-rose-200', delta: `${latestNet - totalMyMarks} marks needed for NET` };
+
+        return (
+          <div className="space-y-5">
+            {/* Interactive Score vs Cutoff Readiness Box */}
+            <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">Compare Your Mock Score vs UGC NET LIS (Code 59) Cutoff</h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Paper 1 (100 marks) + Paper 2 LIS (200 marks) = 300 Marks · Zero negative marking.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {(Object.keys(NET_CATEGORY_META) as NetCategoryKey[]).map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => {
+                        setCutoffCategory(cat);
+                        logToolEvent('ugc-net-cutoff', 'calculate', `cat=${cat}`);
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors ${
+                        cutoffCategory === cat
+                          ? 'bg-blue-700 text-white border-blue-700'
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-blue-300'
+                      }`}
+                    >
+                      {NET_CATEGORY_META[cat].short}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
+                <div className="space-y-1.5">
+                  <label className="flex items-center justify-between text-xs font-semibold text-slate-700">
+                    <span>Paper 1 Score (out of 100)</span>
+                    <span className="font-mono text-blue-700">{myP1Marks} / 100</span>
+                  </label>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={2}
+                    value={myP1Marks}
+                    onChange={(e) => setMyP1Marks(Number(e.target.value))}
+                    className="w-full accent-blue-700"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="flex items-center justify-between text-xs font-semibold text-slate-700">
+                    <span>Paper 2 LIS Score (out of 200)</span>
+                    <span className="font-mono text-blue-700">{myP2Marks} / 200</span>
+                  </label>
+                  <input
+                    type="range"
+                    min={0}
+                    max={200}
+                    step={2}
+                    value={myP2Marks}
+                    onChange={(e) => setMyP2Marks(Number(e.target.value))}
+                    className="w-full accent-blue-700"
+                  />
+                </div>
+                <div className={`rounded-xl border p-3.5 ${verdict.tone}`}>
+                  <div className="flex items-baseline justify-between">
+                    <span className="text-lg font-extrabold font-mono">{totalMyMarks} / 300</span>
+                    <span className="text-xs font-mono font-bold">{myPct}%</span>
+                  </div>
+                  <div className="text-xs font-bold mt-1">{verdict.label}</div>
+                  <div className="text-[11px] opacity-85 mt-0.5">
+                    {NET_CATEGORY_META[cutoffCategory].label} ({latestCycle.cycle}): {verdict.delta}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Full Historical Category-Wise Cutoff Table */}
+            <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+              <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">
+                    UGC NET LIS (Code 59) Year-Wise Cutoff Reference ({NET_CATEGORY_META[cutoffCategory].label})
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Historical NTA marks out of 300 &amp; equivalent percentage across 8 cycles (2020–2024).
+                  </p>
+                </div>
+                <span className="text-[11px] font-mono text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full self-start sm:self-auto">
+                  Subject Code: 059
+                </span>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs sm:text-[13px]">
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                      <th className="px-4 py-3">Exam Cycle</th>
+                      <th className="px-4 py-3">JRF + Asst. Prof.</th>
+                      <th className="px-4 py-3">Assistant Professor (NET)</th>
+                      <th className="px-4 py-3">PhD Admission Only</th>
+                      <th className="px-4 py-3 hidden md:table-cell">Cycle Note</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {UGC_NET_LIS_CUTOFFS.map((row) => {
+                      const j = row.jrf[cutoffCategory];
+                      const n = row.assistantProfessor[cutoffCategory];
+                      const p = row.phdOnly?.[cutoffCategory];
+                      return (
+                        <tr key={row.cycle} className="hover:bg-slate-50/70">
+                          <td className="px-4 py-3 font-semibold text-slate-900 whitespace-nowrap">{row.cycle}</td>
+                          <td className="px-4 py-3 font-mono font-bold text-emerald-700 whitespace-nowrap">
+                            {j} / 300 <span className="text-[11px] font-normal text-slate-500">({((j / 300) * 100).toFixed(1)}%)</span>
+                          </td>
+                          <td className="px-4 py-3 font-mono font-bold text-blue-700 whitespace-nowrap">
+                            {n} / 300 <span className="text-[11px] font-normal text-slate-500">({((n / 300) * 100).toFixed(1)}%)</span>
+                          </td>
+                          <td className="px-4 py-3 font-mono text-slate-700 whitespace-nowrap">
+                            {p ? (
+                              <>
+                                {p} / 300 <span className="text-[11px] text-slate-500">({((p / 300) * 100).toFixed(1)}%)</span>
+                              </>
+                            ) : (
+                              <span className="text-slate-400">N/A (pre-2024)</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-xs text-slate-500 hidden md:table-cell">{row.note || '—'}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="px-4 sm:px-5 py-3 bg-slate-50 border-t border-slate-200 text-[11.5px] text-slate-600 leading-relaxed">
+                <strong>Safe Target Rule of Thumb:</strong> Aim for <strong>195+ / 300 (65%+)</strong> for General JRF and <strong>170+ / 300 (56.7%+)</strong> for General Assistant Professor. Reference benchmarks are compiled from historical NTA Code 59 notices; exact cutoffs vary slightly per shift normalization — always verify final official PDFs on <code className="font-mono">ugcnet.nta.ac.in</code>.
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      <EditorialReviewerStrip scopeLabel="DoPT age norms, 19 Indian Library Acts chronology, MARC 21 / DDC 23 tables & UGC NET LIS cutoffs" />
     </div>
   );
 };

@@ -58,7 +58,9 @@ const DoubtsHubView = lazyWithRetry(() => import('./components/user/DoubtsHubVie
 const LisResourcesPage = lazyWithRetry(() => import('./components/user/LisResourcesPage').then(m => ({ default: m.LisResourcesPage })));
 const LisJobsPage = lazyWithRetry(() => import('./components/user/LisJobsPage').then(m => ({ default: m.LisJobsPage })));
 const LisToolsPage = lazyWithRetry(() => import('./components/user/LisToolsPage').then(m => ({ default: m.LisToolsPage })));
+const PyqHubPage = lazyWithRetry(() => import('./components/user/PyqHubPage').then(m => ({ default: m.PyqHubPage })));
 import type { LisToolId } from './components/user/LisToolsPage';
+import { toast } from './utils/feedback';
 const AdminLockModal = lazyWithRetry(() => import('./components/admin/AdminLockModal').then(m => ({ default: m.AdminLockModal })));
 const EditProfileModal = lazyWithRetry(() => import('./components/auth/EditProfileModal').then(m => ({ default: m.EditProfileModal })));
 const LegalPolicyModal = lazyWithRetry(() => import('./components/common/LegalPolicyModal').then(m => ({ default: m.LegalPolicyModal })));
@@ -66,8 +68,10 @@ const LegalPolicyPage = lazyWithRetry(() => import('./components/common/LegalPol
 
 function MainAppContent() {
   const { isAdminAuthenticated, logoutAdmin, currentUser } = useAuth();
-  const [activeTab, setActiveTab] = useState<'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'jobs' | 'tools' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin'>('user');
+  const [activeTab, setActiveTab] = useState<'user' | 'pyq' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'jobs' | 'tools' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin'>('user');
   const [activeTool, setActiveTool] = useState<LisToolId>('experience-calculator');
+  const [activePyqSlug, setActivePyqSlug] = useState<string>('all');
+  const [isGuestDemoResult, setIsGuestDemoResult] = useState<boolean>(false);
   const [dashboardInitialTab, setDashboardInitialTab] = useState<'overview' | 'mistakes' | 'saved' | 'career' | 'interview'>('overview');
   const [dashboardInterviewPost, setDashboardInterviewPost] = useState<string | null>(null);
   const [quickSearchOpen, setQuickSearchOpen] = useState<boolean>(false);
@@ -241,8 +245,9 @@ function MainAppContent() {
     }
   };
 
-  const getPathForTab = (tab: 'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'jobs' | 'tools' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin') => {
+  const getPathForTab = (tab: 'user' | 'pyq' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'jobs' | 'tools' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin') => {
     switch (tab) {
+      case 'pyq': return '/pyq';
       case 'dashboard': return '/dashboard';
       case 'leaderboard': return '/rankings';
       case 'doubts': return '/doubts';
@@ -367,12 +372,23 @@ function MainAppContent() {
       setSelectedQuiz(null);
       return;
     }
+    if (pathname === '/pyq' || pathname.startsWith('/pyq/') || hash === '#/pyq' || hash.startsWith('#/pyq/')) {
+      setActiveTab('pyq');
+      const pyqMatch = pathname.match(/^\/pyq\/([^/]+)/) || hash.match(/^#\/pyq\/([^/]+)/);
+      setActivePyqSlug(pyqMatch && pyqMatch[1] ? decodeURIComponent(pyqMatch[1]) : 'all');
+      examPhaseRef.current = 'catalog';
+      setExamPhase('catalog');
+      setSelectedQuiz(null);
+      return;
+    }
     if (pathname === '/tools' || pathname.startsWith('/tools/') || hash === '#/tools' || hash.startsWith('#/tools/')) {
       setActiveTab('tools');
       if (pathname.includes('chrono-atlas') || hash.includes('chrono-atlas')) {
         setActiveTool('chrono-atlas');
       } else if (pathname.includes('marc-ddc') || hash.includes('marc-ddc')) {
         setActiveTool('marc-ddc-finder');
+      } else if (pathname.includes('ugc-net-cutoff') || hash.includes('ugc-net-cutoff')) {
+        setActiveTool('ugc-net-cutoff');
       } else {
         setActiveTool('experience-calculator');
       }
@@ -921,12 +937,18 @@ function MainAppContent() {
       document.title = 'LIS Books, UGC NET Syllabus & Study Guides | Evalnium';
     } else if (activeTab === 'jobs') {
       document.title = 'LIS Jobs, Librarian Vacancies, Traineeships & Conferences | Evalnium';
+    } else if (activeTab === 'pyq') {
+      document.title = activePyqSlug && activePyqSlug !== 'all'
+        ? `${activePyqSlug.toUpperCase()} LIS Previous Year Question Papers (PYQs) | Evalnium`
+        : 'Year-Wise LIS Previous Year Question Papers (2023–2026) | Evalnium';
     } else if (activeTab === 'tools') {
       document.title = activeTool === 'chrono-atlas'
         ? 'LIS Chrono Atlas & 19 Indian Public Library Acts Table | Evalnium'
         : activeTool === 'marc-ddc-finder'
           ? 'MARC 21 Fields, DDC 23rd Edition & Colon PMEST Finder | Evalnium'
-          : 'Indian Govt LIS Experience & DoPT Age-Relaxation Calculator | Evalnium';
+          : activeTool === 'ugc-net-cutoff'
+            ? 'UGC NET LIS (Code 59) Year-Wise Cutoff Marks & Trends | Evalnium'
+            : 'Indian Govt LIS Experience & DoPT Age-Relaxation Calculator | Evalnium';
     } else if (activeTab === 'about') {
       document.title = 'About Evalnium Assessment Portal | Evalnium';
     } else if (activeTab === 'terms') {
@@ -997,7 +1019,7 @@ function MainAppContent() {
   }, [examPhase, selectedQuiz, activeTab, activeTool]);
 
   const handleTabChange = (
-    tab: 'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'jobs' | 'tools' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin',
+    tab: 'user' | 'pyq' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'jobs' | 'tools' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin',
     skipUrlSync = false,
     options?: { scrollToTop?: boolean }
   ) => {
@@ -1086,6 +1108,26 @@ function MainAppContent() {
 
     // 3. Re-sync directly from MySQL (bypassing /api/bootstrap cache)
     await refreshDataFromMySQL({ bypassBootstrap: true });
+  };
+
+  const handleToggleGuestDemo = async (quiz: Quiz) => {
+    const nextDemo = !quiz.isGuestDemo;
+    setQuizzes(prev => prev.map(q => q.id === quiz.id ? { ...q, isGuestDemo: nextDemo } : q));
+    try {
+      const res = await fetch(`/api/admin/quizzes/${encodeURIComponent(quiz.id)}/guest-demo`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ isGuestDemo: nextDemo }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'Could not update Free Guest Demo toggle.');
+      toast.success(nextDemo ? `"${quiz.title}" is now an Open Free Demo Paper (no login required).` : `Disabled Free Demo mode for "${quiz.title}".`);
+      await refreshDataFromMySQL({ bypassBootstrap: true });
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to update guest demo status.');
+      setQuizzes(prev => prev.map(q => q.id === quiz.id ? { ...q, isGuestDemo: !nextDemo } : q));
+    }
   };
 
   const handleSaveAnnouncement = (ann: Announcement) => {
@@ -1226,6 +1268,45 @@ function MainAppContent() {
   };
 
   const handleFinishExam = async (clientResult: QuizAttemptResult): Promise<boolean> => {
+    // Guest Demo Mode (Admin-designated Free Open Demo Paper): server-grade without requiring login
+    if (!currentUser && selectedQuiz?.isGuestDemo) {
+      try {
+        const res = await fetch('/api/public/demo-grade', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            quizId: clientResult.quizId,
+            candidateName: clientResult.candidateName || 'Guest Aspirant',
+            userAnswers: clientResult.userAnswers,
+            timeSpentSeconds: clientResult.timeSpentSeconds,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success || !data.result) {
+          setPortalNotice(data.error || 'Unable to grade guest demo paper right now. Please sign in or retry.');
+          return false;
+        }
+        try {
+          localStorage.removeItem(`evalnium_live_exam_${candidateName || 'guest'}_${clientResult.quizId}`);
+          localStorage.removeItem(`evalnium_live_exam_guest_${clientResult.quizId}`);
+          localStorage.removeItem(`evalnium_live_exam_${clientResult.quizId}`);
+        } catch { }
+        if (Array.isArray(data.questions) && data.questions.length > 0) {
+          setSelectedQuiz((prev) => (prev && prev.id === selectedQuiz.id ? { ...prev, questions: data.questions } : prev));
+        }
+        setIsGuestDemoResult(true);
+        setLastResult(data.result);
+        examPhaseRef.current = 'results';
+        setExamPhase('results');
+        syncUrl(`/exam/${encodeURIComponent(selectedQuiz.slug || selectedQuiz.id)}`);
+        return true;
+      } catch {
+        setPortalNotice('Network error while grading demo paper. Please try submitting again.');
+        return false;
+      }
+    }
+
+    setIsGuestDemoResult(false);
     // Get the official server-graded score first. During non-practice exams the browser has no
     // answer key, so its own score is 0 and must never be shown to the candidate.
     const { result, synced, error } = await submitResultToServer(clientResult);
@@ -1392,6 +1473,7 @@ function MainAppContent() {
                 onSaveQuiz={handleSaveQuiz}
                 onDeleteQuiz={handleDeleteQuiz}
                 onTogglePublish={handleTogglePublish}
+                onToggleGuestDemo={handleToggleGuestDemo}
                 onSaveAnnouncement={handleSaveAnnouncement}
                 onDeleteAnnouncement={handleDeleteAnnouncement}
                 onLogout={handleAdminLogout}
@@ -1484,6 +1566,26 @@ function MainAppContent() {
             </div>
           )}
 
+          {visitedTabs.has('pyq') && (
+            <div className={activeTab === 'pyq' ? '' : 'hidden'}>
+              <PyqHubPage
+                quizzes={candidateVisibleQuizzes}
+                attemptsHistory={attemptsHistory}
+                initialSlug={activePyqSlug}
+                onSelectQuiz={handleSelectQuiz}
+                onSlugChange={(slug) => {
+                  setActivePyqSlug(slug);
+                  syncUrl(slug && slug !== 'all' ? `/pyq/${encodeURIComponent(slug)}` : '/pyq');
+                }}
+                onOpenCutoffTool={() => {
+                  setActiveTool('ugc-net-cutoff');
+                  setActiveTab('tools');
+                  syncUrl('/tools/ugc-net-cutoff');
+                }}
+              />
+            </div>
+          )}
+
           {visitedTabs.has('tools') && (
             <div className={activeTab === 'tools' ? '' : 'hidden'}>
               <LisToolsPage
@@ -1533,6 +1635,10 @@ function MainAppContent() {
                 catalogDisplaySettings={catalogDisplaySettings}
                 onSelectQuiz={handleSelectQuiz}
                 onRequireAuth={() => setShowAuthModal(true)}
+                onOpenPyqHub={() => {
+                  setActivePyqSlug('all');
+                  handleTabChange('pyq', false, { scrollToTop: true });
+                }}
               />
             </div>
           )}
@@ -1578,6 +1684,8 @@ function MainAppContent() {
               quiz={selectedQuiz}
               onRetake={handleRetakeExam}
               onGoHome={handleGoHome}
+              isGuestDemoResult={isGuestDemoResult}
+              onRequireAuth={() => setShowAuthModal(true)}
             />
           )}
         </Suspense>
@@ -1778,6 +1886,15 @@ function MainAppContent() {
                       className="hover:text-indigo-600 transition-colors cursor-pointer"
                     >
                       LIS Jobs &amp; Events
+                    </a>
+                  </li>
+                  <li>
+                    <a
+                      href="/pyq"
+                      onClick={(e) => { e.preventDefault(); setActivePyqSlug('all'); handleTabChange('pyq', false, { scrollToTop: true }); }}
+                      className="hover:text-indigo-600 transition-colors cursor-pointer"
+                    >
+                      Year-Wise PYQ Hub
                     </a>
                   </li>
                   <li>

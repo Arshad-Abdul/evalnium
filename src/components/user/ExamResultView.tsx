@@ -3,7 +3,7 @@ import type { QuizAttemptResult, Quiz, Question, UserAnswer } from '../../types/
 import { getStoredResults } from '../../utils/storage';
 import { translateToHindi } from '../../utils/translator';
 import { getItemPrefix, cleanItemText } from '../../utils/listFormat';
-import { Trophy, AlertCircle, RotateCcw, Home, HelpCircle, BookOpen, Languages, Target, UserCheck, Clock, CheckCircle2, XCircle, Award, Bookmark, MessageSquare, Share2, Flag, ImageDown } from 'lucide-react';
+import { Trophy, AlertCircle, RotateCcw, Home, HelpCircle, BookOpen, Languages, Target, UserCheck, Clock, CheckCircle2, XCircle, Award, Bookmark, MessageSquare, Share2, Flag, ImageDown, Printer, LogIn } from 'lucide-react';
 import { AudioPlayerButton } from '../common/AudioPlayerButton';
 import { FormattedQuestionStem } from '../common/FormattedQuestionStem';
 import { QuestionDiscussion } from '../exam/QuestionDiscussion';
@@ -104,6 +104,8 @@ interface ExamResultViewProps {
   onRetake: () => void;
   onGoHome: () => void;
   isPreview?: boolean;
+  isGuestDemoResult?: boolean;
+  onRequireAuth?: () => void;
 }
 
 export const ExamResultView: React.FC<ExamResultViewProps> = ({
@@ -112,6 +114,8 @@ export const ExamResultView: React.FC<ExamResultViewProps> = ({
   onRetake,
   onGoHome,
   isPreview = false,
+  isGuestDemoResult = false,
+  onRequireAuth,
 }) => {
   const { currentUser } = useAuth();
   const { isWindowBlurred } = useAntiPiracyGuard({
@@ -390,6 +394,30 @@ export const ExamResultView: React.FC<ExamResultViewProps> = ({
           </div>
         </div>
 
+        {/* Guest Demo CTA Banner */}
+        {isGuestDemoResult && !currentUser && (
+          <div className="p-3.5 sm:p-4 bg-blue-50 border border-blue-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <p className="text-xs sm:text-sm font-bold text-blue-950">
+                Guest Demo Completed — Your Score &amp; Full Answer Key Are Ready!
+              </p>
+              <p className="text-xs text-blue-800">
+                Sign in free to save future scorecards, auto-save mistakes to your Mistake Notebook, track your 365-day streak, and unlock AI Study Plans.
+              </p>
+            </div>
+            {onRequireAuth && (
+              <button
+                type="button"
+                onClick={onRequireAuth}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold shrink-0 cursor-pointer transition-colors"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                <span>Sign In Free</span>
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Unranked Practice Notice */}
         {quiz.quizType === 'unranked_practice' && (
           <div className="p-3 bg-teal-50 border border-teal-200/90 rounded-lg flex items-start space-x-2.5 text-teal-900">
@@ -543,6 +571,53 @@ export const ExamResultView: React.FC<ExamResultViewProps> = ({
                 <ImageDown className="w-3.5 h-3.5 text-blue-700" />
                 <span>Scorecard PNG</span>
               </button>
+              {!quiz.hideResultQuestions && (result.wrongAnswers > 0 || result.skippedQuestions > 0) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const wrongOrSkipped = quiz.questions.filter((q) => {
+                      const uAns = result.userAnswers[q.id];
+                      return !isQuestionCorrect(q, uAns);
+                    });
+                    if (wrongOrSkipped.length === 0) {
+                      toast.info('Zero wrong or skipped questions — nothing to revise!');
+                      return;
+                    }
+                    const esc = (s: string) =>
+                      String(s || '')
+                        .replace(/&/g, '&amp;')
+                        .replace(/</g, '&lt;')
+                        .replace(/>/g, '&gt;');
+                    const rowsHtml = wrongOrSkipped
+                      .map((q, idx) => {
+                        const uAns = result.userAnswers[q.id];
+                        const yourAns = uAns?.selectedOptionId || (uAns?.selectedOptionIds?.join(', ') || 'Skipped');
+                        const correctLetter = (q.correctOptionId || '').toUpperCase();
+                        const correctOpt = q.options.find((o) => o.id.toUpperCase() === correctLetter);
+                        const exp = q.explanationEnglish || q.explanation || '';
+                        return `<div style="border:1px solid #cbd5e1;border-radius:8px;padding:12px 14px;margin-bottom:12px;page-break-inside:avoid;">
+                          <div style="font-size:11px;font-weight:700;color:#1d4ed8;margin-bottom:4px;">Q${idx + 1} · Your Answer: ${esc(yourAns)} · Correct: (${esc(correctLetter)})</div>
+                          <div style="font-size:13.5px;font-weight:600;color:#0f172a;margin-bottom:6px;">${esc(q.questionEnglish || q.questionText)}</div>
+                          <div style="font-size:12.5px;color:#065f46;font-weight:600;">Correct Answer: (${esc(correctLetter)}) ${esc(correctOpt?.text || '')}</div>
+                          ${exp ? `<div style="font-size:12px;color:#334155;margin-top:6px;line-height:1.5;"><strong>Explanation:</strong> ${esc(exp)}</div>` : ''}
+                        </div>`;
+                      })
+                      .join('');
+                    const win = window.open('', '_blank', 'width=900,height=700');
+                    if (!win) {
+                      toast.warning('Please allow popups to print your revision sheet.');
+                      return;
+                    }
+                    win.document.write(`<!doctype html><html><head><title>Revision Sheet — ${esc(quiz.title)} | Evalnium</title><style>body{font-family:Inter,system-ui,sans-serif;max-width:820px;margin:0 auto;padding:24px;color:#0f172a} @media print{.no-print{display:none}}</style></head><body><div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #1d4ed8;padding-bottom:10px;margin-bottom:16px;"><div><div style="font-size:11px;font-weight:700;color:#1d4ed8;text-transform:uppercase;">Evalnium Wrong &amp; Skipped Revision Sheet</div><h1 style="font-size:18px;margin:4px 0 0;">${esc(quiz.title)}</h1><div style="font-size:12px;color:#475569;margin-top:2px;">Score: ${result.score}/${result.maxScore} (${result.percentage}%) · ${wrongOrSkipped.length} Questions to Revise</div></div><button class="no-print" onclick="window.print()" style="background:#1d4ed8;color:#fff;border:none;border-radius:6px;padding:8px 14px;font-weight:600;cursor:pointer;">Print / Save PDF</button></div>${rowsHtml}<footer style="margin-top:24px;padding-top:10px;border-top:1px solid #e2e8f0;font-size:11px;color:#64748b;text-align:center;">Prepared on https://evalnium.com — Free Library &amp; Information Science (LIS) CBT Mock Tests &amp; Jobs Portal</footer></body></html>`);
+                    win.document.close();
+                  }}
+                  className="px-3.5 py-2 rounded border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 font-semibold text-xs flex items-center space-x-1.5 transition-colors cursor-pointer"
+                  title="Open clean printable sheet of your wrong and skipped questions"
+                >
+                  <Printer className="w-3.5 h-3.5 text-slate-600" />
+                  <span>Print Wrong Qs</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {

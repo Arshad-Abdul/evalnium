@@ -29,8 +29,8 @@ const EditProfileModal = lazyWithRetry(() => import('./auth/EditProfileModal').t
 const AboutModal = lazyWithRetry(() => import('./common/AboutModal').then((m) => ({ default: m.AboutModal })));
 
 interface NavbarProps {
-  activeTab: 'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'jobs' | 'tools' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin';
-  setActiveTab: (tab: 'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'jobs' | 'tools' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin') => void;
+  activeTab: 'user' | 'pyq' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'jobs' | 'tools' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin';
+  setActiveTab: (tab: 'user' | 'pyq' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'jobs' | 'tools' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin') => void;
   isAdminAuthenticated: boolean;
   onAdminLogout: () => void;
   onCandidateLogout?: () => void;

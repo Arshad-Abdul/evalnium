@@ -37,14 +37,14 @@ export const QuizInstructionsModal: React.FC<QuizInstructionsModalProps> = ({
   }, []);
 
   const handlePrimaryAction = async () => {
-    if (!currentUser) {
+    if (!currentUser && !quiz.isGuestDemo) {
       onRequireAuth?.();
       return;
     }
     if (isStarting || isLockedBeforeStart || isContestEnded || isAttemptLimitReached) return;
     setIsStarting(true);
     try {
-      await Promise.resolve(onStartExam(currentUser?.name || candidateName || 'Candidate'));
+      await Promise.resolve(onStartExam(currentUser?.name || candidateName || 'Guest Aspirant'));
     } finally {
       setIsStarting(false);
     }
@@ -532,6 +532,22 @@ export const QuizInstructionsModal: React.FC<QuizInstructionsModalProps> = ({
                 <p className="text-[11px] text-slate-400 mt-0.5">Scorecard & Rank Saved</p>
               </div>
             </div>
+          ) : quiz.isGuestDemo ? (
+            <div className="p-3 sm:p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start sm:items-center gap-2.5 text-emerald-900 text-xs font-medium">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5 sm:mt-0" />
+                <span>
+                  <strong className="font-bold">Free Open Demo Paper (No Login Required):</strong> Start immediately as a Guest Aspirant. Sign in anytime to save scorecards, track Mistake Notebook &amp; unlock AI Study Plans.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => onRequireAuth?.()}
+                className="w-full sm:w-auto px-3.5 py-1.5 rounded-lg bg-white hover:bg-emerald-100/70 text-emerald-800 border border-emerald-300 font-semibold text-xs shrink-0 transition-colors cursor-pointer text-center"
+              >
+                Sign In Optional
+              </button>
+            </div>
           ) : (
             <div className="p-3 sm:p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 text-amber-800 text-xs font-semibold">
@@ -571,7 +587,7 @@ export const QuizInstructionsModal: React.FC<QuizInstructionsModalProps> = ({
           </button>
           <button
             type="button"
-            disabled={isStarting || (Boolean(currentUser) && (isLockedBeforeStart || isContestEnded || isAttemptLimitReached))}
+            disabled={isStarting || ((Boolean(currentUser) || Boolean(quiz.isGuestDemo)) && (isLockedBeforeStart || isContestEnded || isAttemptLimitReached))}
             onClick={handlePrimaryAction}
             className="flex-[2] min-h-[42px] py-2.5 px-3 sm:px-4 rounded-xl bg-blue-700 hover:bg-blue-800 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer text-center"
           >
@@ -580,10 +596,15 @@ export const QuizInstructionsModal: React.FC<QuizInstructionsModalProps> = ({
                 <Loader2 className="w-4 h-4 animate-spin shrink-0" />
                 <span>Loading Exam Paper...</span>
               </>
-            ) : !currentUser ? (
+            ) : !currentUser && !quiz.isGuestDemo ? (
               <>
                 <LogIn className="w-4 h-4 shrink-0" />
                 <span>Sign In to Start CBT</span>
+              </>
+            ) : !currentUser && quiz.isGuestDemo ? (
+              <>
+                <Play className="w-4 h-4 fill-white shrink-0" />
+                <span>Start Free Demo (No Login)</span>
               </>
             ) : isLockedBeforeStart ? (
               <>

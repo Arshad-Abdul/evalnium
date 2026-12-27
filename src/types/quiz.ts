@@ -59,6 +59,7 @@ export interface Quiz {
   questionCount?: number;
   questions: Question[];
   isPublished: boolean;
+  isGuestDemo?: boolean;
   createdAt: string;
   updatedAt: string;
   author?: string;

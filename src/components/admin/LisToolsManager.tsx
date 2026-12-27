@@ -18,6 +18,7 @@ interface ToolsConfig {
   enableExperienceCalculator: boolean;
   enableChronoAtlas: boolean;
   enableMarcDdcFinder: boolean;
+  enableUgcNetCutoff: boolean;
   noticeBanner: string;
   customMilestones: ChronoMilestone[];
 }
@@ -43,6 +44,7 @@ export const LisToolsManager: React.FC = () => {
     enableExperienceCalculator: true,
     enableChronoAtlas: true,
     enableMarcDdcFinder: true,
+    enableUgcNetCutoff: true,
     noticeBanner: '',
     customMilestones: [],
   });
@@ -217,6 +219,7 @@ export const LisToolsManager: React.FC = () => {
             { key: 'enableExperienceCalculator' as const, label: 'Experience & Age-Relaxation Calculator', desc: '7th CPC pay-level experience & DoPT age eligibility checker.' },
             { key: 'enableChronoAtlas' as const, label: 'LIS Chrono Atlas & 19 Acts Table', desc: 'Timeline, Indian Public Library Acts cess table & flash-quiz.' },
             { key: 'enableMarcDdcFinder' as const, label: 'MARC 21, DDC 23 & Colon PMEST Finder', desc: 'Searchable cataloguing & classification quick reference.' },
+            { key: 'enableUgcNetCutoff' as const, label: 'UGC NET LIS (Code 59) Cutoff Reference Table', desc: 'Historical JRF & Assistant Professor category-wise cutoff trends & score comparator.' },
           ].map((sw) => (
             <label key={sw.key} className="flex items-start justify-between gap-3 p-3 rounded-lg border border-slate-200 bg-slate-50/60 cursor-pointer">
               <div>

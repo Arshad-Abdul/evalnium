@@ -44,6 +44,7 @@ interface AdminDashboardProps {
   onSaveQuiz: (quiz: Quiz) => void;
   onDeleteQuiz: (id: string) => void;
   onTogglePublish: (quiz: Quiz) => void;
+  onToggleGuestDemo?: (quiz: Quiz) => void;
   onSaveAnnouncement?: (announcement: Announcement) => void;
   onDeleteAnnouncement?: (id: string) => void;
   onLogout?: () => void;
@@ -58,6 +59,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onSaveQuiz,
   onDeleteQuiz,
   onTogglePublish,
+  onToggleGuestDemo,
   onSaveAnnouncement = () => { },
   onDeleteAnnouncement = () => { },
   onLogout,
@@ -3143,6 +3145,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   >
                                     <Eye className="w-3.5 h-3.5 text-white" />
                                     <span>Publish</span>
+                                  </button>
+                                )}
+
+                                {/* Free Guest Demo Paper Toggle (No Login Wall) */}
+                                {onToggleGuestDemo && quiz.isPublished && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onToggleGuestDemo(quiz)}
+                                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border flex items-center gap-1 transition-all shadow-2xs cursor-pointer ${
+                                      quiz.isGuestDemo
+                                        ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
+                                        : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+                                    }`}
+                                    title={quiz.isGuestDemo ? 'Active Free Open Demo Paper (guests can attempt without login). Click to disable.' : 'Enable Free Open Demo mode so guests can try this full paper without login'}
+                                  >
+                                    <span>{quiz.isGuestDemo ? 'Free Demo: ON' : 'Set Free Demo'}</span>
                                   </button>
                                 )}
 

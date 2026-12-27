@@ -1211,6 +1211,7 @@ async function initDatabase(retryCount = 0) {
       `ALTER TABLE quizzes ADD COLUMN show_timer TINYINT(1) DEFAULT 1;`,
       `ALTER TABLE quizzes ADD COLUMN show_dates TINYINT(1) DEFAULT 1;`,
       `ALTER TABLE quizzes ADD COLUMN contest_end_behavior VARCHAR(30) DEFAULT 'allow_full_duration';`,
+      `ALTER TABLE quizzes ADD COLUMN is_guest_demo TINYINT(1) DEFAULT 0;`,
     ];
 
     for (const alterSql of columnsToAdd) {
@@ -1220,6 +1221,33 @@ async function initDatabase(retryCount = 0) {
         // Ignore column already exists errors
       }
     }
+
+    // One-time auto-seed: mark 1 flagship published practice paper as Free Guest Demo (Admin can toggle anytime)
+    try {
+      const [demoFlagRows] = await pool.query(
+        "SELECT setting_value FROM system_settings WHERE setting_key = 'guest_demo_seeded_v1' LIMIT 1"
+      );
+      if (!demoFlagRows || demoFlagRows.length === 0) {
+        const [[existingDemo]] = await pool.query('SELECT id FROM quizzes WHERE is_guest_demo = 1 LIMIT 1');
+        if (!existingDemo) {
+          const [[pickQuiz]] = await pool.query(
+            `SELECT id FROM quizzes
+             WHERE is_published = 1
+               AND COALESCE(quiz_type, 'practice') != 'live_contest'
+               AND (access_code IS NULL OR access_code = '')
+               AND (allowed_emails IS NULL OR allowed_emails = '')
+             ORDER BY (LOWER(title) LIKE '%ugc net%' AND LOWER(title) LIKE '%practice set%') DESC, created_at DESC
+             LIMIT 1`
+          );
+          if (pickQuiz?.id) {
+            await pool.query('UPDATE quizzes SET is_guest_demo = 1 WHERE id = ?', [pickQuiz.id]);
+          }
+        }
+        await pool.query(
+          "INSERT INTO system_settings (setting_key, setting_value) VALUES ('guest_demo_seeded_v1', '1') ON DUPLICATE KEY UPDATE setting_value = '1'"
+        );
+      }
+    } catch { }
 
     await pool.query(`
       CREATE TABLE IF NOT EXISTS questions (
@@ -4476,6 +4504,7 @@ app.get('/api/quizzes', async (req, res) => {
         scheduledStartDateTime: q.scheduled_start_datetime,
         scheduledEndDateTime: q.scheduled_end_datetime,
         isPublished: Boolean(q.is_published),
+        isGuestDemo: Boolean(q.is_guest_demo),
         createdAt: q.created_at,
         updatedAt: q.updated_at,
         author: q.author,
@@ -4789,23 +4818,23 @@ app.post('/api/quizzes', authenticateAdmin, async (req, res) => {
     // Insert or update quiz
     await connection.query(
       `INSERT INTO quizzes (
-        id, slug, title, description, topic, category, difficulty, time_limit_minutes, passing_percentage, negative_marks, quiz_type, scheduled_start_datetime, scheduled_end_datetime, is_published, created_at, updated_at, author,
+        id, slug, title, description, topic, category, difficulty, time_limit_minutes, passing_percentage, negative_marks, quiz_type, scheduled_start_datetime, scheduled_end_datetime, is_published, is_guest_demo, created_at, updated_at, author,
         enable_certificate, enable_anti_cheating, enable_camera_proctoring, timing_mode, sectional_config_json, question_time_limit_seconds, prevent_prev_section, prevent_early_next_section, prevent_prev_question, prevent_early_next_question,
         shuffle_questions, shuffle_options, enable_practice_mode, lock_option_on_select, default_language_mode, access_code, allowed_emails, question_view_mode, max_attempts, allow_manual_early_move, result_announcement_datetime, auto_email_results, max_tab_switches, prevent_question_copy, prevent_screenshot, enable_watermark, hide_result_questions,
         publish_at, custom_badge, badge_expires_at, show_badge, show_timer, show_dates, contest_end_behavior
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON DUPLICATE KEY UPDATE 
-        slug=?, title=?, description=?, topic=?, category=?, difficulty=?, time_limit_minutes=?, passing_percentage=?, negative_marks=?, quiz_type=?, scheduled_start_datetime=?, scheduled_end_datetime=?, is_published=?, updated_at=?,
+        slug=?, title=?, description=?, topic=?, category=?, difficulty=?, time_limit_minutes=?, passing_percentage=?, negative_marks=?, quiz_type=?, scheduled_start_datetime=?, scheduled_end_datetime=?, is_published=?, is_guest_demo=?, updated_at=?,
         enable_certificate=?, enable_anti_cheating=?, enable_camera_proctoring=?, timing_mode=?, sectional_config_json=?, question_time_limit_seconds=?, prevent_prev_section=?, prevent_early_next_section=?, prevent_prev_question=?, prevent_early_next_question=?,
         shuffle_questions=?, shuffle_options=?, enable_practice_mode=?, lock_option_on_select=?, default_language_mode=?, access_code=?, allowed_emails=?, question_view_mode=?, max_attempts=?, allow_manual_early_move=?, result_announcement_datetime=?, auto_email_results=?, max_tab_switches=?, prevent_question_copy=?, prevent_screenshot=?, enable_watermark=?, hide_result_questions=?,
         publish_at=?, custom_badge=?, badge_expires_at=?, show_badge=?, show_timer=?, show_dates=?, contest_end_behavior=?`,
       [
-        q.id, finalSlug, q.title, q.description, normalizedTopic, q.category || 'General', q.difficulty || 'Medium', q.timeLimitMinutes, q.passingPercentage, q.negativeMarks, q.quizType || 'practice', q.scheduledStartDateTime || null, q.scheduledEndDateTime || null, q.isPublished ? 1 : 0, q.createdAt, q.updatedAt, q.author || 'Admin',
+        q.id, finalSlug, q.title, q.description, normalizedTopic, q.category || 'General', q.difficulty || 'Medium', q.timeLimitMinutes, q.passingPercentage, q.negativeMarks, q.quizType || 'practice', q.scheduledStartDateTime || null, q.scheduledEndDateTime || null, q.isPublished ? 1 : 0, q.isGuestDemo ? 1 : 0, q.createdAt, q.updatedAt, q.author || 'Admin',
         q.enableCertificate !== false ? 1 : 0, q.enableAntiCheating ? 1 : 0, q.enableCameraProctoring ? 1 : 0, q.timingMode || 'quiz', JSON.stringify(q.sectionalConfig || []), q.questionTimeLimitSeconds || 60, q.preventPreviousSectionReturn ? 1 : 0, q.preventEarlyNextSection ? 1 : 0, q.preventPreviousQuestionReturn ? 1 : 0, q.preventEarlyNextQuestion ? 1 : 0,
         q.shuffleQuestions !== false ? 1 : 0, q.shuffleOptions !== false ? 1 : 0, q.enablePracticeMode ? 1 : 0, q.lockOptionOnSelect ? 1 : 0, q.defaultLanguageMode || 'en', q.accessCode || null, q.allowedEmails ? JSON.stringify(q.allowedEmails) : null, q.questionViewMode || 'both', q.maxAttempts || 0, q.allowManualEarlyMove ? 1 : 0, q.resultAnnouncementDateTime || null, q.autoEmailResults !== false ? 1 : 0, q.maxTabSwitches || 3, q.preventQuestionCopy !== false ? 1 : 0, q.preventScreenshot !== false ? 1 : 0, q.enableWatermark !== false ? 1 : 0, q.hideResultQuestions ? 1 : 0,
         q.publishAt || null, q.customBadge || null, q.badgeExpiresAt || null, q.showBadge !== false ? 1 : 0, q.showCountdown !== false ? 1 : 0, q.showDates !== false ? 1 : 0, q.contestEndBehavior === 'strict_cutoff' ? 'strict_cutoff' : 'allow_full_duration',
 
-        finalSlug, q.title, q.description, normalizedTopic, q.category || 'General', q.difficulty || 'Medium', q.timeLimitMinutes, q.passingPercentage, q.negativeMarks, q.quizType || 'practice', q.scheduledStartDateTime || null, q.scheduledEndDateTime || null, q.isPublished ? 1 : 0, q.updatedAt,
+        finalSlug, q.title, q.description, normalizedTopic, q.category || 'General', q.difficulty || 'Medium', q.timeLimitMinutes, q.passingPercentage, q.negativeMarks, q.quizType || 'practice', q.scheduledStartDateTime || null, q.scheduledEndDateTime || null, q.isPublished ? 1 : 0, q.isGuestDemo ? 1 : 0, q.updatedAt,
         q.enableCertificate !== false ? 1 : 0, q.enableAntiCheating ? 1 : 0, q.enableCameraProctoring ? 1 : 0, q.timingMode || 'quiz', JSON.stringify(q.sectionalConfig || []), q.questionTimeLimitSeconds || 60, q.preventPreviousSectionReturn ? 1 : 0, q.preventEarlyNextSection ? 1 : 0, q.preventPreviousQuestionReturn ? 1 : 0, q.preventEarlyNextQuestion ? 1 : 0,
         q.shuffleQuestions !== false ? 1 : 0, q.shuffleOptions !== false ? 1 : 0, q.enablePracticeMode ? 1 : 0, q.lockOptionOnSelect ? 1 : 0, q.defaultLanguageMode || 'en', q.accessCode || null, q.allowedEmails ? JSON.stringify(q.allowedEmails) : null, q.questionViewMode || 'both', q.maxAttempts || 0, q.allowManualEarlyMove ? 1 : 0, q.resultAnnouncementDateTime || null, q.autoEmailResults !== false ? 1 : 0, q.maxTabSwitches || 3, q.preventQuestionCopy !== false ? 1 : 0, q.preventScreenshot !== false ? 1 : 0, q.enableWatermark !== false ? 1 : 0, q.hideResultQuestions ? 1 : 0,
         q.publishAt || null, q.customBadge || null, q.badgeExpiresAt || null, q.showBadge !== false ? 1 : 0, q.showCountdown !== false ? 1 : 0, q.showDates !== false ? 1 : 0, q.contestEndBehavior === 'strict_cutoff' ? 'strict_cutoff' : 'allow_full_duration'
@@ -4962,6 +4991,130 @@ app.post('/api/quizzes', authenticateAdmin, async (req, res) => {
     if (connection) {
       connection.release();
     }
+  }
+});
+
+// Admin: 1-Click Toggle "Free Open Demo Paper" (No Login Wall) on any published quiz
+app.patch('/api/admin/quizzes/:id/guest-demo', authenticateAdmin, async (req, res) => {
+  try {
+    const quizId = String(req.params.id || '').trim().slice(0, 100);
+    const [[existing]] = await pool.query('SELECT id, title, is_guest_demo FROM quizzes WHERE id = ? LIMIT 1', [quizId]);
+    if (!existing) return res.status(404).json({ error: 'Quiz not found.' });
+    const nextVal = req.body?.isGuestDemo !== undefined ? (req.body.isGuestDemo ? 1 : 0) : (existing.is_guest_demo ? 0 : 1);
+    await pool.query('UPDATE quizzes SET is_guest_demo = ?, updated_at = ? WHERE id = ?', [nextVal, new Date().toISOString(), quizId]);
+    await recordAuditLog({
+      eventType: 'admin_action',
+      severity: 'info',
+      actorName: 'Admin',
+      actorRole: 'admin',
+      actionTitle: `${nextVal ? 'Enabled' : 'Disabled'} Free Guest Demo Mode: "${existing.title}"`,
+      detailsText: `Quiz ID: ${quizId} | is_guest_demo=${nextVal}`,
+      ipAddress: req.ip || '127.0.0.1',
+    });
+    return res.json({ success: true, quizId, isGuestDemo: Boolean(nextVal) });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+const guestDemoGradeLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 40,
+  message: 'Too many demo grading requests. Please wait a few minutes or sign in for unlimited tests.'
+});
+
+// Public Server-Side Grader STRICTLY for Admin-Designated Free Open Demo Papers (is_guest_demo = 1)
+app.post('/api/public/demo-grade', guestDemoGradeLimiter, async (req, res) => {
+  try {
+    const b = req.body || {};
+    const quizId = String(b.quizId || '').trim().slice(0, 120);
+    if (!quizId) return res.status(400).json({ error: 'quizId is required.' });
+
+    const [[quiz]] = await pool.query('SELECT * FROM quizzes WHERE (id = ? OR slug = ?) AND is_published = 1 AND is_guest_demo = 1 LIMIT 1', [quizId, quizId]);
+    if (!quiz) {
+      return res.status(403).json({ error: 'This paper is not enabled for Guest Demo mode. Please sign in to submit.' });
+    }
+
+    const [questionRows] = await pool.query('SELECT * FROM questions WHERE quiz_id = ? ORDER BY id ASC', [quiz.id]);
+    if (questionRows.length === 0) {
+      return res.status(400).json({ error: 'Demo paper has no questions.' });
+    }
+
+    const userAnswers = (b.userAnswers && typeof b.userAnswers === 'object') ? b.userAnswers : {};
+    const negativeMarks = Number(quiz.negative_marks || 0);
+    let calculatedScore = 0;
+    let calculatedCorrect = 0;
+    let calculatedWrong = 0;
+    let calculatedSkipped = 0;
+
+    for (const q of questionRows) {
+      const uAns = userAnswers[q.id] || null;
+      const isMSQ = q.question_type === 'multiple_select';
+      let isCorrect = false;
+      let isSkipped = false;
+
+      if (isMSQ) {
+        const rawSelected = Array.isArray(uAns?.selectedOptionIds) ? uAns.selectedOptionIds : [];
+        const selectedSet = new Set(rawSelected.map((v) => String(v).trim().toUpperCase()).filter(Boolean));
+        let rawCorrect = [];
+        try { rawCorrect = JSON.parse(q.correct_option_ids_json || '[]'); } catch { }
+        if (rawCorrect.length === 0 && q.correct_option_id) rawCorrect = [q.correct_option_id];
+        const correctSet = new Set(rawCorrect.map((v) => String(v).trim().toUpperCase()).filter(Boolean));
+        isSkipped = selectedSet.size === 0;
+        if (!isSkipped && correctSet.size > 0) {
+          isCorrect = selectedSet.size === correctSet.size && [...selectedSet].every((val) => correctSet.has(val));
+        }
+      } else {
+        const selected = uAns?.selectedOptionId || null;
+        isSkipped = selected === null || selected === undefined || selected === '';
+        if (!isSkipped) {
+          isCorrect = String(selected).trim().toUpperCase() === String(q.correct_option_id || '').trim().toUpperCase();
+        }
+      }
+
+      if (isSkipped) {
+        calculatedSkipped++;
+      } else if (isCorrect) {
+        calculatedCorrect++;
+        calculatedScore += Number(q.marks || 1);
+      } else {
+        calculatedWrong++;
+        if (negativeMarks > 0) calculatedScore -= negativeMarks;
+      }
+    }
+
+    const calculatedMaxScore = questionRows.reduce((acc, q) => acc + Number(q.marks || 1), 0);
+    const computedScore = Math.max(0, Math.round(calculatedScore * 100) / 100);
+    const computedPercentage = calculatedMaxScore > 0 ? Math.round((computedScore / calculatedMaxScore) * 100) : 0;
+    const passingCutoff = (quiz.passing_percentage !== null && quiz.passing_percentage !== undefined) ? Number(quiz.passing_percentage) : 60;
+    const computedPassed = passingCutoff <= 0 ? true : computedPercentage >= passingCutoff;
+
+    const fullQuestions = await loadQuizQuestions(quiz.id, { stripAnswers: false });
+
+    return res.json({
+      success: true,
+      isGuestDemoResult: true,
+      result: {
+        id: `demo_${Date.now()}`,
+        quizId: quiz.id,
+        quizTitle: quiz.title,
+        candidateName: String(b.candidateName || 'Guest Aspirant').trim().slice(0, 80),
+        topic: quiz.topic || 'Library and Information Science',
+        score: computedScore,
+        maxScore: calculatedMaxScore,
+        percentage: computedPercentage,
+        passed: computedPassed,
+        timeSpentSeconds: Math.max(0, parseInt(b.timeSpentSeconds, 10) || 0),
+        attemptedAt: new Date().toISOString(),
+        userAnswers,
+        correctAnswers: calculatedCorrect,
+        wrongAnswers: calculatedWrong,
+        skippedQuestions: calculatedSkipped,
+      },
+      questions: fullQuestions,
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
   }
 });
 
@@ -14233,6 +14386,7 @@ app.get('/api/bootstrap', async (req, res) => {
         scheduledStartDateTime: q.scheduled_start_datetime,
         scheduledEndDateTime: q.scheduled_end_datetime,
         isPublished: Boolean(q.is_published),
+        isGuestDemo: Boolean(q.is_guest_demo),
         createdAt: q.created_at,
         updatedAt: q.updated_at,
         author: q.author,
@@ -16209,6 +16363,7 @@ const DEFAULT_LIS_TOOLS_CONFIG = {
   enableExperienceCalculator: true,
   enableChronoAtlas: true,
   enableMarcDdcFinder: true,
+  enableUgcNetCutoff: true,
   noticeBanner: '',
   customMilestones: [],
 };
@@ -16227,6 +16382,7 @@ async function getLisToolsConfig() {
           merged.enableExperienceCalculator = parsed.enableExperienceCalculator !== false;
           merged.enableChronoAtlas = parsed.enableChronoAtlas !== false;
           merged.enableMarcDdcFinder = parsed.enableMarcDdcFinder !== false;
+          merged.enableUgcNetCutoff = parsed.enableUgcNetCutoff !== false;
           merged.noticeBanner = String(parsed.noticeBanner || '').trim().slice(0, 300);
           merged.customMilestones = Array.isArray(parsed.customMilestones) ? parsed.customMilestones.slice(0, 200) : [];
         }
@@ -16248,7 +16404,7 @@ app.get('/api/tools/config', async (_req, res) => {
 
 app.post('/api/tools/event', async (req, res) => {
   try {
-    const validTools = new Set(['experience-calculator', 'chrono-atlas', 'marc-ddc-finder']);
+    const validTools = new Set(['experience-calculator', 'chrono-atlas', 'marc-ddc-finder', 'ugc-net-cutoff']);
     const toolId = String(req.body?.toolId || '').trim();
     if (!validTools.has(toolId)) return res.json({ ok: false });
     const actionType = String(req.body?.actionType || 'view').trim().slice(0, 40);
@@ -16340,6 +16496,7 @@ app.put('/api/admin/tools/config', authenticateAdmin, async (req, res) => {
       enableExperienceCalculator: req.body.enableExperienceCalculator !== undefined ? Boolean(req.body.enableExperienceCalculator) : prev.enableExperienceCalculator,
       enableChronoAtlas: req.body.enableChronoAtlas !== undefined ? Boolean(req.body.enableChronoAtlas) : prev.enableChronoAtlas,
       enableMarcDdcFinder: req.body.enableMarcDdcFinder !== undefined ? Boolean(req.body.enableMarcDdcFinder) : prev.enableMarcDdcFinder,
+      enableUgcNetCutoff: req.body.enableUgcNetCutoff !== undefined ? Boolean(req.body.enableUgcNetCutoff) : prev.enableUgcNetCutoff,
       noticeBanner: String(req.body.noticeBanner ?? prev.noticeBanner ?? '').trim().slice(0, 300),
       customMilestones: sanitizedCustom,
     };
@@ -17762,6 +17919,235 @@ app.get('/api/admin/jobs/:id/insights', authenticateAdmin, async (req, res) => {
   }
 });
 
+// Helper: Match a published LIS Job against saved user_career_profiles + users
+async function findMatchingCandidatesForJob(job) {
+  const jobText = `${job.title || ''} ${job.qualification || ''} ${job.eligibility_details || ''} ${job.summary || ''}`.toLowerCase();
+  const jobState = String(job.state || '').trim().toLowerCase();
+  const isAllIndiaJob = !jobState || jobState === 'all india' || jobState === 'pan india';
+
+  const requiresPhd = /\bph\.?\s*d\b|doctorate/.test(jobText);
+  const requiresNet = /\bugc[\s-]*net\b|\bnet\/set\b|\bslet\b|assistant\s+(university\s+)?librarian/.test(jobText);
+  const acceptsMlis = /\bmlis\b|\bm\.?l\.?i\.?s\b|master.*library/.test(jobText);
+  const acceptsBlis = /\bblis\b|\bb\.?l\.?i\.?s\b|bachelor.*library/.test(jobText);
+  const acceptsDlis = /\bdlis\b|\bclis\b|diploma.*library/.test(jobText);
+
+  const [[profileRows], [userRows], [alreadySentRows]] = await Promise.all([
+    pool.query('SELECT user_email, profile_json FROM user_career_profiles'),
+    pool.query("SELECT email, name, target_exam FROM users WHERE email IS NOT NULL AND email != '' AND email NOT LIKE '%@evalnium.app'"),
+    pool.query("SELECT DISTINCT recipient_email FROM email_logs WHERE email_type = ? AND status = 'sent'", [`job_match:${job.id}`]),
+  ]);
+
+  const alreadySentSet = new Set(alreadySentRows.map((r) => String(r.recipient_email || '').toLowerCase().trim()));
+  const userNameMap = new Map();
+  for (const u of userRows) {
+    const em = String(u.email || '').toLowerCase().trim();
+    if (em) userNameMap.set(em, { name: u.name || 'Candidate', targetExam: u.target_exam || '' });
+  }
+
+  const matched = [];
+  for (const row of profileRows) {
+    const email = String(row.user_email || '').toLowerCase().trim();
+    if (!email || email.endsWith('@evalnium.app')) continue;
+    let p = {};
+    try { p = JSON.parse(row.profile_json || '{}'); } catch { p = {}; }
+
+    const pText = JSON.stringify(p).toLowerCase();
+    const qual = String(p.qualification || p.highestQualification || p.degree || '').toLowerCase();
+    const hasPhd = /ph\.?d|doctorate/.test(qual) || /ph\.?d|pursuing phd/.test(pText);
+    const hasMlis = /mlis|m\.?l\.?i\.?s|master/.test(qual) || hasPhd;
+    const hasBlis = /blis|b\.?l\.?i\.?s|bachelor/.test(qual) || hasMlis;
+    const hasDlis = /dlis|clis|diploma/.test(qual) || hasBlis;
+    const hasNet = Boolean(p.netQualified || p.ugcNet || /\bnet\b|\bjrf\b|\bset\b|\bslet\b/.test(pText));
+
+    const prefState = String(p.preferredLocation || p.preferredState || p.state || p.location || '').toLowerCase();
+    const stateMatch = isAllIndiaJob || !prefState || prefState.includes('all india') || prefState.includes('any') || (jobState && prefState.includes(jobState));
+
+    const reasons = [];
+    let qualOk = false;
+    if (requiresPhd) {
+      qualOk = hasPhd;
+      if (qualOk) reasons.push('PhD Match');
+    } else if (acceptsMlis && !acceptsBlis && !acceptsDlis) {
+      qualOk = hasMlis;
+      if (qualOk) reasons.push('MLIS+ Match');
+    } else if (acceptsBlis && !acceptsDlis) {
+      qualOk = hasBlis;
+      if (qualOk) reasons.push(hasMlis ? 'MLIS / BLIS Match' : 'BLIS Match');
+    } else if (acceptsDlis) {
+      qualOk = hasDlis;
+      if (qualOk) reasons.push('LIS Qualification Match');
+    } else {
+      // Open LIS vacancy where qualification wasn't strictly structured
+      qualOk = hasDlis || Boolean(qual);
+      if (qualOk) reasons.push('LIS Career Profile');
+    }
+
+    if (requiresNet && hasNet) {
+      reasons.push('UGC NET / SET');
+    } else if (requiresNet && !hasNet && !hasPhd) {
+      qualOk = false;
+    }
+
+    if (qualOk && stateMatch) {
+      reasons.push(isAllIndiaJob ? 'All India' : (job.state || 'State Match'));
+      const meta = userNameMap.get(email) || { name: p.fullName || p.name || 'Candidate', targetExam: '' };
+      matched.push({
+        email,
+        name: meta.name,
+        qualification: p.qualification || p.highestQualification || p.degree || 'Saved Profile',
+        reasons,
+        alreadySent: alreadySentSet.has(email),
+      });
+    }
+  }
+
+  return {
+    totalProfilesChecked: profileRows.length,
+    totalUsersCount: userRows.length,
+    alreadySentCount: matched.filter((m) => m.alreadySent).length,
+    eligiblePendingCount: matched.filter((m) => !m.alreadySent).length,
+    matched,
+    criteria: {
+      state: job.state || 'All India',
+      requiresPhd,
+      requiresNet,
+      acceptsMlis,
+      acceptsBlis,
+      acceptsDlis,
+    },
+  };
+}
+
+// Admin: Preview Matching Candidates for a Job (Profile-Based Matching Alert)
+app.get('/api/admin/jobs/:id/matching-candidates', authenticateAdmin, async (req, res) => {
+  try {
+    const jobId = String(req.params.id || '').trim().slice(0, 100);
+    const [[job]] = await pool.query('SELECT * FROM lis_jobs WHERE id = ? LIMIT 1', [jobId]);
+    if (!job) return res.status(404).json({ error: 'Job not found.' });
+
+    const data = await findMatchingCandidatesForJob(job);
+    return res.json({
+      success: true,
+      job: {
+        id: job.id,
+        slug: job.slug,
+        title: job.title,
+        organization: job.organization,
+        state: job.state,
+        qualification: job.qualification,
+        lastDate: job.last_date,
+      },
+      ...data,
+      sample: data.matched.slice(0, 50),
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Admin: Send 1-Click Profile-Matching Job Alert Email Blast (Safe Batch + Duplicate Protection)
+app.post('/api/admin/jobs/:id/send-match-alert', authenticateAdmin, async (req, res) => {
+  try {
+    const jobId = String(req.params.id || '').trim().slice(0, 100);
+    const [[job]] = await pool.query('SELECT * FROM lis_jobs WHERE id = ? LIMIT 1', [jobId]);
+    if (!job) return res.status(404).json({ error: 'Job not found.' });
+
+    const maxRecipients = Math.min(50, Math.max(1, parseInt(req.body?.maxRecipients, 10) || 40));
+    const customIntro = String(req.body?.customIntro || '').trim().slice(0, 400);
+    const includeAllIfZero = Boolean(req.body?.includeAllRegisteredFallback);
+
+    const matchData = await findMatchingCandidatesForJob(job);
+    let targets = matchData.matched.filter((m) => !m.alreadySent);
+
+    if (targets.length === 0 && includeAllIfZero) {
+      const [alreadySentRows] = await pool.query(
+        "SELECT DISTINCT recipient_email FROM email_logs WHERE email_type = ? AND status = 'sent'",
+        [`job_match:${job.id}`]
+      );
+      const sentSet = new Set(alreadySentRows.map((r) => String(r.recipient_email || '').toLowerCase().trim()));
+      const [uRows] = await pool.query(
+        "SELECT DISTINCT email, name FROM users WHERE email IS NOT NULL AND email != '' AND email NOT LIKE '%@evalnium.app' LIMIT ?",
+        [maxRecipients * 2]
+      );
+      targets = uRows
+        .map((u) => ({ email: String(u.email).toLowerCase().trim(), name: u.name || 'Candidate', reasons: ['Registered LIS Aspirant'] }))
+        .filter((u) => !sentSet.has(u.email));
+    }
+
+    targets = targets.slice(0, maxRecipients);
+    if (targets.length === 0) {
+      return res.json({ success: true, sent: 0, failed: 0, skipped: matchData.alreadySentCount, message: 'No new unsent matching candidates found for this job.' });
+    }
+
+    const jobUrl = `/jobs/${encodeURIComponent(job.slug || job.id)}`;
+    const subject = `Matching LIS Vacancy: ${job.title} — ${job.organization}`;
+    const preheader = `${job.location || job.state || 'India'}${job.last_date ? ` · Last Date: ${job.last_date}` : ''} · Check your AI eligibility on Evalnium`;
+    const bodyText =
+      customIntro ||
+      `Hello {{candidate_name}},\n\nA verified Library & Information Science opening matching your saved career profile is now live on Evalnium. Review the eligibility clauses, official PDF notification, and try a post-specific AI Mock Interview.`;
+
+    let sent = 0;
+    let failed = 0;
+
+    for (const cand of targets) {
+      try {
+        await sendTemplatedEmail({
+          to: cand.email,
+          templateId: 'general_announcement',
+          templateData: { candidate_name: cand.name || 'Candidate' },
+          overrideSubject: subject,
+          overridePreheader: preheader,
+          overrideHeading: `${job.title} — ${job.organization}`,
+          overrideBody: bodyText,
+          overrideCtaText: 'View Notification & Check AI Eligibility',
+          overrideCtaUrl: jobUrl,
+          richBlocks: {
+            jobs: [
+              {
+                title: job.title,
+                organization: job.organization,
+                location: job.location || job.state || 'India',
+                last_date: job.last_date || '',
+                slug: job.slug || job.id,
+                pay_scale: job.pay_scale || '',
+                qualification: job.qualification || '',
+              },
+            ],
+          },
+          logTypeOverride: `job_match:${job.id}`,
+        });
+        sent++;
+        if (targets.length > 1) {
+          await new Promise((r) => setTimeout(r, 400));
+        }
+      } catch (err) {
+        failed++;
+        console.error(`[JOB MATCH ALERT] Failed for ${cand.email}:`, err.message);
+      }
+    }
+
+    await recordAuditLog({
+      eventType: 'admin_action',
+      severity: 'info',
+      actorName: 'Admin',
+      actorRole: 'admin',
+      actionTitle: `Profile-Matching Job Alert Sent: "${job.title}"`,
+      detailsText: `Sent: ${sent}, Failed: ${failed}, Already Sent Skipped: ${matchData.alreadySentCount}, FallbackAll: ${includeAllIfZero}`,
+      ipAddress: req.ip || '127.0.0.1',
+    });
+
+    return res.json({
+      success: true,
+      sent,
+      failed,
+      skipped: matchData.alreadySentCount,
+      totalMatched: matchData.matched.length,
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 // Admin: Create new job / notification / conference
 app.post('/api/admin/jobs', authenticateAdmin, async (req, res) => {
   try {
@@ -18100,6 +18486,8 @@ app.get('/llms.txt', async (req, res, next) => {
       `- [Indian Govt LIS Experience & DoPT Age-Relaxation Calculator](https://evalnium.com/tools/experience-calculator) — Multi-spell overlap-deducted service calculator & 7th CPC pay-level breakdown\n` +
       `- [Interactive LIS Chrono Atlas & 19 Indian Public Library Acts Table](https://evalnium.com/tools/chrono-atlas) — UGC NET chronology timeline, cess comparison table & self-quiz\n` +
       `- [MARC 21 Fields & DDC 23rd Edition Reference Finder](https://evalnium.com/tools/marc-ddc-finder) — Searchable MARC 21 tags (001–856), DDC 000–999 + 6 Auxiliary Tables & Colon PMEST guide\n` +
+      `- [UGC NET LIS (Code 59) Year-Wise Cutoff Reference Table](https://evalnium.com/tools/ugc-net-cutoff) — Category-wise JRF & Assistant Professor historical cutoff trends + score comparator\n` +
+      `- [Year-Wise LIS Previous Year Question (PYQ) Papers Hub](https://evalnium.com/pyq) — 2026, 2025, 2024 & 2023 UGC NET LIS & Library Assistant solved CBT papers\n` +
       `- [RSS Feed — Latest LIS Jobs & Admit Cards](https://evalnium.com/jobs/rss.xml)\n` +
       `- [RSS Feed — Latest Free LIS CBT Mock Tests](https://evalnium.com/exams/rss.xml)\n` +
       `- [MLIS Librarian Jobs in India](https://evalnium.com/jobs/qualification/mlis) · [BLIS Jobs](https://evalnium.com/jobs/qualification/blis) · [UGC NET LIS Jobs](https://evalnium.com/jobs/qualification/ugc-net) · [Delhi LIS Jobs](https://evalnium.com/jobs/state/delhi)`
@@ -18178,7 +18566,7 @@ const SEO_JOB_QUALIFICATIONS = [
 
 app.get([
   '/', '/exams', '/rankings', '/doubts', '/about', '/resources', '/books', '/jobs',
-  '/tools', '/tools/experience-calculator', '/tools/chrono-atlas', '/tools/marc-ddc-finder',
+  '/tools', '/tools/experience-calculator', '/tools/chrono-atlas', '/tools/marc-ddc-finder', '/tools/ugc-net-cutoff',
   '/terms', '/privacy'
 ], async (req, res, next) => {
   try {
@@ -18234,6 +18622,10 @@ app.get([
       '/tools/marc-ddc-finder': {
         title: 'MARC 21 Tags, DDC 23rd Edition Classes & Colon PMEST Quick Reference Finder | Evalnium',
         description: 'Instant searchable reference for MARC 21 bibliographic tags (001–856), RDA 336/337/338, DDC 23rd Edition 000–999 classes & 6 Auxiliary Tables, and Colon Classification PMEST indicator digits.'
+      },
+      '/tools/ugc-net-cutoff': {
+        title: 'UGC NET LIS (Code 59) Year-Wise Cutoff Marks & Trends (JRF & Assistant Professor) | Evalnium',
+        description: 'Category-wise UGC NET Library & Information Science (Code 59) historical JRF and Assistant Professor cutoff marks (UR, EWS, OBC-NCL, SC, ST, PwBD) across 2020–2025 cycles with mock score comparator.'
       },
       '/terms': {
         title: 'Terms & Conditions | Evalnium Assessment Portal',
@@ -18382,6 +18774,7 @@ app.get([
             <li><a href="https://evalnium.com/tools/experience-calculator"><strong>Indian Govt LIS Experience &amp; DoPT Age-Relaxation Calculator</strong></a> — Multi-spell overlap-deducted service calculator by 7th CPC Pay Level (Trainee, Level 2–14, Academic Level 10–12) plus DoPT category age-relaxation check (UR, EWS, OBC-NCL +3 yrs, SC/ST +5 yrs, PwBD +10/+13/+15 yrs, Central Govt +5 yrs) for IIT, NIT, KVS, NVS, DSSSB &amp; Central University Librarian recruitment.</li>
             <li><a href="https://evalnium.com/tools/chrono-atlas"><strong>Interactive LIS Chrono Atlas &amp; 19 Indian Public Library Acts Table</strong></a> — Chronological table of all 19 Indian State/UT Public Library Acts (Madras 1948, Andhra Pradesh 1960, Karnataka 1965, Maharashtra 1967, West Bengal 1979, Manipur 1988, Kerala 1989, Haryana 1989, Mizoram 1993, Goa 1993, Gujarat 2001, Odisha 2001, Uttarakhand 2005, Rajasthan 2006, Uttar Pradesh 2006, Lakshadweep 2007, Bihar 2008, Chhattisgarh 2008, Arunachal Pradesh 2009) with Library Cess comparison, S.R. Ranganathan milestones, Classification/Cataloguing editions, Associations &amp; free UGC NET chronology drill.</li>
             <li><a href="https://evalnium.com/tools/marc-ddc-finder"><strong>MARC 21 Fields, DDC 23rd Edition &amp; Colon PMEST Finder</strong></a> — Searchable MARC 21 bibliographic tags (001, 008, 020 ISBN, 022 ISSN, 082 DDC, 100 Main Entry, 245 Title Statement, 260/264 Imprint, 300 Physical Description, 336/337/338 RDA Content/Media/Carrier, 650 Subject, 856 Electronic URL), complete DDC 23rd Edition Main Classes (000–999) + LIS 020–028 + 6 Auxiliary Tables (noting Table 7 discontinued in DDC 22), and Colon Classification PMEST indicator digits ( , ; : . ' ).</li>
+            <li><a href="https://evalnium.com/tools/ugc-net-cutoff"><strong>UGC NET LIS (Code 59) Year-Wise Cutoff Reference Table</strong></a> — Historical NTA category-wise JRF &amp; Assistant Professor cutoff benchmarks (UR, EWS, OBC-NCL, SC, ST, PwBD) from 2020 to 2025 cycles plus an instant Mock Score vs Cutoff readiness calculator.</li>
           </ul>
           <h3>Quick Reference: 6 Indian States with Library Cess Provision</h3>
           <p>Out of 19 Indian State/UT Public Library Acts, only 6 states explicitly provide for a Library Cess: <strong>Tamil Nadu (Madras 1948)</strong>, <strong>Andhra Pradesh (1960)</strong>, <strong>Karnataka (1965)</strong>, <strong>Kerala (1989)</strong>, <strong>Haryana (1989)</strong>, and <strong>Goa (1993, excise surcharge)</strong>. Maharashtra (1967) was the first state act enacted without a library cess.</p>
@@ -18917,6 +19310,13 @@ const TOPIC_PAGE_STYLES = `
   .chip:hover{border-color:#1d4ed8;color:#1d4ed8;text-decoration:none}
   .cnt{font-size:11.5px;font-family:ui-monospace,monospace;background:#f1f5f9;color:#475569;padding:2px 7px;border-radius:999px}
   .search-box{width:100%;max-width:420px;padding:10px 14px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px;margin:14px 0 18px;background:#fff;box-sizing:border-box}
+  .lang-bar{display:inline-flex;gap:4px;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:8px;padding:3px;margin-top:12px}
+  .lang-btn{border:none;background:transparent;color:#475569;font-size:12.5px;font-weight:600;padding:5px 10px;border-radius:6px;cursor:pointer}
+  .lang-btn.active{background:#1d4ed8;color:#fff}
+  .q-hi{font-size:14.5px;color:#334155;margin:6px 0 12px;padding-top:8px;border-top:1px dashed #e2e8f0;line-height:1.6}
+  .hi-tag{display:inline-block;font-size:10.5px;font-weight:700;background:#fef3c7;color:#92400e;border:1px solid #fde68a;padding:1px 6px;border-radius:4px;margin-right:6px;vertical-align:middle}
+  body[data-lang="en"] .only-hi{display:none}
+  body[data-lang="hi"] .only-en{display:none}
   @media(max-width:640px){h1{font-size:20px}.q-card{padding:14px}}
 `;
 
@@ -18962,7 +19362,7 @@ app.get('/topics/:slug', async (req, res, next) => {
     const likeTerm = `%${matched.label}%`;
     const [qRows] = await pool.query(
       `SELECT q.id, q.question_english, q.question_text, q.question_hindi, q.correct_option_id,
-              q.explanation_english, q.explanation, q.subtopic_tags, z.title AS quiz_title, z.slug AS quiz_slug
+              q.explanation_english, q.explanation, q.explanation_hindi, q.subtopic_tags, z.title AS quiz_title, z.slug AS quiz_slug
        FROM questions q
        INNER JOIN quizzes z ON z.id = q.quiz_id
        WHERE z.is_published = 1
@@ -18985,9 +19385,11 @@ app.get('/topics/:slug', async (req, res, next) => {
       }
     }
 
+    const hindiCount = qRows.filter((q) => String(q.question_hindi || '').trim().length > 4).length;
     const canonical = `https://evalnium.com/topics/${encodeURIComponent(matched.slug)}`;
-    const title = `${matched.label} MCQs with Answers & Explanations (${matched.count} PYQs) | Evalnium LIS`;
-    const desc = `Practice ${matched.count} verified ${matched.label} multiple-choice questions with answers and detailed explanations for UGC NET Library & Information Science (Code 59), KVS/NVS/DSSSB Librarian, and State SET exams.`;
+    const title = `${matched.label} MCQs with Answers (English & Hindi · ${matched.count} PYQs) | Evalnium LIS`;
+    const desc = `Practice ${matched.count} verified ${matched.label} multiple-choice questions with answers & explanations in English and Hindi (पुस्तकालय विज्ञान MCQ हिंदी में) for UGC NET LIS (Code 59), KVS/NVS/DSSSB Librarian & State SET.`;
+    const hindiIntro = `पुस्तकालय एवं सूचना विज्ञान (LIS) — ${matched.label} के ${matched.count} महत्वपूर्ण वस्तुनिष्ठ प्रश्न (MCQ) एवं व्याख्या सहित उत्तर: UGC NET पेपर-2 (Code 59), KVS, NVS, DSSSB, बिहार व राजस्थान लाइब्रेरियन परीक्षा के लिए।`;
     const related = idx.items.filter((x) => x.slug !== matched.slug).slice(0, 12);
     const uniqueQuizzes = Array.from(new Map(qRows.filter((q) => q.quiz_title).map((q) => [q.quiz_slug || q.quiz_title, { title: q.quiz_title, slug: q.quiz_slug }])).values()).slice(0, 5);
 
@@ -18996,7 +19398,7 @@ app.get('/topics/:slug', async (req, res, next) => {
       '@graph': [
         {
           '@type': 'Quiz',
-          'name': `${matched.label} MCQs & PYQs`,
+          'name': `${matched.label} MCQs & PYQs (Bilingual EN/HI)`,
           'description': desc,
           'url': canonical,
           'isAccessibleForFree': true,
@@ -19007,20 +19409,30 @@ app.get('/topics/:slug', async (req, res, next) => {
         },
         {
           '@type': 'FAQPage',
-          'mainEntity': qRows.slice(0, 5).map((q) => {
-            const opts = optMap.get(q.id) || [];
-            const correctOpt = opts.find((o) => String(o.option_letter).toUpperCase() === String(q.correct_option_id || '').toUpperCase());
-            const ansText = correctOpt ? `(${correctOpt.option_letter}) ${correctOpt.option_text}` : String(q.correct_option_id || 'See explanation');
-            const exp = String(q.explanation_english || q.explanation || '').trim();
-            return {
+          'mainEntity': [
+            ...qRows.slice(0, 5).map((q) => {
+              const opts = optMap.get(q.id) || [];
+              const correctOpt = opts.find((o) => String(o.option_letter).toUpperCase() === String(q.correct_option_id || '').toUpperCase());
+              const ansText = correctOpt ? `(${correctOpt.option_letter}) ${correctOpt.option_text}` : String(q.correct_option_id || 'See explanation');
+              const exp = String(q.explanation_english || q.explanation || '').trim();
+              return {
+                '@type': 'Question',
+                'name': String(q.question_english || q.question_text || '').slice(0, 300),
+                'acceptedAnswer': {
+                  '@type': 'Answer',
+                  'text': exp ? `Correct Answer: ${ansText}. ${exp.slice(0, 600)}` : `Correct Answer: ${ansText}.`
+                }
+              };
+            }),
+            {
               '@type': 'Question',
-              'name': String(q.question_english || q.question_text || '').slice(0, 300),
+              'name': `${matched.label} पुस्तकालय विज्ञान (LIS) के महत्वपूर्ण प्रश्न हिंदी और अंग्रेजी में कहाँ से अभ्यास करें?`,
               'acceptedAnswer': {
                 '@type': 'Answer',
-                'text': exp ? `Correct Answer: ${ansText}. ${exp.slice(0, 600)}` : `Correct Answer: ${ansText}.`
+                'text': `Evalnium पर ${matched.label} के ${matched.count} प्रामाणिक पिछले वर्षों के प्रश्न (PYQs) और व्याख्या सहित उत्तर बिल्कुल मुफ्त (EN/HI द्विभाषी CBT मोड में) उपलब्ध हैं।`
               }
-            };
-          })
+            }
+          ]
         },
         {
           '@type': 'BreadcrumbList',
@@ -19039,15 +19451,150 @@ app.get('/topics/:slug', async (req, res, next) => {
       const correctLetter = String(q.correct_option_id || '').trim().toUpperCase();
       const correctOpt = opts.find((o) => String(o.option_letter).toUpperCase() === correctLetter);
       const exp = String(q.explanation_english || q.explanation || '').trim();
-      return `<article class="q-card"><div class="q-num">Question ${i + 1} · ${escapeHtmlMeta(q.quiz_title || 'LIS PYQ Bank')}</div><p class="q-stem">${escapeHtmlMeta(q.question_english || q.question_text || '')}</p>${opts.length ? `<ul class="opts">${opts.map((o) => `<li><strong>(${escapeHtmlMeta(o.option_letter)})</strong> ${escapeHtmlMeta(o.option_text)}</li>`).join('')}</ul>` : ''}<details><summary>View Correct Answer &amp; Explanation</summary><div class="ans-box"><strong>Answer: (${escapeHtmlMeta(correctLetter)})</strong> ${correctOpt ? escapeHtmlMeta(correctOpt.option_text) : ''}${exp ? `<p style="margin:6px 0 0;color:#1e293b">${escapeHtmlMeta(exp)}</p>` : ''}</div></details></article>`;
+      const qHi = String(q.question_hindi || '').trim();
+      const expHi = String(q.explanation_hindi || '').trim();
+      return `<article class="q-card"><div class="q-num">Question ${i + 1} · ${escapeHtmlMeta(q.quiz_title || 'LIS PYQ Bank')}</div><p class="q-stem${qHi ? ' only-en' : ''}">${escapeHtmlMeta(q.question_english || q.question_text || '')}</p>${qHi ? `<p class="q-hi only-hi" lang="hi"><span class="hi-tag">हिन्दी</span>${escapeHtmlMeta(qHi)}</p>` : ''}${opts.length ? `<ul class="opts">${opts.map((o) => `<li><strong>(${escapeHtmlMeta(o.option_letter)})</strong> ${escapeHtmlMeta(o.option_text)}</li>`).join('')}</ul>` : ''}<details><summary>View Correct Answer &amp; Explanation / सही उत्तर और व्याख्या देखें</summary><div class="ans-box"><strong>Answer: (${escapeHtmlMeta(correctLetter)})</strong> ${correctOpt ? escapeHtmlMeta(correctOpt.option_text) : ''}${exp ? `<p class="${expHi ? 'only-en' : ''}" style="margin:6px 0 0;color:#1e293b">${escapeHtmlMeta(exp)}</p>` : ''}${expHi ? `<p class="only-hi" lang="hi" style="margin:6px 0 0;color:#1e293b"><span class="hi-tag">हिन्दी व्याख्या</span>${escapeHtmlMeta(expHi)}</p>` : ''}</div></details></article>`;
     }).join('');
 
-    const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtmlMeta(title)}</title><meta name="description" content="${escapeHtmlMeta(desc)}"><link rel="canonical" href="${canonical}"><meta name="robots" content="index, follow"><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"><script type="application/ld+json">${JSON.stringify(jsonLd)}</script><style>${TOPIC_PAGE_STYLES}</style></head><body><header class="topbar"><div class="topbar-in"><a href="https://evalnium.com/" class="brand">Evalnium</a><nav class="nav"><a href="https://evalnium.com/exams">Mock Tests</a><a href="https://evalnium.com/topics" style="color:#1d4ed8">LIS Topics</a><a href="https://evalnium.com/tools">LIS Tools</a><a href="https://evalnium.com/jobs">LIS Jobs</a><a href="https://evalnium.com/resources">Syllabus &amp; Books</a><a href="https://evalnium.com/doubts">Doubts</a></nav></div></header><main class="wrap"><div class="crumb"><a href="https://evalnium.com/">Home</a> › <a href="https://evalnium.com/topics">LIS Topic MCQs</a> › ${escapeHtmlMeta(matched.label)}</div><div class="masthead"><h1>${escapeHtmlMeta(matched.label)} — Important MCQs &amp; Solved PYQs (${matched.count} Qs)</h1><p class="lead">${escapeHtmlMeta(desc)}</p></div><div class="cta-bar"><div><strong style="font-size:14.5px;display:block;margin-bottom:2px">Practice ${escapeHtmlMeta(matched.label)} in Timed NTA CBT Mode</strong><span style="font-size:12.5px;color:#475569">Auto-tracked Mistake Notebook, Bilingual EN/HI &amp; AI Weakness Diagnosis — 100% Free</span></div><a class="btn" href="https://evalnium.com/exams?topic=${encodeURIComponent(matched.label)}">Start Free CBT Practice →</a></div>${qHtml}${uniqueQuizzes.length ? `<section style="margin-top:24px"><h2 style="font-size:17px;margin:0 0 10px">Full Mock Tests Featuring ${escapeHtmlMeta(matched.label)}</h2><div class="grid">${uniqueQuizzes.map((qz) => `<a class="chip" href="https://evalnium.com/exam/${encodeURIComponent(qz.slug || '')}"><span>${escapeHtmlMeta(qz.title)}</span><span class="cnt">CBT →</span></a>`).join('')}</div></section>` : ''}<section style="margin-top:28px"><h2 style="font-size:17px;margin:0 0 10px">Explore More High-Weightage LIS Topics</h2><div class="grid">${related.map((it) => `<a class="chip" href="https://evalnium.com/topics/${encodeURIComponent(it.slug)}"><span>${escapeHtmlMeta(it.label)}</span><span class="cnt">${it.count} Qs</span></a>`).join('')}</div></section>${EEAT_REVIEWER_HTML_BOX}</main></body></html>`;
+    const langToggleHtml = `<div class="lang-bar" role="group" aria-label="Language view"><button type="button" class="lang-btn active" onclick="setTopicLang('both',this)">EN + हिन्दी (Bilingual)</button><button type="button" class="lang-btn" onclick="setTopicLang('en',this)">English Only</button>${hindiCount > 0 ? `<button type="button" class="lang-btn" onclick="setTopicLang('hi',this)">हिन्दी (${hindiCount})</button>` : ''}</div>`;
+    const langScript = `<script>function setTopicLang(m,b){document.body.setAttribute('data-lang',m);document.querySelectorAll('.lang-btn').forEach(function(x){x.classList.remove('active')});if(b)b.classList.add('active');}</script>`;
+
+    const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtmlMeta(title)}</title><meta name="description" content="${escapeHtmlMeta(desc)}"><link rel="canonical" href="${canonical}"><meta name="robots" content="index, follow"><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"><script type="application/ld+json">${JSON.stringify(jsonLd)}</script><style>${TOPIC_PAGE_STYLES}</style></head><body data-lang="both"><header class="topbar"><div class="topbar-in"><a href="https://evalnium.com/" class="brand">Evalnium</a><nav class="nav"><a href="https://evalnium.com/exams">Mock Tests</a><a href="https://evalnium.com/pyq">Year-Wise PYQs</a><a href="https://evalnium.com/topics" style="color:#1d4ed8">LIS Topics</a><a href="https://evalnium.com/tools">LIS Tools</a><a href="https://evalnium.com/jobs">LIS Jobs</a><a href="https://evalnium.com/resources">Syllabus &amp; Books</a><a href="https://evalnium.com/doubts">Doubts</a></nav></div></header><main class="wrap"><div class="crumb"><a href="https://evalnium.com/">Home</a> › <a href="https://evalnium.com/topics">LIS Topic MCQs</a> › ${escapeHtmlMeta(matched.label)}</div><div class="masthead"><h1>${escapeHtmlMeta(matched.label)} — Important MCQs &amp; Solved PYQs (${matched.count} Qs)</h1><p class="lead">${escapeHtmlMeta(desc)}</p><p class="lead only-hi" lang="hi" style="margin-top:6px;color:#334155">${escapeHtmlMeta(hindiIntro)}</p>${langToggleHtml}</div><div class="cta-bar"><div><strong style="font-size:14.5px;display:block;margin-bottom:2px">Practice ${escapeHtmlMeta(matched.label)} in Timed NTA CBT Mode</strong><span style="font-size:12.5px;color:#475569">Auto-tracked Mistake Notebook, Bilingual EN/HI &amp; AI Weakness Diagnosis — 100% Free</span></div><a class="btn" href="https://evalnium.com/exams?topic=${encodeURIComponent(matched.label)}">Start Free CBT Practice →</a></div>${qHtml}${uniqueQuizzes.length ? `<section style="margin-top:24px"><h2 style="font-size:17px;margin:0 0 10px">Full Mock Tests Featuring ${escapeHtmlMeta(matched.label)}</h2><div class="grid">${uniqueQuizzes.map((qz) => `<a class="chip" href="https://evalnium.com/exam/${encodeURIComponent(qz.slug || '')}"><span>${escapeHtmlMeta(qz.title)}</span><span class="cnt">CBT →</span></a>`).join('')}</div></section>` : ''}<section style="margin-top:28px"><h2 style="font-size:17px;margin:0 0 10px">Explore More High-Weightage LIS Topics</h2><div class="grid">${related.map((it) => `<a class="chip" href="https://evalnium.com/topics/${encodeURIComponent(it.slug)}"><span>${escapeHtmlMeta(it.label)}</span><span class="cnt">${it.count} Qs</span></a>`).join('')}</div></section>${EEAT_REVIEWER_HTML_BOX}</main>${langScript}</body></html>`;
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=600');
     return res.send(html);
   } catch (err) {
     console.error('Error rendering /topics/:slug SEO page:', err);
+    next();
+  }
+});
+
+// =========================================================================
+// YEAR-WISE PYQ HUB (/pyq & /pyq/:slug) — Programmatic SSR SEO + SPA Hydration
+// =========================================================================
+const SEO_PYQ_COLLECTIONS = [
+  { slug: 'ugc-net-lis', label: 'UGC NET LIS (Code 59)', title: 'UGC NET Library & Information Science (Code 59) Solved PYQ Papers & Mock Tests', desc: 'Year-wise UGC NET Paper 2 Library & Information Science (Code 59) solved previous year question papers (2023–2026) and NTA-style full-length CBT mocks.', regex: /ugc\s*net|lis\s*pyq/i },
+  { slug: '2026', label: '2026 Papers', title: '2026 UGC NET LIS & Librarian Previous Year Solved Papers (CBT)', desc: 'Attempt 2026 June UGC NET Library & Information Science (Code 59) solved previous year question papers in free NTA CBT mode with explanations.', regex: /\b2026\b/ },
+  { slug: '2025', label: '2025 Papers', title: '2025 UGC NET LIS & Library Assistant Solved PYQ Papers (CBT)', desc: 'Attempt 2025 December UGC NET LIS and Library Assistant solved previous year papers with detailed answer keys and Mistake Notebook tracking.', regex: /\b2025\b/ },
+  { slug: '2024', label: '2024 Papers', title: '2024 UGC NET Library & Information Science Solved PYQ Papers (CBT)', desc: 'Practice 2024 UGC NET Paper 2 Library Science solved PYQ papers in timed bilingual CBT format with instant accuracy & subtopic analytics.', regex: /\b2024\b/ },
+  { slug: '2023', label: '2023 Papers', title: '2023 UGC NET LIS & Junior Library Information Assistant (JLIA) Solved Papers', desc: 'Practice 2023 UGC NET LIS and Junior Library Information Assistant (JLIA) previous year solved papers with official explanations.', regex: /\b2023\b/ },
+  { slug: 'kvs-nvs-dsssb-librarian', label: 'Library Assistant & Recruitment PYQs', title: 'Library Assistant, JLIA, KVS, NVS & DSSSB Librarian Solved PYQ Papers', desc: 'Previous year question papers and recruitment mock tests for Library Assistant, Junior Library Information Assistant (JLIA), KVS, NVS, DSSSB & IIT/NIT Librarian exams.', regex: /library\s*assistant|jlia|kvs|nvs|dsssb|librarian|pyq\s*archive/i },
+  { slug: 'topic-mastery-sets', label: 'Topic-Wise 100+ MCQ Papers', title: 'High-Weightage LIS Topic-Wise 100+ MCQ Practice Papers (Five Laws, Classification, Management)', desc: 'Deep topic-wise 90–100+ MCQ marathon sets covering Five Laws of Library Science, Classification Schemes & SKOS, Advanced LIS Management, and Communication.', regex: /top\s+\d+|5\s*laws|classification|management|communication/i },
+];
+
+async function fetchPublishedQuizzesWithCounts() {
+  const [rows] = await pool.query(
+    `SELECT z.id, z.slug, z.title, z.topic, z.category, z.time_limit_minutes, z.is_guest_demo, z.updated_at,
+            COUNT(q.id) AS q_count
+     FROM quizzes z
+     LEFT JOIN questions q ON q.quiz_id = z.id
+     WHERE z.is_published = 1
+     GROUP BY z.id
+     ORDER BY z.created_at DESC`
+  );
+  return rows;
+}
+
+app.get('/pyq', async (_req, res, next) => {
+  try {
+    const quizzes = await fetchPublishedQuizzesWithCounts();
+    const canonicalUrl = 'https://evalnium.com/pyq';
+    const title = 'Year-Wise LIS Previous Year Question (PYQ) Papers (2023–2026) — UGC NET, JLIA & Librarian | Evalnium';
+    const description = `Attempt ${quizzes.length} free year-wise UGC NET Library & Information Science (Code 59), Library Assistant (2025), and JLIA (2023) solved PYQ papers and NTA CBT mock tests with bilingual EN/HI support.`;
+
+    const collectionLinksHtml = `<p style="font-size:13px;margin:12px 0 18px;"><strong>Browse by Year &amp; Exam:</strong> ${SEO_PYQ_COLLECTIONS.map((c) => `<a href="https://evalnium.com/pyq/${c.slug}">${escapeHtmlMeta(c.label)}</a>`).join(' · ')}</p>`;
+    const papersHtml = `<ul>${quizzes.map((q) => `<li><a href="https://evalnium.com/exam/${encodeURIComponent(q.slug || q.id)}"><strong>${escapeHtmlMeta(q.title)}</strong></a> — ${Number(q.q_count || 0)} MCQs · ${Number(q.time_limit_minutes || 60)} mins${q.is_guest_demo ? ' · Free Demo (No Login)' : ''}</li>`).join('')}</ul>`;
+    const seoBodyHtml = `<main style="max-width:960px;margin:0 auto;padding:24px;font-family:system-ui,-apple-system,sans-serif;color:#0f172a;background:#f8fafc;"><nav style="font-size:13px;margin-bottom:12px;"><a href="https://evalnium.com/">Home</a> › <a href="https://evalnium.com/exams">Exams</a> › Year-Wise PYQ Hub</nav><h1 style="font-size:22px;margin:0 0 8px;">${escapeHtmlMeta(title)}</h1><p style="font-size:14px;color:#475569;margin:0 0 16px;">${escapeHtmlMeta(description)}</p>${collectionLinksHtml}${papersHtml}${EEAT_REVIEWER_HTML_BOX}</main>`;
+
+    const extraJsonLd = {
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'CollectionPage',
+          'name': title,
+          'description': description,
+          'url': canonicalUrl,
+        },
+        {
+          '@type': 'ItemList',
+          'name': 'Year-Wise LIS Previous Year Question Papers',
+          'itemListElement': quizzes.slice(0, 35).map((q, idx) => ({
+            '@type': 'ListItem',
+            'position': idx + 1,
+            'name': q.title,
+            'url': `https://evalnium.com/exam/${encodeURIComponent(q.slug || q.id)}`,
+          })),
+        },
+        {
+          '@type': 'BreadcrumbList',
+          'itemListElement': [
+            { '@type': 'ListItem', 'position': 1, 'name': 'Home', 'item': 'https://evalnium.com/' },
+            { '@type': 'ListItem', 'position': 2, 'name': 'Year-Wise PYQ Hub', 'item': canonicalUrl },
+          ],
+        },
+        EEAT_REVIEWER_PERSON_JSONLD,
+      ],
+    };
+
+    const html = renderSeoHtml({ title, description, canonicalUrl, extraJsonLd, seoBodyHtml });
+    if (!html) return next();
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    return res.send(html);
+  } catch (err) {
+    console.error('Error rendering /pyq hub:', err);
+    next();
+  }
+});
+
+app.get('/pyq/:slug', async (req, res, next) => {
+  try {
+    const rawSlug = String(req.params.slug || '').trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
+    const col = SEO_PYQ_COLLECTIONS.find((c) => c.slug === rawSlug);
+    if (!col) return res.redirect(302, '/pyq');
+
+    const allQuizzes = await fetchPublishedQuizzesWithCounts();
+    const matched = allQuizzes.filter((q) => col.regex.test(`${q.title || ''} ${q.category || ''} ${q.topic || ''}`));
+    const list = matched.length > 0 ? matched : allQuizzes.slice(0, 12);
+
+    const canonicalUrl = `https://evalnium.com/pyq/${encodeURIComponent(col.slug)}`;
+    const title = `${col.title} | Evalnium`;
+    const description = col.desc;
+
+    const papersHtml = `<ul>${list.map((q) => `<li><a href="https://evalnium.com/exam/${encodeURIComponent(q.slug || q.id)}"><strong>${escapeHtmlMeta(q.title)}</strong></a> — ${Number(q.q_count || 0)} MCQs · ${Number(q.time_limit_minutes || 60)} mins</li>`).join('')}</ul>`;
+    const otherLinksHtml = `<p style="font-size:13px;margin-top:16px;"><strong>Explore Other PYQ Archives:</strong> ${SEO_PYQ_COLLECTIONS.map((c) => `<a href="https://evalnium.com/pyq/${c.slug}">${escapeHtmlMeta(c.label)}</a>`).join(' · ')}</p>`;
+    const seoBodyHtml = `<main style="max-width:960px;margin:0 auto;padding:24px;font-family:system-ui,-apple-system,sans-serif;color:#0f172a;background:#f8fafc;"><nav style="font-size:13px;margin-bottom:12px;"><a href="https://evalnium.com/">Home</a> › <a href="https://evalnium.com/pyq">Year-Wise PYQ Hub</a> › ${escapeHtmlMeta(col.label)}</nav><h1 style="font-size:22px;margin:0 0 8px;">${escapeHtmlMeta(title)}</h1><p style="font-size:14px;color:#475569;margin:0 0 16px;">${escapeHtmlMeta(description)}</p>${papersHtml}${otherLinksHtml}${EEAT_REVIEWER_HTML_BOX}</main>`;
+
+    const extraJsonLd = {
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'ItemList',
+          'name': col.title,
+          'itemListElement': list.slice(0, 30).map((q, idx) => ({
+            '@type': 'ListItem',
+            'position': idx + 1,
+            'name': q.title,
+            'url': `https://evalnium.com/exam/${encodeURIComponent(q.slug || q.id)}`,
+          })),
+        },
+        {
+          '@type': 'BreadcrumbList',
+          'itemListElement': [
+            { '@type': 'ListItem', 'position': 1, 'name': 'Home', 'item': 'https://evalnium.com/' },
+            { '@type': 'ListItem', 'position': 2, 'name': 'Year-Wise PYQ Hub', 'item': 'https://evalnium.com/pyq' },
+            { '@type': 'ListItem', 'position': 3, 'name': col.label, 'item': canonicalUrl },
+          ],
+        },
+        EEAT_REVIEWER_PERSON_JSONLD,
+      ],
+    };
+
+    const html = renderSeoHtml({ title, description, canonicalUrl, extraJsonLd, seoBodyHtml });
+    if (!html) return next();
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    return res.send(html);
+  } catch (err) {
+    console.error('Error rendering /pyq/:slug:', err);
     next();
   }
 });
@@ -19227,11 +19774,13 @@ app.get('/sitemap.xml', async (req, res) => {
     const staticRoutes = [
       { loc: 'https://evalnium.com/', changefreq: 'daily', priority: '1.0' },
       { loc: 'https://evalnium.com/exams', changefreq: 'daily', priority: '0.9' },
+      { loc: 'https://evalnium.com/pyq', changefreq: 'weekly', priority: '0.95' },
       { loc: 'https://evalnium.com/topics', changefreq: 'daily', priority: '0.95' },
       { loc: 'https://evalnium.com/tools', changefreq: 'weekly', priority: '0.95' },
       { loc: 'https://evalnium.com/tools/experience-calculator', changefreq: 'monthly', priority: '0.9' },
       { loc: 'https://evalnium.com/tools/chrono-atlas', changefreq: 'monthly', priority: '0.9' },
       { loc: 'https://evalnium.com/tools/marc-ddc-finder', changefreq: 'monthly', priority: '0.9' },
+      { loc: 'https://evalnium.com/tools/ugc-net-cutoff', changefreq: 'monthly', priority: '0.9' },
       { loc: 'https://evalnium.com/jobs', changefreq: 'daily', priority: '0.95' },
       { loc: 'https://evalnium.com/resources', changefreq: 'weekly', priority: '0.9' },
       { loc: 'https://evalnium.com/rankings', changefreq: 'hourly', priority: '0.9' },
@@ -19266,6 +19815,10 @@ app.get('/sitemap.xml', async (req, res) => {
 
     for (const ql of SEO_JOB_QUALIFICATIONS) {
       xml += `  <url>\n    <loc>https://evalnium.com/jobs/qualification/${encodeURIComponent(ql.slug)}</loc>\n    <lastmod>${todayDate}</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>0.82</priority>\n  </url>\n`;
+    }
+
+    for (const pyqCol of SEO_PYQ_COLLECTIONS) {
+      xml += `  <url>\n    <loc>https://evalnium.com/pyq/${encodeURIComponent(pyqCol.slug)}</loc>\n    <lastmod>${todayDate}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.86</priority>\n  </url>\n`;
     }
 
     for (const t of (seoTopics.items || [])) {

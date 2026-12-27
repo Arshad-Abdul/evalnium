@@ -29,6 +29,7 @@ import { useAuth } from '../../context/AuthContext';
 import { AiJobEligibilityCard } from './AiHelpers';
 import { SubmitJobModal } from './SubmitJobModal';
 import { EditorialReviewerStrip } from '../common/EditorialReviewerStrip';
+import { MobileBottomSheet } from '../common/MobileBottomSheet';
 import { promptDialog, toast } from '../../utils/feedback';
 import type { Quiz } from '../../types/quiz';
 import {
@@ -1489,79 +1490,124 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
             );
           })()}
 
-          {/* Mobile Collapsible Filter Panel */}
-          {mobileFiltersOpen && (
-            <div className="lg:hidden bg-white border border-slate-200 rounded-lg p-3.5 space-y-3">
-              <div className="flex flex-wrap gap-1.5">
+          {/* Mobile Slide-Up Bottom Sheet Filter Panel */}
+          <MobileBottomSheet
+            open={mobileFiltersOpen}
+            title="Filter LIS Jobs & Updates"
+            subtitle="Choose category, region, qualification, or apply mode"
+            onClose={() => setMobileFiltersOpen(false)}
+            footer={
+              <div className="flex items-center justify-between gap-2">
                 <button
                   type="button"
-                  onClick={() => handleSelectCategory('all')}
-                  className={`px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer ${
-                    activeCategory === 'all' ? 'bg-blue-700 text-white' : 'bg-slate-100 text-slate-700'
-                  }`}
+                  onClick={() => {
+                    handleSelectCategory('all');
+                    setSelectedState('All');
+                    setSelectedQualification('All');
+                    setSelectedMode('All');
+                    setProfileMatchOnly(false);
+                    setSortBy('newest');
+                  }}
+                  className="px-3.5 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700"
                 >
-                  All ({categoryCounts.all || 0})
+                  Reset All
                 </button>
-                {sortedCategories.map((cat) => {
-                  const count = categoryCounts[cat.slug] || 0;
-                  const isActive = activeCategory === cat.slug;
-                  const displayLabel = cat.label ? cat.label.charAt(0).toUpperCase() + cat.label.slice(1) : cat.label;
-                  return (
-                    <button
-                      key={cat.slug}
-                      type="button"
-                      onClick={() => handleSelectCategory(cat.slug)}
-                      className={`px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer ${
-                        isActive ? 'bg-blue-700 text-white' : 'bg-slate-100 text-slate-700'
-                      }`}
-                    >
-                      {displayLabel} ({count})
-                    </button>
-                  );
-                })}
+                <button
+                  type="button"
+                  onClick={() => setMobileFiltersOpen(false)}
+                  className="flex-1 px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold"
+                >
+                  Show {filteredJobs.length} Listing{filteredJobs.length === 1 ? '' : 's'}
+                </button>
               </div>
-              <div className="grid grid-cols-2 gap-2">
-                <select
-                  value={selectedState}
-                  onChange={(e) => setSelectedState(e.target.value)}
-                  className="px-2.5 py-2 rounded-md bg-slate-50 border border-slate-200 text-[13px] sm:text-xs font-medium text-slate-700"
-                >
-                  <option value="All">All Regions</option>
-                  {availableStates.map((st) => (
-                    <option key={st} value={st}>{st}</option>
-                  ))}
-                </select>
-                <select
-                  value={selectedQualification}
-                  onChange={(e) => setSelectedQualification(e.target.value)}
-                  className="px-2.5 py-2 rounded-md bg-slate-50 border border-slate-200 text-[13px] sm:text-xs font-medium text-slate-700"
-                >
-                  <option value="All">Qualification</option>
-                  {QUALIFICATION_OPTIONS.map((q) => (
-                    <option key={q} value={q}>{q}</option>
-                  ))}
-                </select>
-                <select
-                  value={selectedMode}
-                  onChange={(e) => setSelectedMode(e.target.value)}
-                  className="px-2.5 py-2 rounded-md bg-slate-50 border border-slate-200 text-[13px] sm:text-xs font-medium text-slate-700"
-                >
-                  <option value="All">Apply Mode</option>
-                  {availableModes.map((m) => (
-                    <option key={m} value={m}>{m}</option>
-                  ))}
-                </select>
-                <select
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as 'newest' | 'closing_soon')}
-                  className="px-2.5 py-2 rounded-md bg-slate-50 border border-slate-200 text-[13px] sm:text-xs font-medium text-slate-700"
-                >
-                  <option value="newest">Newest First</option>
-                  <option value="closing_soon">Closing Soonest</option>
-                </select>
+            }
+          >
+            <div className="space-y-4">
+              <div>
+                <div className="text-xs font-bold text-slate-700 mb-2">Category</div>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleSelectCategory('all')}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                      activeCategory === 'all' ? 'bg-blue-700 text-white' : 'bg-slate-100 text-slate-700'
+                    }`}
+                  >
+                    All ({categoryCounts.all || 0})
+                  </button>
+                  {sortedCategories.map((cat) => {
+                    const count = categoryCounts[cat.slug] || 0;
+                    const isActive = activeCategory === cat.slug;
+                    const displayLabel = cat.label ? cat.label.charAt(0).toUpperCase() + cat.label.slice(1) : cat.label;
+                    return (
+                      <button
+                        key={cat.slug}
+                        type="button"
+                        onClick={() => handleSelectCategory(cat.slug)}
+                        className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                          isActive ? 'bg-blue-700 text-white' : 'bg-slate-100 text-slate-700'
+                        }`}
+                      >
+                        {displayLabel} ({count})
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <label className="space-y-1">
+                  <span className="text-xs font-semibold text-slate-700">Region / State</span>
+                  <select
+                    value={selectedState}
+                    onChange={(e) => setSelectedState(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-medium text-slate-800"
+                  >
+                    <option value="All">All Regions</option>
+                    {availableStates.map((st) => (
+                      <option key={st} value={st}>{st}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="space-y-1">
+                  <span className="text-xs font-semibold text-slate-700">Qualification</span>
+                  <select
+                    value={selectedQualification}
+                    onChange={(e) => setSelectedQualification(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-medium text-slate-800"
+                  >
+                    <option value="All">All Qualifications</option>
+                    {QUALIFICATION_OPTIONS.map((q) => (
+                      <option key={q} value={q}>{q}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="space-y-1">
+                  <span className="text-xs font-semibold text-slate-700">Apply Mode</span>
+                  <select
+                    value={selectedMode}
+                    onChange={(e) => setSelectedMode(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-medium text-slate-800"
+                  >
+                    <option value="All">All Modes</option>
+                    {availableModes.map((m) => (
+                      <option key={m} value={m}>{m}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="space-y-1">
+                  <span className="text-xs font-semibold text-slate-700">Sort By</span>
+                  <select
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as 'newest' | 'closing_soon')}
+                    className="w-full px-3 py-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-medium text-slate-800"
+                  >
+                    <option value="newest">Newest First</option>
+                    <option value="closing_soon">Closing Soonest</option>
+                  </select>
+                </label>
               </div>
             </div>
-          )}
+          </MobileBottomSheet>
 
           {/* Unified Directory Container */}
           <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
