@@ -2022,6 +2022,7 @@ async function initDatabase(retryCount = 0) {
         { slug: 'walkin_contract', label: 'Walk-in & Contract', short_label: 'Walk-in / Contract', color: 'amber', schema_type: 'JobPosting', sort_order: 30 },
         { slug: 'school_private', label: 'School & Private', short_label: 'School / Private', color: 'sky', schema_type: 'JobPosting', sort_order: 40 },
         { slug: 'exam_admission', label: 'Exams & Admissions', short_label: 'Exam / Admission', color: 'violet', schema_type: 'Notification', sort_order: 50 },
+        { slug: 'admit_result', label: 'Admit Cards & Results', short_label: 'Admit / Result', color: 'rose', schema_type: 'Notification', sort_order: 55 },
         { slug: 'conference_event', label: 'Conferences & Events', short_label: 'Conference / Event', color: 'slate', schema_type: 'Event', sort_order: 60 },
       ];
       for (const jc of defaultJobCats) {
@@ -2176,6 +2177,33 @@ async function initDatabase(retryCount = 0) {
         created_at VARCHAR(60) NOT NULL,
         INDEX idx_tool_ev_tool (tool_id, created_at),
         INDEX idx_tool_ev_time (created_at)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `);
+    // P1 #4: Moderated Community LIS Job / Event / Admit Card Submissions
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS lis_job_submissions (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        submitter_name VARCHAR(160) NOT NULL,
+        submitter_email VARCHAR(255) NOT NULL,
+        category VARCHAR(60) NOT NULL DEFAULT 'govt_permanent',
+        title VARCHAR(255) NOT NULL,
+        organization VARCHAR(255) NOT NULL,
+        location VARCHAR(160) DEFAULT '',
+        state VARCHAR(100) DEFAULT '',
+        qualification VARCHAR(255) DEFAULT '',
+        vacancies_count VARCHAR(80) DEFAULT '',
+        last_date VARCHAR(40) DEFAULT '',
+        official_url VARCHAR(500) DEFAULT '',
+        pdf_url VARCHAR(500) DEFAULT '',
+        notes TEXT NULL,
+        status ENUM('pending', 'approved', 'rejected') NOT NULL DEFAULT 'pending',
+        published_job_id VARCHAR(120) NULL,
+        admin_note TEXT NULL,
+        ip_address VARCHAR(80) NULL,
+        created_at VARCHAR(60) NOT NULL,
+        reviewed_at VARCHAR(60) NULL,
+        INDEX idx_ljs_status (status),
+        INDEX idx_ljs_created (created_at)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
     `);
     try {
@@ -16338,6 +16366,381 @@ app.put('/api/admin/tools/config', authenticateAdmin, async (req, res) => {
 });
 
 // ==========================================
+// 7D. COMMUNITY JOB / EVENT SUBMISSIONS (MODERATED) & RSS 2.0 FEEDS
+// ==========================================
+const DEFAULT_JOB_SUBMISSION_SETTINGS = {
+  enabled: true,
+  requireSignIn: false,
+  maxPerDay: 5,
+};
+
+async function getJobSubmissionSettings() {
+  const merged = { ...DEFAULT_JOB_SUBMISSION_SETTINGS };
+  if (pool) {
+    try {
+      const [rows] = await pool.query(
+        "SELECT setting_value FROM system_settings WHERE setting_key = 'lis_job_submission_settings' LIMIT 1"
+      );
+      if (rows && rows.length > 0 && rows[0].setting_value) {
+        const parsed = JSON.parse(rows[0].setting_value);
+        if (parsed && typeof parsed === 'object') {
+          merged.enabled = parsed.enabled !== false;
+          merged.requireSignIn = Boolean(parsed.requireSignIn);
+          merged.maxPerDay = Math.min(50, Math.max(1, Number(parsed.maxPerDay) || 5));
+        }
+      }
+    } catch { }
+  }
+  return merged;
+}
+
+function sanitizeOptionalHttpUrl(raw) {
+  const s = String(raw || '').trim().slice(0, 500);
+  if (!s) return '';
+  if (s.startsWith('https://') || s.startsWith('http://')) return s;
+  return '';
+}
+
+app.get('/api/jobs/submission-config', async (_req, res) => {
+  try {
+    const settings = await getJobSubmissionSettings();
+    res.setHeader('Cache-Control', 'public, max-age=60');
+    return res.json({ success: true, enabled: settings.enabled, requireSignIn: settings.requireSignIn });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/jobs/submissions', async (req, res) => {
+  try {
+    // Honeypot anti-bot field (hidden input should always be empty)
+    if (req.body?.website_hp && String(req.body.website_hp).trim().length > 0) {
+      return res.json({ success: true, message: 'Thank you! Your submission has been received for review.' });
+    }
+
+    const settings = await getJobSubmissionSettings();
+    const isAdmin = isAdminAuthenticatedRequest(req);
+    if (!settings.enabled && !isAdmin) {
+      return res.status(403).json({ error: 'Community job submissions are currently paused by Admin.' });
+    }
+
+    const candidate = getAuthenticatedCandidate(req);
+    if (settings.requireSignIn && !candidate && !isAdmin) {
+      return res.status(401).json({ error: 'Please sign in to submit a vacancy or LIS event.' });
+    }
+
+    const submitterName = String(req.body?.submitterName || candidate?.name || '').trim().slice(0, 160);
+    const submitterEmail = String(req.body?.submitterEmail || candidate?.email || '').trim().toLowerCase().slice(0, 255);
+    const category = String(req.body?.category || 'govt_permanent').trim().slice(0, 60);
+    const title = String(req.body?.title || '').trim().slice(0, 255);
+    const organization = String(req.body?.organization || '').trim().slice(0, 255);
+    const location = String(req.body?.location || '').trim().slice(0, 160);
+    const state = String(req.body?.state || '').trim().slice(0, 100);
+    const qualification = String(req.body?.qualification || '').trim().slice(0, 255);
+    const vacanciesCount = String(req.body?.vacanciesCount || '').trim().slice(0, 80);
+    const lastDate = String(req.body?.lastDate || '').trim().slice(0, 40);
+    const officialUrl = sanitizeOptionalHttpUrl(req.body?.officialUrl);
+    const pdfUrl = sanitizeOptionalHttpUrl(req.body?.pdfUrl);
+    const notes = String(req.body?.notes || '').trim().slice(0, 1500);
+
+    if (!submitterName || submitterName.length < 2) {
+      return res.status(400).json({ error: 'Please enter your name.' });
+    }
+    if (!submitterEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(submitterEmail)) {
+      return res.status(400).json({ error: 'Please enter a valid email address.' });
+    }
+    if (!title || title.length < 4) {
+      return res.status(400).json({ error: 'Please enter the Post / Event / Admit Card title.' });
+    }
+    if (!organization || organization.length < 2) {
+      return res.status(400).json({ error: 'Please enter the Organization / Institute name.' });
+    }
+    if (!officialUrl && !pdfUrl) {
+      return res.status(400).json({ error: 'Please provide an official website URL or Notification PDF link (https://...) so Admin can verify it.' });
+    }
+
+    const clientIp = String(req.ip || '').slice(0, 80);
+    if (!isAdmin) {
+      const since24hIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+      const [[dayRow]] = await pool.query(
+        `SELECT COUNT(*) AS cnt FROM lis_job_submissions
+         WHERE (submitter_email = ? OR (ip_address = ? AND ip_address != '')) AND created_at >= ?`,
+        [submitterEmail, clientIp, since24hIso]
+      );
+      if (Number(dayRow?.cnt || 0) >= settings.maxPerDay) {
+        return res.status(429).json({ error: `Daily submission limit (${settings.maxPerDay}/day) reached. Thank you for contributing!` });
+      }
+    }
+
+    const nowIso = new Date().toISOString();
+    const [ins] = await pool.query(
+      `INSERT INTO lis_job_submissions
+       (submitter_name, submitter_email, category, title, organization, location, state, qualification, vacancies_count, last_date, official_url, pdf_url, notes, status, ip_address, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+      [submitterName, submitterEmail, category, title, organization, location, state, qualification, vacanciesCount, lastDate, officialUrl, pdfUrl, notes || null, clientIp, nowIso]
+    );
+
+    await recordAuditLog({
+      eventType: 'community_job_submitted',
+      severity: 'info',
+      actorName: submitterName,
+      actorEmail: submitterEmail,
+      actorRole: candidate ? 'candidate' : 'visitor',
+      actionTitle: `Community Vacancy Submitted: ${title} (${organization})`,
+      detailsText: `Category: ${category} | Official URL: ${officialUrl || pdfUrl}`,
+      ipAddress: clientIp || '127.0.0.1',
+    });
+
+    return res.json({
+      success: true,
+      submissionId: ins.insertId,
+      message: 'Submitted! Our Admin team will verify the official source and publish it shortly.',
+    });
+  } catch (err) {
+    console.error('Error submitting community job:', err);
+    return res.status(500).json({ error: err.message || 'Could not submit listing.' });
+  }
+});
+
+app.get('/api/admin/jobs/submissions', authenticateAdmin, async (req, res) => {
+  try {
+    const status = String(req.query.status || 'all').trim();
+    const cond = status && status !== 'all' ? 'WHERE status = ?' : '';
+    const params = status && status !== 'all' ? [status] : [];
+
+    const [[countsRow], [rows], settings] = await Promise.all([
+      pool.query(`
+        SELECT
+          COUNT(*) AS total,
+          SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending_cnt,
+          SUM(CASE WHEN status = 'approved' THEN 1 ELSE 0 END) AS approved_cnt,
+          SUM(CASE WHEN status = 'rejected' THEN 1 ELSE 0 END) AS rejected_cnt
+        FROM lis_job_submissions
+      `).then(([r]) => r),
+      pool.query(
+        `SELECT * FROM lis_job_submissions ${cond} ORDER BY FIELD(status, 'pending', 'approved', 'rejected'), id DESC LIMIT 100`,
+        params
+      ),
+      getJobSubmissionSettings(),
+    ]);
+
+    return res.json({
+      success: true,
+      submissions: rows,
+      settings,
+      counts: {
+        total: Number(countsRow?.total || 0),
+        pending: Number(countsRow?.pending_cnt || 0),
+        approved: Number(countsRow?.approved_cnt || 0),
+        rejected: Number(countsRow?.rejected_cnt || 0),
+      },
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.put('/api/admin/jobs/submission-settings', authenticateAdmin, async (req, res) => {
+  try {
+    const prev = await getJobSubmissionSettings();
+    const next = {
+      enabled: req.body.enabled !== undefined ? Boolean(req.body.enabled) : prev.enabled,
+      requireSignIn: req.body.requireSignIn !== undefined ? Boolean(req.body.requireSignIn) : prev.requireSignIn,
+      maxPerDay: Math.min(50, Math.max(1, Number(req.body.maxPerDay ?? prev.maxPerDay) || 5)),
+    };
+    const serialized = JSON.stringify(next);
+    await pool.query(
+      "INSERT INTO system_settings (setting_key, setting_value) VALUES ('lis_job_submission_settings', ?) ON DUPLICATE KEY UPDATE setting_value = ?",
+      [serialized, serialized]
+    );
+    await recordAuditLog({
+      eventType: 'admin_action',
+      severity: 'info',
+      actorName: 'Admin System',
+      actionTitle: 'Community Job Submission Settings Updated',
+      detailsText: `Enabled: ${next.enabled ? 'ON' : 'OFF'} | Require Sign-In: ${next.requireSignIn ? 'YES' : 'NO'} | Max/day: ${next.maxPerDay}`,
+      ipAddress: req.ip || '127.0.0.1',
+    });
+    return res.json({ success: true, settings: next });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.patch('/api/admin/jobs/submissions/:id', authenticateAdmin, async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (!id) return res.status(400).json({ error: 'Invalid submission id.' });
+    const status = String(req.body?.status || '').trim();
+    if (!['pending', 'approved', 'rejected'].includes(status)) {
+      return res.status(400).json({ error: 'Invalid status.' });
+    }
+    const adminNote = String(req.body?.adminNote ?? '').trim().slice(0, 1000);
+    const publishedJobId = req.body?.publishedJobId ? String(req.body.publishedJobId).trim().slice(0, 120) : null;
+    const reviewedAt = status === 'pending' ? null : new Date().toISOString();
+
+    const [result] = await pool.query(
+      `UPDATE lis_job_submissions
+       SET status = ?, admin_note = COALESCE(?, admin_note), published_job_id = COALESCE(?, published_job_id), reviewed_at = ?
+       WHERE id = ?`,
+      [status, adminNote || null, publishedJobId, reviewedAt, id]
+    );
+    if (result.affectedRows === 0) return res.status(404).json({ error: 'Submission not found.' });
+
+    await recordAuditLog({
+      eventType: 'admin_action',
+      severity: status === 'approved' ? 'success' : 'info',
+      actorName: 'Admin System',
+      actionTitle: `Community Job Submission #${id} marked ${status}`,
+      detailsText: publishedJobId ? `Published as Job ID: ${publishedJobId}` : (adminNote || `Status: ${status}`),
+      ipAddress: req.ip || '127.0.0.1',
+    });
+
+    return res.json({ success: true });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/admin/jobs/submissions/:id', authenticateAdmin, async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (!id) return res.status(400).json({ error: 'Invalid submission id.' });
+    const [result] = await pool.query('DELETE FROM lis_job_submissions WHERE id = ?', [id]);
+    if (result.affectedRows === 0) return res.status(404).json({ error: 'Submission not found.' });
+    await recordAuditLog({
+      eventType: 'admin_action',
+      severity: 'info',
+      actorName: 'Admin System',
+      actionTitle: `Community Job Submission #${id} Deleted`,
+      detailsText: 'Removed from community moderation queue.',
+      ipAddress: req.ip || '127.0.0.1',
+    });
+    return res.json({ success: true });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Helper: Escape XML special characters for RFC-compliant RSS 2.0 feeds
+function escapeXml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function toRssDate(dateStr) {
+  const dt = dateStr ? new Date(dateStr) : new Date();
+  return Number.isNaN(dt.getTime()) ? new Date().toUTCString() : dt.toUTCString();
+}
+
+// Public RSS 2.0 Feed: Latest LIS Jobs, Traineeships, Admit Cards & Conferences
+app.get('/jobs/rss.xml', async (_req, res) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT id, slug, category, title, organization, location, state, qualification, pay_scale, last_date, summary, created_at, updated_at
+       FROM lis_jobs
+       WHERE is_published = 1
+       ORDER BY created_at DESC
+       LIMIT 40`
+    );
+
+    const lastBuildDate = rows[0] ? toRssDate(rows[0].updated_at || rows[0].created_at) : new Date().toUTCString();
+    const itemsXml = rows.map((j) => {
+      const link = `https://evalnium.com/jobs/${encodeURIComponent(j.slug || j.id)}`;
+      const bits = [
+        j.organization,
+        j.location || j.state || 'India',
+        j.qualification ? `Qualification: ${j.qualification}` : '',
+        j.pay_scale ? `Pay: ${j.pay_scale}` : '',
+        j.last_date ? `Last Date: ${j.last_date}` : '',
+      ].filter(Boolean);
+      const desc = `${bits.join(' | ')}${j.summary ? ` — ${String(j.summary).slice(0, 320)}` : ''}`;
+      return `    <item>
+      <title>${escapeXml(`${j.title} — ${j.organization}`)}</title>
+      <link>${escapeXml(link)}</link>
+      <guid isPermaLink="true">${escapeXml(link)}</guid>
+      <category>${escapeXml(j.category || 'LIS Job')}</category>
+      <pubDate>${escapeXml(toRssDate(j.created_at))}</pubDate>
+      <description>${escapeXml(desc)}</description>
+    </item>`;
+    }).join('\n');
+
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Evalnium LIS Jobs, Traineeships, Admit Cards &amp; Conferences</title>
+    <link>https://evalnium.com/jobs</link>
+    <atom:link href="https://evalnium.com/jobs/rss.xml" rel="self" type="application/rss+xml" />
+    <description>Verified Library &amp; Information Science (LIS) vacancies, IIT/NIT traineeships, KVS/NVS/DSSSB notifications, admit cards, results &amp; conferences across India.</description>
+    <language>en-in</language>
+    <lastBuildDate>${escapeXml(lastBuildDate)}</lastBuildDate>
+${itemsXml}
+  </channel>
+</rss>`;
+
+    res.setHeader('Content-Type', 'application/rss+xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=600');
+    return res.send(xml);
+  } catch (err) {
+    console.error('Error generating /jobs/rss.xml:', err);
+    return res.status(500).send('Could not generate jobs RSS feed.');
+  }
+});
+
+// Public RSS 2.0 Feed: Latest Free LIS CBT Mock Tests & PYQs
+app.get('/exams/rss.xml', async (_req, res) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT z.id, z.slug, z.title, z.topic, z.category, z.time_limit_minutes, z.description, z.created_at, z.updated_at,
+              (SELECT COUNT(*) FROM questions q WHERE q.quiz_id = z.id) AS q_count
+       FROM quizzes z
+       WHERE z.is_published = 1
+       ORDER BY z.created_at DESC
+       LIMIT 40`
+    );
+
+    const lastBuildDate = rows[0] ? toRssDate(rows[0].updated_at || rows[0].created_at) : new Date().toUTCString();
+    const itemsXml = rows.map((q) => {
+      const link = `https://evalnium.com/exam/${encodeURIComponent(q.slug || q.id)}`;
+      const meta = `${Number(q.q_count || 0)} MCQs · ${Number(q.time_limit_minutes || 0) > 0 ? `${q.time_limit_minutes} mins` : 'Untimed'} · ${q.topic || 'Library & Information Science'}`;
+      const desc = `${meta}${q.description ? ` — ${String(q.description).slice(0, 300)}` : ' — Free NTA-style bilingual CBT mock test with instant scorecard & Mistake Notebook on Evalnium.'}`;
+      return `    <item>
+      <title>${escapeXml(q.title)}</title>
+      <link>${escapeXml(link)}</link>
+      <guid isPermaLink="true">${escapeXml(link)}</guid>
+      <category>${escapeXml(q.category || q.topic || 'LIS Mock Test')}</category>
+      <pubDate>${escapeXml(toRssDate(q.created_at))}</pubDate>
+      <description>${escapeXml(desc)}</description>
+    </item>`;
+    }).join('\n');
+
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Evalnium Free LIS CBT Mock Tests &amp; UGC NET PYQs</title>
+    <link>https://evalnium.com/exams</link>
+    <atom:link href="https://evalnium.com/exams/rss.xml" rel="self" type="application/rss+xml" />
+    <description>Latest free NTA-style bilingual Library &amp; Information Science CBT mock tests for UGC NET Paper 2 (Code 59), KVS/NVS/DSSSB Librarian &amp; State SET.</description>
+    <language>en-in</language>
+    <lastBuildDate>${escapeXml(lastBuildDate)}</lastBuildDate>
+${itemsXml}
+  </channel>
+</rss>`;
+
+    res.setHeader('Content-Type', 'application/rss+xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=600');
+    return res.send(xml);
+  } catch (err) {
+    console.error('Error generating /exams/rss.xml:', err);
+    return res.status(500).send('Could not generate exams RSS feed.');
+  }
+});
+
+// ==========================================
 // 7. ADMIN EMAIL TELEMETRY & AUDIT LOGS API
 // ==========================================
 
@@ -17696,7 +18099,9 @@ app.get('/llms.txt', async (req, res, next) => {
       `- [LIS Free Tools Hub](https://evalnium.com/tools) — Practical utilities for Indian Librarian aspirants & working librarians\n` +
       `- [Indian Govt LIS Experience & DoPT Age-Relaxation Calculator](https://evalnium.com/tools/experience-calculator) — Multi-spell overlap-deducted service calculator & 7th CPC pay-level breakdown\n` +
       `- [Interactive LIS Chrono Atlas & 19 Indian Public Library Acts Table](https://evalnium.com/tools/chrono-atlas) — UGC NET chronology timeline, cess comparison table & self-quiz\n` +
-      `- [MARC 21 Fields & DDC 23rd Edition Reference Finder](https://evalnium.com/tools/marc-ddc-finder) — Searchable MARC 21 tags (001–856), DDC 000–999 + 6 Auxiliary Tables & Colon PMEST guide`
+      `- [MARC 21 Fields & DDC 23rd Edition Reference Finder](https://evalnium.com/tools/marc-ddc-finder) — Searchable MARC 21 tags (001–856), DDC 000–999 + 6 Auxiliary Tables & Colon PMEST guide\n` +
+      `- [RSS Feed — Latest LIS Jobs & Admit Cards](https://evalnium.com/jobs/rss.xml)\n` +
+      `- [RSS Feed — Latest Free LIS CBT Mock Tests](https://evalnium.com/exams/rss.xml)`
     );
     if (seoTopics?.items?.length > 0) {
       sections.push(

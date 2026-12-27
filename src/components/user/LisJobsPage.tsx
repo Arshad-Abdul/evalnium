@@ -22,9 +22,12 @@ import {
   CheckCircle2,
   MessageCircle,
   UserCheck,
+  Plus,
+  Rss,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { AiJobEligibilityCard } from './AiHelpers';
+import { SubmitJobModal } from './SubmitJobModal';
 import { promptDialog, toast } from '../../utils/feedback';
 import type { Quiz } from '../../types/quiz';
 import {
@@ -106,6 +109,22 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
   const [showEmptyCategories, setShowEmptyCategories] = useState<boolean>(false);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [showSubmitModal, setShowSubmitModal] = useState<boolean>(false);
+  const [submissionConfig, setSubmissionConfig] = useState<{ enabled: boolean; requireSignIn: boolean }>({
+    enabled: true,
+    requireSignIn: false,
+  });
+
+  useEffect(() => {
+    fetch('/api/jobs/submission-config')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.success) {
+          setSubmissionConfig({ enabled: d.enabled !== false, requireSignIn: Boolean(d.requireSignIn) });
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const [savedJobIds, setSavedJobIds] = useState<string[]>([]);
   const [appliedJobIds, setAppliedJobIds] = useState<string[]>([]);
@@ -1067,11 +1086,42 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
       {/* Editorial Masthead — Airy Typography, No Floating Box */}
       <header className="pb-4 sm:pb-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4">
         <div className="space-y-1 min-w-0">
-          <h1 className="text-xl sm:text-[26px] font-bold text-slate-900 tracking-tight">
-            LIS Jobs &amp; Opportunities
-          </h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-xl sm:text-[26px] font-bold text-slate-900 tracking-tight">
+              LIS Jobs &amp; Opportunities
+            </h1>
+            <div className="flex items-center gap-1.5">
+              {submissionConfig.enabled && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (submissionConfig.requireSignIn && !currentUser) {
+                      if (onRequireAuth) onRequireAuth();
+                      else toast.info('Please sign in to submit a vacancy or LIS event.');
+                      return;
+                    }
+                    setShowSubmitModal(true);
+                  }}
+                  className="px-2.5 py-1 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Submit Vacancy</span>
+                </button>
+              )}
+              <a
+                href="/jobs/rss.xml"
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Subscribe via RSS Feed (Telegram bots, Feedly, News readers)"
+                className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 hover:text-amber-600 transition-colors"
+                aria-label="LIS Jobs RSS Feed"
+              >
+                <Rss className="w-3.5 h-3.5" />
+              </a>
+            </div>
+          </div>
           <p className="hidden sm:block text-sm text-slate-500">
-            Curated Librarian vacancies, IIT/NIT traineeships, admissions &amp; LIS conferences across India
+            Curated Librarian vacancies, IIT/NIT traineeships, admit cards, results &amp; LIS conferences across India
           </p>
         </div>
 
@@ -1713,6 +1763,14 @@ export const LisJobsPage: React.FC<LisJobsPageProps> = ({
           </div>
         </div>
       </div>
+
+      <SubmitJobModal
+        isOpen={showSubmitModal}
+        onClose={() => setShowSubmitModal(false)}
+        categories={categories}
+        defaultName={currentUser?.name || ''}
+        defaultEmail={currentUser?.email || ''}
+      />
     </div>
   );
 };

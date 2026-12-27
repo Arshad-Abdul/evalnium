@@ -156,6 +156,7 @@ export const DEFAULT_JOB_CATEGORIES: LisJobCategoryRecord[] = [
   { slug: 'walkin_contract', label: 'Walk-in & Contract', shortLabel: 'Walk-in / Contract', color: 'amber', schemaType: 'JobPosting', sortOrder: 30, isSystem: true },
   { slug: 'school_private', label: 'School & Private', shortLabel: 'School / Private', color: 'sky', schemaType: 'JobPosting', sortOrder: 40, isSystem: true },
   { slug: 'exam_admission', label: 'Exams & Admissions', shortLabel: 'Exam / Admission', color: 'violet', schemaType: 'Notification', sortOrder: 50, isSystem: true },
+  { slug: 'admit_result', label: 'Admit Cards & Results', shortLabel: 'Admit / Result', color: 'rose', schemaType: 'Notification', sortOrder: 55, isSystem: true },
   { slug: 'conference_event', label: 'Conferences & Events', shortLabel: 'Conference / Event', color: 'slate', schemaType: 'Event', sortOrder: 60, isSystem: true },
 ];
 

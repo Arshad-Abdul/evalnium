@@ -17,6 +17,11 @@ import {
   SlidersHorizontal,
   BarChart2,
   Bookmark,
+  Inbox,
+  CheckCircle2,
+  XCircle,
+  Save,
+  RefreshCw,
 } from 'lucide-react';
 import type { Quiz } from '../../types/quiz';
 import {
@@ -104,6 +109,134 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
   const [useCustomOrgType, setUseCustomOrgType] = useState<boolean>(false);
   const [useCustomMode, setUseCustomMode] = useState<boolean>(false);
   const [saving, setSaving] = useState<boolean>(false);
+
+  // Community Submissions Moderation Queue State
+  const [showCommunityQueue, setShowCommunityQueue] = useState(false);
+  const [submissions, setSubmissions] = useState<Array<{
+    id: number;
+    submitter_name: string;
+    submitter_email: string;
+    category: string;
+    title: string;
+    organization: string;
+    location: string;
+    state: string;
+    qualification: string;
+    vacancies_count: string;
+    last_date: string;
+    official_url: string;
+    pdf_url: string;
+    notes: string | null;
+    status: 'pending' | 'approved' | 'rejected';
+    published_job_id: string | null;
+    created_at: string;
+  }>>([]);
+  const [submissionCounts, setSubmissionCounts] = useState({ total: 0, pending: 0, approved: 0, rejected: 0 });
+  const [submissionSettings, setSubmissionSettings] = useState({ enabled: true, requireSignIn: false, maxPerDay: 5 });
+  const [submissionFilter, setSubmissionFilter] = useState<'pending' | 'approved' | 'rejected' | 'all'>('pending');
+  const [loadingSubmissions, setLoadingSubmissions] = useState(false);
+  const [savingSubSettings, setSavingSubSettings] = useState(false);
+  const [activeSubmissionId, setActiveSubmissionId] = useState<number | null>(null);
+
+  const fetchSubmissions = async (filter = submissionFilter) => {
+    setLoadingSubmissions(true);
+    try {
+      const res = await fetch(`/api/admin/jobs/submissions?status=${encodeURIComponent(filter)}`, { credentials: 'include' });
+      const data = await res.json();
+      if (data.success) {
+        setSubmissions(data.submissions || []);
+        if (data.counts) setSubmissionCounts(data.counts);
+        if (data.settings) setSubmissionSettings(data.settings);
+      }
+    } catch { }
+    finally {
+      setLoadingSubmissions(false);
+    }
+  };
+
+  const handleSaveSubmissionSettings = async () => {
+    setSavingSubSettings(true);
+    try {
+      const res = await fetch('/api/admin/jobs/submission-settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify(submissionSettings),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setSubmissionSettings(data.settings);
+        showToast('success', 'Community submission controls saved.');
+      } else {
+        showToast('error', data.error || 'Could not save controls.');
+      }
+    } catch {
+      showToast('error', 'Network error saving controls.');
+    } finally {
+      setSavingSubSettings(false);
+    }
+  };
+
+  const handleLoadSubmissionIntoEditor = (sub: (typeof submissions)[number]) => {
+    setEditingId(null);
+    setActiveSubmissionId(sub.id);
+    setForm({
+      ...EMPTY_FORM,
+      category: sub.category || 'govt_permanent',
+      title: sub.title || '',
+      organization: sub.organization || '',
+      location: sub.location || '',
+      state: sub.state || '',
+      qualification: sub.qualification || '',
+      vacanciesCount: sub.vacancies_count || '',
+      lastDate: sub.last_date || '',
+      applyUrl: sub.official_url || '',
+      officialPdfUrl: sub.pdf_url || '',
+      officialWebsiteUrl: sub.official_url || '',
+      summary: sub.notes || '',
+      isPublished: true,
+    });
+    setShowModal(true);
+  };
+
+  const handleUpdateSubmissionStatus = async (id: number, status: 'approved' | 'rejected' | 'pending') => {
+    try {
+      const res = await fetch(`/api/admin/jobs/submissions/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ status }),
+      });
+      if (res.ok) {
+        showToast('success', `Submission #${id} marked ${status}.`);
+        fetchSubmissions(submissionFilter);
+      }
+    } catch {
+      showToast('error', 'Could not update submission.');
+    }
+  };
+
+  const handleDeleteSubmission = async (id: number) => {
+    const ok = await confirmDialog({
+      title: 'Delete Community Submission',
+      message: `Permanently delete community submission #${id}?`,
+      confirmText: 'Delete',
+      variant: 'danger',
+    });
+    if (!ok) return;
+    try {
+      const res = await fetch(`/api/admin/jobs/submissions/${id}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      if (res.ok) {
+        showToast('success', `Submission #${id} deleted.`);
+        fetchSubmissions(submissionFilter);
+      }
+    } catch {
+      showToast('error', 'Delete failed.');
+    }
+  };
   const [uploadingFileField, setUploadingFileField] = useState<'officialPdfUrl' | 'applicationFormUrl' | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -176,6 +309,7 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
     } finally {
       setLoading(false);
     }
+    fetchSubmissions(submissionFilter);
   };
 
   useEffect(() => {
@@ -355,6 +489,15 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
       if (!res.ok) {
         showToast('error', data.error || 'Failed to save listing');
       } else {
+        if (activeSubmissionId) {
+          fetch(`/api/admin/jobs/submissions/${activeSubmissionId}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({ status: 'approved', publishedJobId: data.job?.id || data.id || null }),
+          }).catch(() => {});
+          setActiveSubmissionId(null);
+        }
         setShowModal(false);
         showToast(
           'success',
@@ -596,6 +739,29 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
           <button
             type="button"
             onClick={() => {
+              const next = !showCommunityQueue;
+              setShowCommunityQueue(next);
+              if (next) fetchSubmissions(submissionFilter);
+            }}
+            className={`px-3 py-2 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+              showCommunityQueue
+                ? 'bg-blue-700 text-white border-blue-700'
+                : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200'
+            }`}
+          >
+            <Inbox className="w-3.5 h-3.5" />
+            <span>Community Queue</span>
+            {submissionCounts.pending > 0 && (
+              <span className={`px-1.5 py-0.5 rounded-full text-[11px] font-mono font-bold ${
+                showCommunityQueue ? 'bg-white/20 text-white' : 'bg-rose-600 text-white'
+              }`}>
+                {submissionCounts.pending}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
               setCatFeedback(null);
               setEditingCatSlug(null);
               setShowCatModal(true);
@@ -628,6 +794,187 @@ export const JobsManager: React.FC<JobsManagerProps> = ({ quizzes }) => {
           <button type="button" onClick={() => setFeedback(null)} className="cursor-pointer opacity-70 hover:opacity-100">
             <X className="w-3.5 h-3.5" />
           </button>
+        </div>
+      )}
+
+      {/* Community Submissions Moderation Queue Panel */}
+      {showCommunityQueue && (
+        <div className="bg-white border border-blue-200 rounded-xl p-4 sm:p-5 space-y-4">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">Community Vacancy &amp; Event Moderation Queue</h3>
+              <p className="text-xs text-slate-500">Verify official links and load directly into the Job Editor to publish live.</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs">
+              <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={submissionSettings.enabled}
+                  onChange={(e) => setSubmissionSettings((s) => ({ ...s, enabled: e.target.checked }))}
+                  className="accent-blue-700"
+                />
+                <span>Allow Submissions</span>
+              </label>
+              <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={submissionSettings.requireSignIn}
+                  onChange={(e) => setSubmissionSettings((s) => ({ ...s, requireSignIn: e.target.checked }))}
+                  className="accent-blue-700"
+                />
+                <span>Require Sign-In</span>
+              </label>
+              <div className="inline-flex items-center gap-1 text-slate-600">
+                <span>Max/day:</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={50}
+                  value={submissionSettings.maxPerDay}
+                  onChange={(e) => setSubmissionSettings((s) => ({ ...s, maxPerDay: Math.max(1, Number(e.target.value) || 5) }))}
+                  className="w-14 px-1.5 py-0.5 rounded border border-slate-200 bg-white font-bold text-slate-900"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleSaveSubmissionSettings}
+                disabled={savingSubSettings}
+                className="px-2.5 py-1 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+              >
+                <Save className="w-3 h-3" />
+                <span>{savingSubSettings ? 'Saving...' : 'Save'}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              {([
+                { id: 'pending', label: `Pending (${submissionCounts.pending})` },
+                { id: 'approved', label: `Approved (${submissionCounts.approved})` },
+                { id: 'rejected', label: `Rejected (${submissionCounts.rejected})` },
+                { id: 'all', label: `All (${submissionCounts.total})` },
+              ] as const).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setSubmissionFilter(tab.id);
+                    fetchSubmissions(tab.id);
+                  }}
+                  className={`px-3 py-1.5 rounded-lg font-semibold cursor-pointer ${
+                    submissionFilter === tab.id
+                      ? 'bg-slate-900 text-white'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => fetchSubmissions(submissionFilter)}
+              className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 inline-flex items-center gap-1 cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loadingSubmissions ? 'animate-spin text-blue-700' : ''}`} />
+              <span>Refresh</span>
+            </button>
+          </div>
+
+          {loadingSubmissions ? (
+            <div className="p-6 text-center text-xs text-slate-500">Loading community submissions...</div>
+          ) : submissions.length === 0 ? (
+            <div className="p-6 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+              No community submissions in this filter.
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {submissions.map((sub) => (
+                <div key={sub.id} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2 text-xs">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="space-y-0.5 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono font-bold text-slate-500">#{sub.id}</span>
+                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold uppercase border ${
+                          sub.status === 'pending'
+                            ? 'bg-amber-50 text-amber-800 border-amber-200'
+                            : sub.status === 'approved'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-rose-50 text-rose-700 border-rose-200'
+                        }`}>
+                          {sub.status}
+                        </span>
+                        <span className="font-bold text-slate-900 text-sm">{sub.title}</span>
+                      </div>
+                      <div className="text-slate-600 font-medium">
+                        {sub.organization}
+                        {(sub.location || sub.state) && ` · ${[sub.location, sub.state].filter(Boolean).join(', ')}`}
+                        {sub.last_date && ` · Last Date: ${sub.last_date}`}
+                        {sub.qualification && ` · ${sub.qualification}`}
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        Submitted by <strong>{sub.submitter_name}</strong> ({sub.submitter_email}) · {new Date(sub.created_at).toLocaleString()}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleLoadSubmissionIntoEditor(sub)}
+                        className="px-2.5 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-bold inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Edit className="w-3.5 h-3.5" />
+                        <span>Load &amp; Publish</span>
+                      </button>
+                      {sub.status !== 'approved' && (
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateSubmissionStatus(sub.id, 'approved')}
+                          className="px-2 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>Approve</span>
+                        </button>
+                      )}
+                      {sub.status !== 'rejected' && (
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateSubmissionStatus(sub.id, 'rejected')}
+                          className="px-2 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-semibold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <XCircle className="w-3.5 h-3.5" />
+                          <span>Reject</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteSubmission(sub.id)}
+                        className="p-1.5 rounded-lg border border-slate-200 text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                        title="Delete submission"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3 text-[11px]">
+                    {sub.official_url && (
+                      <a href={sub.official_url} target="_blank" rel="noopener noreferrer" className="text-blue-700 hover:underline inline-flex items-center gap-1 font-mono">
+                        <ExternalLink className="w-3 h-3" /> Official URL
+                      </a>
+                    )}
+                    {sub.pdf_url && (
+                      <a href={sub.pdf_url} target="_blank" rel="noopener noreferrer" className="text-rose-700 hover:underline inline-flex items-center gap-1 font-mono">
+                        <ExternalLink className="w-3 h-3" /> Notification PDF
+                      </a>
+                    )}
+                    {sub.notes && <span className="text-slate-600">Note: {sub.notes}</span>}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

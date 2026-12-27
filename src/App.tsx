@@ -1748,6 +1748,16 @@ function MainAppContent() {
                   </li>
                   <li>
                     <a
+                      href="/jobs/rss.xml"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="hover:text-indigo-600 transition-colors cursor-pointer"
+                    >
+                      RSS Feeds (Jobs &amp; Exams)
+                    </a>
+                  </li>
+                  <li>
+                    <a
                       href="/rankings"
                       onClick={(e) => { e.preventDefault(); handleTabChange('leaderboard', false, { scrollToTop: true }); }}
                       className="hover:text-indigo-600 transition-colors cursor-pointer"

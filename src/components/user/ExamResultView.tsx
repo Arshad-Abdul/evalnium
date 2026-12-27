@@ -3,11 +3,13 @@ import type { QuizAttemptResult, Quiz, Question, UserAnswer } from '../../types/
 import { getStoredResults } from '../../utils/storage';
 import { translateToHindi } from '../../utils/translator';
 import { getItemPrefix, cleanItemText } from '../../utils/listFormat';
-import { Trophy, AlertCircle, RotateCcw, Home, HelpCircle, BookOpen, Languages, Target, UserCheck, Clock, CheckCircle2, XCircle, Award, Bookmark, MessageSquare, Share2, Flag } from 'lucide-react';
+import { Trophy, AlertCircle, RotateCcw, Home, HelpCircle, BookOpen, Languages, Target, UserCheck, Clock, CheckCircle2, XCircle, Award, Bookmark, MessageSquare, Share2, Flag, ImageDown } from 'lucide-react';
 import { AudioPlayerButton } from '../common/AudioPlayerButton';
 import { FormattedQuestionStem } from '../common/FormattedQuestionStem';
 import { QuestionDiscussion } from '../exam/QuestionDiscussion';
 import { ReportQuestionModal, type ReportQuestionTarget } from '../exam/ReportQuestionModal';
+import { shareScorecardPng } from '../../utils/scorecardImage';
+import { toast } from '../../utils/feedback';
 import { AiExplainButton } from './AiHelpers';
 import { useAuth } from '../../context/AuthContext';
 import { getQuizTypeDescriptor } from '../../utils/badgeHelper';
@@ -505,6 +507,41 @@ export const ExamResultView: React.FC<ExamResultViewProps> = ({
               >
                 <Share2 className="w-3.5 h-3.5 text-sky-600" />
                 <span>Telegram</span>
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const outcome = await shareScorecardPng({
+                      candidateName: result.candidateName || currentUser?.name || 'LIS Aspirant',
+                      quizTitle: quiz.title,
+                      topic: quiz.topic,
+                      score: result.score,
+                      maxScore: result.maxScore,
+                      percentage: result.percentage,
+                      correct: result.correctAnswers,
+                      wrong: result.wrongAnswers,
+                      skipped: result.skippedQuestions,
+                      timeSpentSeconds: result.timeSpentSeconds,
+                      passed: result.passed,
+                      hasCutoff: Boolean(quiz.passingPercentage && quiz.passingPercentage > 0),
+                      examSlugOrId: quiz.slug || quiz.id,
+                      attemptedAt: result.attemptedAt,
+                    });
+                    if (outcome === 'downloaded') {
+                      toast.success('Scorecard PNG downloaded & share text copied!');
+                    }
+                  } catch (err: any) {
+                    if (err?.name !== 'AbortError') {
+                      toast.error('Could not generate Scorecard PNG.');
+                    }
+                  }
+                }}
+                className="px-3.5 py-2 rounded border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-800 font-bold text-xs flex items-center space-x-1.5 transition-colors cursor-pointer"
+                title="Download or share visual Scorecard PNG card"
+              >
+                <ImageDown className="w-3.5 h-3.5 text-blue-700" />
+                <span>Scorecard PNG</span>
               </button>
               <button
                 type="button"
