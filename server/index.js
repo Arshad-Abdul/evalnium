@@ -377,31 +377,94 @@ function createMailTransporter(useFallback = false) {
       : 'SMTP credentials (SMTP_USER and SMTP_PASS) are not configured in environment.');
   }
 
-  const cacheKey = `${useFallback ? 'fallback' : 'primary'}:${user}:${pass.length}`;
+  const smtpHost = useFallback
+    ? (process.env.SMTP_FALLBACK_HOST || '').trim()
+    : (process.env.SMTP_HOST || '').trim();
+  const smtpPort = Number(
+    useFallback
+      ? (process.env.SMTP_FALLBACK_PORT || 587)
+      : (process.env.SMTP_PORT || 587)
+  ) || 587;
+  const isCustomHost = Boolean(smtpHost && !smtpHost.toLowerCase().includes('gmail.com'));
+
+  const cacheKey = `${useFallback ? 'fallback' : 'primary'}:${isCustomHost ? `${smtpHost}:${smtpPort}` : 'gmail'}:${user}:${pass.length}`;
   const cached = mailTransporterCache.get(cacheKey);
   if (cached) return cached;
 
-  const transporter = nodemailer.createTransport({
-    service: 'gmail',
-    pool: true,
-    maxConnections: 3,
-    maxMessages: 100,
-    auth: {
-      user: user,
-      pass: pass,
-    },
-  });
+  const transportOptions = isCustomHost
+    ? {
+        host: smtpHost,
+        port: smtpPort,
+        secure: smtpPort === 465,
+        pool: true,
+        maxConnections: 5,
+        maxMessages: 200,
+        auth: { user, pass },
+      }
+    : {
+        service: 'gmail',
+        pool: true,
+        maxConnections: 3,
+        maxMessages: 100,
+        auth: { user, pass },
+      };
+
+  const transporter = nodemailer.createTransport(transportOptions);
   mailTransporterCache.set(cacheKey, transporter);
   return transporter;
 }
 
-// Short-lived email template cache so bulk sends don't re-query the same template per recipient
+// Short-lived email template & automation settings cache so bulk sends stay fast
 const emailTemplateCache = new Map();
 const EMAIL_TEMPLATE_CACHE_TTL_MS = 60 * 1000;
+let emailAutomationSettingsCache = null;
+let emailAutomationSettingsCacheAt = 0;
+
+const DEFAULT_EMAIL_AUTOMATION_SETTINGS = {
+  enableWelcomeEmail: true,
+  enableStreakReminder: false,
+  streakInactivityDays: 7,
+  streakCooldownDays: 14,
+  senderDisplayName: 'Evalnium',
+  replyToEmail: '',
+};
 
 function invalidateEmailTemplateCache(templateId) {
   if (templateId) emailTemplateCache.delete(templateId);
   else emailTemplateCache.clear();
+}
+
+function invalidateEmailAutomationSettingsCache() {
+  emailAutomationSettingsCache = null;
+  emailAutomationSettingsCacheAt = 0;
+}
+
+async function getEmailAutomationSettings() {
+  if (emailAutomationSettingsCache && Date.now() - emailAutomationSettingsCacheAt < EMAIL_TEMPLATE_CACHE_TTL_MS) {
+    return emailAutomationSettingsCache;
+  }
+  const merged = { ...DEFAULT_EMAIL_AUTOMATION_SETTINGS };
+  if (pool) {
+    try {
+      const [rows] = await pool.query(
+        "SELECT setting_value FROM system_settings WHERE setting_key = 'email_automation_settings' LIMIT 1"
+      );
+      if (rows && rows.length > 0 && rows[0].setting_value) {
+        const parsed = JSON.parse(rows[0].setting_value);
+        if (parsed && typeof parsed === 'object') {
+          merged.enableWelcomeEmail = parsed.enableWelcomeEmail !== false;
+          merged.enableStreakReminder = Boolean(parsed.enableStreakReminder);
+          merged.streakInactivityDays = Math.min(60, Math.max(2, Number(parsed.streakInactivityDays) || 7));
+          merged.streakCooldownDays = Math.min(90, Math.max(3, Number(parsed.streakCooldownDays) || 14));
+          merged.senderDisplayName = String(parsed.senderDisplayName || 'Evalnium').trim().slice(0, 60) || 'Evalnium';
+          merged.replyToEmail = String(parsed.replyToEmail || '').trim().slice(0, 160);
+        }
+      }
+    } catch { }
+  }
+  emailAutomationSettingsCache = merged;
+  emailAutomationSettingsCacheAt = Date.now();
+  return merged;
 }
 
 async function getEmailTemplateCached(templateId) {
@@ -414,19 +477,480 @@ async function getEmailTemplateCached(templateId) {
   return tpl;
 }
 
+function getPublicAppBaseUrl() {
+  let appBaseUrl = (process.env.APP_URL || process.env.FRONTEND_URL || '').trim().replace(/\/+$/, '');
+  if (!appBaseUrl || appBaseUrl.includes('localhost') || /^http:\/\/(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|127\.)/.test(appBaseUrl)) {
+    appBaseUrl = 'https://evalnium.com';
+  }
+  return appBaseUrl;
+}
+
+function resolveEmailHref(rawUrl, appBaseUrl) {
+  const cleaned = String(rawUrl || '').trim();
+  if (!cleaned) return '';
+  if (cleaned.startsWith('/') && !cleaned.startsWith('//')) {
+    return `${appBaseUrl}${cleaned}`;
+  }
+  if (cleaned.startsWith('https://') || cleaned.startsWith('http://')) {
+    return cleaned;
+  }
+  return appBaseUrl;
+}
+
+function escapeEmailHtml(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function getEmailCategoryBadge(templateId, richBlocks) {
+  if (richBlocks?.type === 'weekly_digest') return 'Weekly Digest';
+  if (richBlocks?.type === 'live_reminder') return 'Live Exam Reminder';
+  switch (templateId) {
+    case 'otp_verification': return 'Security';
+    case 'exam_result': return 'Scorecard';
+    case 'new_exam_alert': return 'New Mock Test';
+    case 'welcome_onboarding': return 'Welcome';
+    case 'streak_reminder': return 'Study Check-In';
+    case 'candidate_notice': return 'Announcement';
+    default: return 'Evalnium';
+  }
+}
+
+/**
+ * Editorial HTML + Plain-Text Email Builder (Substack / GitHub / Linear standard)
+ * - Clean white surface + 3px Evalnium Blue (#1d4ed8) top accent (Outlook Windows safe)
+ * - Hidden inbox preheader text + zero-width spacer (no header leakage in Gmail snippet)
+ * - Dark-mode safe (<meta name="color-scheme" content="light dark"> + prefers-color-scheme)
+ * - Dedicated card blocks: OTP code, Scorecard 3-col stat bar, New Exam meta strip,
+ *   Welcome 3-step quick-start, Weekly LIS Digest cards, Live Reminder details table
+ * - Automatic multipart text/plain version for Gmail Primary Inbox deliverability
+ */
+function buildEditorialEmail({
+  to = 'candidate@evalnium.com',
+  templateId = 'candidate_notice',
+  subject = 'Update from Evalnium',
+  preheader = '',
+  heading = 'Notice from Evalnium',
+  bodyText = '',
+  ctaText = '',
+  ctaUrl = '',
+  templateData = {},
+  richBlocks = null,
+}) {
+  const appBaseUrl = getPublicAppBaseUrl();
+
+  const replaceVars = (str, mode = 'plain') => {
+    if (!str) return '';
+    return String(str).replace(/\{\{\s*(\w+)\s*\}\}/g, (match, key) => {
+      if (templateData[key] !== undefined && templateData[key] !== null) {
+        const rawVal = String(templateData[key]);
+        if (mode === 'html' && key === 'otp') {
+          return `[[OTP_TOKEN:${escapeEmailHtml(rawVal)}]]`;
+        }
+        return mode === 'html' ? escapeEmailHtml(rawVal) : rawVal;
+      }
+      return match;
+    });
+  };
+
+  // Subjects & preheaders MUST be plain text (RFC 5322)
+  const finalSubject = replaceVars(subject, 'plain').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+  const finalHeadingPlain = replaceVars(heading, 'plain').replace(/<[^>]*>/g, '').trim();
+  const finalHeadingHtml = escapeEmailHtml(finalHeadingPlain);
+  const rawBodyPlain = replaceVars(bodyText, 'plain').trim();
+  const rawPreheader = replaceVars(preheader, 'plain').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+  const computedPreheader = rawPreheader || rawBodyPlain.replace(/\s+/g, ' ').slice(0, 115);
+
+  const finalCtaTextPlain = replaceVars(ctaText, 'plain').replace(/<[^>]*>/g, '').trim();
+  const finalCtaTextHtml = escapeEmailHtml(finalCtaTextPlain);
+  const rawCtaUrl = replaceVars(ctaUrl, 'plain').replace(/<[^>]*>/g, '').trim();
+  const finalCtaUrl = finalCtaTextPlain ? resolveEmailHref(rawCtaUrl || '/', appBaseUrl) : '';
+  const safeHrefUrl = escapeEmailHtml(finalCtaUrl);
+  const safeRecipientDisplay = escapeEmailHtml(to);
+  const categoryLabel = escapeEmailHtml(getEmailCategoryBadge(templateId, richBlocks));
+
+  // Inline markdown (**bold**) + auto-link https:// URLs on already-escaped text
+  const formatInlineHtml = (escapedText) => {
+    let out = escapedText.replace(/\*\*([^*\n]+)\*\*/g, '<strong style="color:#0f172a;font-weight:600;" class="em-strong">$1</strong>');
+    out = out.replace(
+      /(https?:\/\/[^\s<]+)/g,
+      (url) => `<a href="${url}" target="_blank" style="color:#1d4ed8;text-decoration:underline;word-break:break-word;" class="em-link">${url}</a>`
+    );
+    return out;
+  };
+
+  // Convert body paragraphs cleanly, rendering [[OTP_TOKEN:...]] as an isolated security code card
+  const bodyEscapedWithTokens = replaceVars(bodyText, 'html').trim();
+  const paragraphs = bodyEscapedWithTokens
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  const formattedHtmlBody = paragraphs.map((paragraph) => {
+    const otpOnlyMatch = paragraph.match(/^\[\[OTP_TOKEN:([^\]]+)\]\]$/);
+    if (otpOnlyMatch) {
+      return `
+        <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="margin: 18px 0 22px 0;">
+          <tr>
+            <td align="center" class="em-otp-box" style="background-color: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 18px 16px;">
+              <div style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 32px; font-weight: 700; letter-spacing: 8px; color: #0f172a; line-height: 1.2;" class="em-otp-code">${otpOnlyMatch[1]}</div>
+              <div style="margin-top: 6px; font-size: 12px; color: #64748b;" class="em-muted">Valid for 5 minutes · Do not share this code</div>
+            </td>
+          </tr>
+        </table>`;
+    }
+    const inlineOtpReplaced = paragraph.replace(
+      /\[\[OTP_TOKEN:([^\]]+)\]\]/g,
+      `<span style="display:inline-block;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:18px;font-weight:700;letter-spacing:4px;color:#0f172a;background:#f1f5f9;padding:3px 10px;border-radius:6px;border:1px solid #cbd5e1;">$1</span>`
+    );
+    return `<p class="em-text" style="margin: 0 0 15px 0; color: #334155; font-size: 15px; line-height: 1.65;">${formatInlineHtml(inlineOtpReplaced).replace(/\n/g, '<br/>')}</p>`;
+  }).join('');
+
+  // --- DEDICATED CARD-BASED RICH BLOCKS ---
+  let richBlockHtml = '';
+  let richBlockPlain = '';
+
+  // 1. Exam Scorecard 3-Column Metrics Bar
+  if (
+    templateId === 'exam_result' &&
+    templateData.score !== undefined &&
+    templateData.max_score !== undefined
+  ) {
+    const scoreStr = escapeEmailHtml(`${templateData.score} / ${templateData.max_score}`);
+    const pctStr = escapeEmailHtml(`${templateData.percentage ?? 0}%`);
+    const statusRaw = String(templateData.result_status || '').trim();
+    const isPassed = /pass|qualif/i.test(statusRaw);
+    const statusLabel = escapeEmailHtml(statusRaw.replace(/[✓✗]/g, '').trim() || (isPassed ? 'PASSED' : 'REVIEW'));
+    const statusColor = isPassed ? '#047857' : '#b45309';
+
+    richBlockHtml = `
+      <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" class="em-panel" style="margin: 18px 0 22px 0; background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; border-collapse: separate;">
+        <tr>
+          <td width="33%" align="center" style="padding: 14px 10px; border-right: 1px solid #e2e8f0;" class="em-border-r">
+            <div class="em-muted" style="font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; margin-bottom: 4px;">Score</div>
+            <div class="em-strong" style="font-size: 18px; font-weight: 700; color: #0f172a;">${scoreStr}</div>
+          </td>
+          <td width="33%" align="center" style="padding: 14px 10px; border-right: 1px solid #e2e8f0;" class="em-border-r">
+            <div class="em-muted" style="font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; margin-bottom: 4px;">Percentage</div>
+            <div class="em-strong" style="font-size: 18px; font-weight: 700; color: #1d4ed8;">${pctStr}</div>
+          </td>
+          <td width="34%" align="center" style="padding: 14px 10px;">
+            <div class="em-muted" style="font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; margin-bottom: 4px;">Status</div>
+            <div style="font-size: 15px; font-weight: 700; color: ${statusColor};">${statusLabel}</div>
+          </td>
+        </tr>
+      </table>`;
+    richBlockPlain = `\n----------------------------------------\nSCORE: ${templateData.score}/${templateData.max_score} | PERCENTAGE: ${templateData.percentage ?? 0}% | STATUS: ${statusRaw || (isPassed ? 'PASSED' : 'REVIEW')}\n----------------------------------------\n`;
+  }
+
+  // 2. New Exam Alert Meta Strip
+  if (
+    templateId === 'new_exam_alert' &&
+    (templateData.question_count || templateData.duration_minutes)
+  ) {
+    const qCnt = escapeEmailHtml(templateData.question_count || '—');
+    const dur = escapeEmailHtml(templateData.duration_minutes || '—');
+    richBlockHtml = `
+      <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" class="em-panel" style="margin: 16px 0 22px 0; background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; border-collapse: separate;">
+        <tr>
+          <td width="50%" style="padding: 12px 14px; border-right: 1px solid #e2e8f0;" class="em-border-r">
+            <div class="em-muted" style="font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: #64748b;">Questions</div>
+            <div class="em-strong" style="font-size: 15px; font-weight: 700; color: #0f172a; margin-top: 2px;">${qCnt} MCQs (EN / HI)</div>
+          </td>
+          <td width="50%" style="padding: 12px 14px;">
+            <div class="em-muted" style="font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: #64748b;">Duration</div>
+            <div class="em-strong" style="font-size: 15px; font-weight: 700; color: #0f172a; margin-top: 2px;">${dur} minutes</div>
+          </td>
+        </tr>
+      </table>`;
+  }
+
+  // 3. Welcome Onboarding 3-Step Quick-Start Card
+  if (templateId === 'welcome_onboarding') {
+    const steps = [
+      { n: '1', title: 'Take a Free NTA-Style Mock Test', desc: 'Timed bilingual CBT papers for UGC NET LIS (Code 59), Paper 1, KVS, NVS & DSSSB.', href: `${appBaseUrl}/exams`, label: 'Browse Exams' },
+      { n: '2', title: 'Track Weak Subtopics & Mistakes', desc: 'Every wrong answer auto-saves to your Mistake Notebook and 10-Unit Syllabus Tracker.', href: `${appBaseUrl}/dashboard`, label: 'Open Dashboard' },
+      { n: '3', title: 'Check Verified LIS Jobs & AI Eligibility', desc: 'Browse IIT, NIT, KVS & University Librarian openings with clause-by-clause checks.', href: `${appBaseUrl}/jobs`, label: 'View LIS Jobs' },
+    ];
+    richBlockHtml = `
+      <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" class="em-panel" style="margin: 18px 0 22px 0; background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; border-collapse: separate;">
+        ${steps.map((s, idx) => `
+          <tr>
+            <td style="padding: 13px 16px; ${idx < steps.length - 1 ? 'border-bottom: 1px solid #e2e8f0;' : ''}" class="em-border-b">
+              <div class="em-strong" style="font-size: 14px; font-weight: 700; color: #0f172a; margin-bottom: 3px;">${s.n}. ${s.title}</div>
+              <div class="em-muted" style="font-size: 13px; color: #475569; line-height: 1.5; margin-bottom: 5px;">${s.desc}</div>
+              <a href="${escapeEmailHtml(s.href)}" target="_blank" class="em-link" style="font-size: 13px; font-weight: 600; color: #1d4ed8; text-decoration: none;">${s.label} &rarr;</a>
+            </td>
+          </tr>`).join('')}
+      </table>`;
+    richBlockPlain = `\nQUICK-START CHECKLIST:\n${steps.map((s) => `${s.n}. ${s.title} — ${s.href}`).join('\n')}\n`;
+  }
+
+  // 4. Weekly LIS Digest Structured Cards (Jobs + Mock Tests + QOTD)
+  if (richBlocks?.type === 'weekly_digest') {
+    const jobs = Array.isArray(richBlocks.jobs) ? richBlocks.jobs : [];
+    const quizzes = Array.isArray(richBlocks.quizzes) ? richBlocks.quizzes : [];
+    const qotd = richBlocks.qotd || null;
+
+    const sections = [];
+    const plainSections = [];
+
+    if (jobs.length > 0) {
+      sections.push(`
+        <div style="margin: 20px 0 8px 0; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #64748b;" class="em-muted">Active LIS Vacancies &amp; Traineeships (${jobs.length})</div>
+        <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" class="em-panel" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; border-collapse: separate; margin-bottom: 18px;">
+          ${jobs.map((j, idx) => {
+            const jobUrl = `${appBaseUrl}/jobs/${encodeURIComponent(j.slug || j.id)}`;
+            const metaBits = [j.organization, j.location || j.state || 'India', j.last_date ? `Last date: ${j.last_date}` : ''].filter(Boolean).join(' · ');
+            return `
+              <tr>
+                <td style="padding: 12px 14px; ${idx < jobs.length - 1 ? 'border-bottom: 1px solid #e2e8f0;' : ''}" class="em-border-b">
+                  <div class="em-strong" style="font-size: 14px; font-weight: 600; color: #0f172a; line-height: 1.35;">${escapeEmailHtml(j.title)}</div>
+                  <div class="em-muted" style="font-size: 12px; color: #64748b; margin: 3px 0 6px 0;">${escapeEmailHtml(metaBits)}</div>
+                  <a href="${escapeEmailHtml(jobUrl)}" target="_blank" class="em-link" style="font-size: 12px; font-weight: 600; color: #1d4ed8; text-decoration: none;">Check Eligibility &amp; Apply &rarr;</a>
+                </td>
+              </tr>`;
+          }).join('')}
+        </table>`);
+      plainSections.push(
+        `ACTIVE LIS VACANCIES (${jobs.length}):\n` +
+        jobs.map((j, i) => `${i + 1}. ${j.title} — ${j.organization} (${j.location || j.state || 'India'})${j.last_date ? ` | Last date: ${j.last_date}` : ''}\n   ${appBaseUrl}/jobs/${encodeURIComponent(j.slug || j.id)}`).join('\n')
+      );
+    }
+
+    if (quizzes.length > 0) {
+      sections.push(`
+        <div style="margin: 18px 0 8px 0; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #64748b;" class="em-muted">Recommended Free CBT Mock Tests</div>
+        <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" class="em-panel" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; border-collapse: separate; margin-bottom: 18px;">
+          ${quizzes.map((q, idx) => {
+            const quizUrl = `${appBaseUrl}/exam/${encodeURIComponent(q.slug || q.id)}`;
+            return `
+              <tr>
+                <td style="padding: 11px 14px; ${idx < quizzes.length - 1 ? 'border-bottom: 1px solid #e2e8f0;' : ''}" class="em-border-b">
+                  <div class="em-strong" style="font-size: 14px; font-weight: 600; color: #0f172a;">${escapeEmailHtml(q.title)}</div>
+                  <div class="em-muted" style="font-size: 12px; color: #64748b; margin: 2px 0 5px 0;">${escapeEmailHtml(q.topic || 'Library & Information Science')} · ${Number(q.time_limit_minutes || 60)} mins</div>
+                  <a href="${escapeEmailHtml(quizUrl)}" target="_blank" class="em-link" style="font-size: 12px; font-weight: 600; color: #1d4ed8; text-decoration: none;">Attempt Free &rarr;</a>
+                </td>
+              </tr>`;
+          }).join('')}
+        </table>`);
+      plainSections.push(
+        `RECOMMENDED FREE CBT MOCK TESTS:\n` +
+        quizzes.map((q, i) => `${i + 1}. ${q.title} (${q.topic || 'LIS'})\n   ${appBaseUrl}/exam/${encodeURIComponent(q.slug || q.id)}`).join('\n')
+      );
+    }
+
+    if (qotd && qotd.question) {
+      sections.push(`
+        <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" class="em-panel" style="background-color: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; border-collapse: separate; margin: 16px 0 20px 0;">
+          <tr>
+            <td style="padding: 14px 16px;">
+              <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #1d4ed8; margin-bottom: 5px;">Question of the Day</div>
+              <div class="em-strong" style="font-size: 14px; color: #0f172a; line-height: 1.5; margin-bottom: 8px;">&ldquo;${escapeEmailHtml(String(qotd.question).slice(0, 240))}&rdquo;</div>
+              <a href="${escapeEmailHtml(appBaseUrl)}/" target="_blank" class="em-link" style="font-size: 13px; font-weight: 600; color: #1d4ed8; text-decoration: none;">Answer &amp; keep your streak alive &rarr;</a>
+            </td>
+          </tr>
+        </table>`);
+      plainSections.push(`QUESTION OF THE DAY:\n"${String(qotd.question).slice(0, 240)}"\nAnswer on Evalnium: ${appBaseUrl}/`);
+    }
+
+    richBlockHtml = sections.join('');
+    richBlockPlain = plainSections.length > 0 ? `\n\n${plainSections.join('\n\n')}\n` : '';
+  }
+
+  // 5. Live Exam Reminder Key-Value Card
+  if (richBlocks?.type === 'live_reminder') {
+    const rows = [
+      ['Exam', richBlocks.examTitle || ''],
+      ['Subject', richBlocks.subject || 'Library & Information Science'],
+      ['Schedule', richBlocks.whenText || 'Scheduled Soon'],
+      ['Format', `${Number(richBlocks.questionCount || 0)} MCQs · ${Number(richBlocks.durationMinutes || 60)} mins (Bilingual EN/HI)`],
+    ].filter(([, v]) => Boolean(v));
+    richBlockHtml = `
+      <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" class="em-panel" style="margin: 16px 0 22px 0; background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; border-collapse: separate;">
+        ${rows.map(([k, v], idx) => `
+          <tr>
+            <td width="110" class="em-muted em-border-b" style="padding: 10px 14px; font-size: 12px; font-weight: 600; color: #64748b; ${idx < rows.length - 1 ? 'border-bottom: 1px solid #e2e8f0;' : ''}">${escapeEmailHtml(k)}</td>
+            <td class="em-strong em-border-b" style="padding: 10px 14px; font-size: 13px; font-weight: 600; color: #0f172a; ${idx < rows.length - 1 ? 'border-bottom: 1px solid #e2e8f0;' : ''}">${escapeEmailHtml(v)}</td>
+          </tr>`).join('')}
+      </table>`;
+  }
+
+  // Build crisp multipart text/plain version (critical for Gmail Primary Inbox placement)
+  const plainLines = [
+    `EVALNIUM — ${getEmailCategoryBadge(templateId, richBlocks).toUpperCase()}`,
+    `========================================`,
+    finalHeadingPlain,
+    '',
+    rawBodyPlain.replace(/\*\*([^*\n]+)\*\*/g, '$1'),
+  ];
+  if (richBlockPlain) plainLines.push(richBlockPlain.trim());
+  if (finalCtaTextPlain && finalCtaUrl) {
+    plainLines.push('', `${finalCtaTextPlain}: ${finalCtaUrl}`);
+  }
+  plainLines.push(
+    '',
+    '----------------------------------------',
+    `Sent to ${to} by Evalnium (https://evalnium.com)`,
+    `Free Mock Tests: ${appBaseUrl}/exams | LIS Jobs: ${appBaseUrl}/jobs | Topic MCQs: ${appBaseUrl}/topics`,
+    '© 2026 Evalnium Assessment Portal'
+  );
+  const textEmail = plainLines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+
+  // Hidden preheader filler prevents email clients from pulling body/header text into preview
+  const preheaderSpacer = '&zwnj;&nbsp;'.repeat(42);
+
+  // Editorial Substack / GitHub / Linear HTML layout
+  const htmlEmail = `<!DOCTYPE html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="supported-color-schemes" content="light dark" />
+  <title>${escapeEmailHtml(finalSubject)}</title>
+  <style type="text/css">
+    :root { color-scheme: light dark; supported-color-schemes: light dark; }
+    body, table, td, a { -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
+    table, td { mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
+    img { -ms-interpolation-mode: bicubic; border: 0; height: auto; line-height: 100%; outline: none; text-decoration: none; }
+    @media (prefers-color-scheme: dark) {
+      body, .em-bg { background-color: #0b1120 !important; }
+      .em-card { background-color: #111827 !important; border-color: #1f2937 !important; }
+      .em-header, .em-footer, .em-border-b { border-color: #1f2937 !important; }
+      .em-border-r { border-color: #1f2937 !important; }
+      .em-footer { background-color: #0f172a !important; }
+      .em-panel, .em-otp-box { background-color: #1e293b !important; border-color: #334155 !important; }
+      .em-heading, .em-strong, .em-otp-code, .em-brand { color: #f8fafc !important; }
+      .em-text { color: #cbd5e1 !important; }
+      .em-muted { color: #94a3b8 !important; }
+      .em-link { color: #60a5fa !important; }
+      .em-badge { background-color: #1e293b !important; color: #93c5fd !important; border-color: #334155 !important; }
+    }
+    @media only screen and (max-width: 600px) {
+      .em-wrap { padding: 12px 10px !important; }
+      .em-pad { padding-left: 20px !important; padding-right: 20px !important; }
+      .em-heading { font-size: 19px !important; }
+    }
+  </style>
+</head>
+<body class="em-bg" style="margin: 0; padding: 0; background-color: #f8fafc; font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #0f172a;">
+  <!-- Hidden Inbox Preheader -->
+  <div style="display: none; font-size: 1px; line-height: 1px; max-height: 0px; max-width: 0px; opacity: 0; overflow: hidden; mso-hide: all;">
+    ${escapeEmailHtml(computedPreheader)}${preheaderSpacer}
+  </div>
+
+  <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" class="em-bg" style="background-color: #f8fafc;">
+    <tr>
+      <td align="center" class="em-wrap" style="padding: 28px 16px;">
+        <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" class="em-card" style="max-width: 580px; background-color: #ffffff; border: 1px solid #e2e8f0; border-top: 3px solid #1d4ed8; border-radius: 10px; overflow: hidden;">
+
+          <!-- Editorial White Brand Header -->
+          <tr>
+            <td class="em-pad em-header" style="padding: 18px 28px; border-bottom: 1px solid #f1f5f9;">
+              <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td align="left" valign="middle">
+                    <a href="${escapeEmailHtml(appBaseUrl)}" target="_blank" style="text-decoration: none; display: inline-flex; align-items: center;">
+                      <img src="${escapeEmailHtml(appBaseUrl)}/evalnium-icon-32.png" width="22" height="22" alt="Evalnium" style="display: inline-block; vertical-align: middle; border-radius: 5px; margin-right: 8px;" />
+                      <span class="em-brand" style="font-size: 16px; font-weight: 700; color: #0f172a; letter-spacing: -0.02em; vertical-align: middle;">Evalnium</span>
+                    </a>
+                  </td>
+                  <td align="right" valign="middle">
+                    <span class="em-badge" style="display: inline-block; font-size: 11px; font-weight: 600; color: #1d4ed8; background-color: #eff6ff; border: 1px solid #dbeafe; border-radius: 999px; padding: 3px 10px;">${categoryLabel}</span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Main Content -->
+          <tr>
+            <td class="em-pad" style="padding: 26px 28px 28px 28px;">
+              <h1 class="em-heading" style="margin: 0 0 18px 0; font-size: 21px; font-weight: 700; color: #0f172a; line-height: 1.32; letter-spacing: -0.015em;">
+                ${finalHeadingHtml}
+              </h1>
+
+              ${formattedHtmlBody}
+              ${richBlockHtml}
+
+              ${finalCtaTextHtml && safeHrefUrl ? `
+              <table role="presentation" border="0" cellspacing="0" cellpadding="0" style="margin-top: 22px;">
+                <tr>
+                  <td align="left" bgcolor="#1d4ed8" style="border-radius: 8px;">
+                    <a href="${safeHrefUrl}" target="_blank" style="display: inline-block; background-color: #1d4ed8; color: #ffffff; font-size: 14px; font-weight: 600; text-decoration: none; padding: 12px 22px; border-radius: 8px; border: 1px solid #1d4ed8;">
+                      ${finalCtaTextHtml} &rarr;
+                    </a>
+                  </td>
+                </tr>
+              </table>
+              ` : ''}
+            </td>
+          </tr>
+
+          <!-- Minimal Editorial Footer -->
+          <tr>
+            <td class="em-pad em-footer" style="background-color: #f8fafc; padding: 18px 28px; border-top: 1px solid #e2e8f0;">
+              <p class="em-muted" style="margin: 0 0 6px 0; font-size: 12px; color: #64748b; line-height: 1.5;">
+                Sent to <strong class="em-strong" style="color: #334155; font-weight: 600;">${safeRecipientDisplay}</strong> &middot; Evalnium LIS Assessment &amp; Career Portal
+              </p>
+              <p class="em-muted" style="margin: 0; font-size: 11px; color: #94a3b8; line-height: 1.5;">
+                <a href="${escapeEmailHtml(appBaseUrl)}/exams" target="_blank" class="em-muted" style="color: #64748b; text-decoration: none;">Mock Tests</a> &middot;
+                <a href="${escapeEmailHtml(appBaseUrl)}/jobs" target="_blank" class="em-muted" style="color: #64748b; text-decoration: none;">LIS Jobs</a> &middot;
+                <a href="${escapeEmailHtml(appBaseUrl)}/topics" target="_blank" class="em-muted" style="color: #64748b; text-decoration: none;">Topic MCQs</a> &middot;
+                <a href="${escapeEmailHtml(appBaseUrl)}/resources" target="_blank" class="em-muted" style="color: #64748b; text-decoration: none;">Syllabus</a>
+                &nbsp;&middot;&nbsp; &copy; 2026 Evalnium
+              </p>
+            </td>
+          </tr>
+
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  return {
+    subject: finalSubject,
+    preheader: computedPreheader,
+    heading: finalHeadingPlain,
+    html: htmlEmail,
+    text: textEmail,
+    ctaUrl: finalCtaUrl,
+  };
+}
+
 async function sendTemplatedEmail({
   to,
   templateId,
   templateData = {},
-  fallbackSubject = 'Evalnium Notification',
+  fallbackSubject = 'Update from Evalnium',
+  fallbackPreheader = '',
   fallbackHeading = 'Notice from Evalnium',
   fallbackBody = 'You have a new update from Evalnium.',
-  fallbackCtaText = 'Open Evalnium Portal',
-  fallbackCtaUrl = '/'
+  fallbackCtaText = '',
+  fallbackCtaUrl = '/',
+  overrideSubject = null,
+  overridePreheader = null,
+  overrideHeading = null,
+  overrideBody = null,
+  overrideCtaText = null,
+  overrideCtaUrl = null,
+  richBlocks = null,
+  logTypeOverride = null,
 }) {
-  let finalSubject = fallbackSubject;
+  let finalSubject = overrideSubject || fallbackSubject;
+  const emailLogType = logTypeOverride || templateId || 'direct_notice';
+
   try {
     let subject = fallbackSubject;
+    let preheader = fallbackPreheader;
     let heading = fallbackHeading;
     let bodyText = fallbackBody;
     let ctaText = fallbackCtaText;
@@ -437,135 +961,64 @@ async function sendTemplatedEmail({
       const tpl = await getEmailTemplateCached(templateId);
       if (tpl) {
         subject = tpl.subject || subject;
+        preheader = tpl.preheader || preheader;
         heading = tpl.heading || heading;
         bodyText = tpl.body_text || bodyText;
-        ctaText = tpl.cta_text || ctaText;
-        ctaUrl = tpl.cta_url || ctaUrl;
+        // Preserve intentionally blank cta_text (e.g., otp_verification has no CTA button)
+        ctaText = tpl.cta_text !== undefined && tpl.cta_text !== null ? tpl.cta_text : ctaText;
+        ctaUrl = tpl.cta_url !== undefined && tpl.cta_url !== null ? tpl.cta_url : ctaUrl;
       }
     }
 
-    const escapeHtml = (val) => String(val ?? '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-
-    // 2. Variable Interpolation: Replace all {{variable}} placeholders with real values
-    // isHtml: whether to escape interpolated values for HTML context and format OTP badge
-    const replaceVars = (str, isHtml = false) => {
-      if (!str) return '';
-      return str.replace(/\{\{\s*(\w+)\s*\}\}/g, (match, key) => {
-        if (templateData[key] !== undefined && templateData[key] !== null) {
-          const safeVal = isHtml ? escapeHtml(templateData[key]) : String(templateData[key]);
-          // If in HTML body context and variable is OTP, style as a bold security badge
-          if (isHtml && key === 'otp') {
-            return `<div style="font-size: 32px; font-weight: 800; font-family: monospace; letter-spacing: 8px; color: #2563eb; background: #f8fafc; padding: 16px; text-align: center; border-radius: 10px; border: 1px solid #cbd5e1; margin: 18px 0;">${safeVal}</div>`;
-          }
-          return safeVal;
-        }
-        return match;
-      });
-    };
-
-    // Email subjects MUST be plain text (RFC 5322); strip any accidental HTML tags
-    finalSubject = replaceVars(subject, false).replace(/<[^>]*>/g, '').trim();
-    const finalHeading = escapeHtml(replaceVars(heading, false).replace(/<[^>]*>/g, '').trim());
-    const finalBodyText = replaceVars(bodyText, true);
-    const finalCtaText = escapeHtml(replaceVars(ctaText, false).replace(/<[^>]*>/g, '').trim());
-    let finalCtaUrl = replaceVars(ctaUrl, false).replace(/<[^>]*>/g, '').trim();
-
-    // Ensure CTA URL is fully qualified with a secure, public domain (never suspicious internal LAN IP in emails)
-    let appBaseUrl = process.env.APP_URL;
-    if (!appBaseUrl || appBaseUrl.includes('localhost') || /^http:\/\/(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|127\.)/.test(appBaseUrl)) {
-      appBaseUrl = 'https://evalnium.com';
+    // Apply explicit per-send overrides (fixes Broadcast / Weekly Digest custom subject & heading!)
+    if (overrideSubject !== null && overrideSubject !== undefined && String(overrideSubject).trim()) {
+      subject = String(overrideSubject);
     }
-    if (finalCtaUrl.startsWith('/') && !finalCtaUrl.startsWith('//')) {
-      finalCtaUrl = `${appBaseUrl}${finalCtaUrl}`;
-    } else if (!finalCtaUrl.startsWith('https://') && !finalCtaUrl.startsWith('http://')) {
-      finalCtaUrl = appBaseUrl;
+    if (overridePreheader !== null && overridePreheader !== undefined) {
+      preheader = String(overridePreheader);
+    }
+    if (overrideHeading !== null && overrideHeading !== undefined && String(overrideHeading).trim()) {
+      heading = String(overrideHeading);
+    }
+    if (overrideBody !== null && overrideBody !== undefined && String(overrideBody).trim()) {
+      bodyText = String(overrideBody);
+    }
+    if (overrideCtaText !== null && overrideCtaText !== undefined) {
+      ctaText = String(overrideCtaText);
+    }
+    if (overrideCtaUrl !== null && overrideCtaUrl !== undefined) {
+      ctaUrl = String(overrideCtaUrl);
     }
 
-    // Convert newlines in body text to clean HTML paragraphs
-    const formattedHtmlBody = finalBodyText
-      .split('\n\n')
-      .map(paragraph => `<p style="margin: 0 0 16px 0; color: #334155; font-size: 15px; line-height: 1.6;">${paragraph.replace(/\n/g, '<br/>')}</p>`)
-      .join('');
+    // 2. Build editorial HTML + automatic multipart text/plain fallback
+    const built = buildEditorialEmail({
+      to,
+      templateId,
+      subject,
+      preheader,
+      heading,
+      bodyText,
+      ctaText,
+      ctaUrl,
+      templateData,
+      richBlocks,
+    });
+    finalSubject = built.subject;
 
-    const safeRecipientDisplay = escapeHtml(to);
-    const safeHrefUrl = escapeHtml(finalCtaUrl);
+    // 3. Send via Nodemailer Transporter with Branded Sender + Automated Fallback Support
+    const automationCfg = await getEmailAutomationSettings();
+    const senderName = (process.env.SMTP_FROM_NAME || automationCfg.senderDisplayName || 'Evalnium').replace(/["\r\n]/g, '').trim() || 'Evalnium';
+    const primarySender = (process.env.SMTP_FROM || process.env.SMTP_USER || 'evalniumlis@gmail.com').trim();
+    const replyToAddress = (process.env.SMTP_REPLY_TO || automationCfg.replyToEmail || '').trim();
 
-    // 3. Assemble responsive, high-converting HTML email layout
-    const htmlEmail = `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      </head>
-      <body style="margin: 0; padding: 24px; background-color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
-        <table width="100%" border="0" cellspacing="0" cellpadding="0">
-          <tr>
-            <td align="center">
-              <table width="100%" border="0" cellspacing="0" cellpadding="0" style="max-width: 580px; background-color: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); border: 1px solid #e2e8f0;">
-                
-                <!-- Header Banner -->
-                <tr>
-                  <td style="background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%); padding: 32px 28px; text-align: center;">
-                    <div style="font-size: 13px; font-weight: 700; letter-spacing: 2px; color: #93c5fd; text-transform: uppercase; margin-bottom: 8px;">
-                      Evalnium Assessment Portal
-                    </div>
-                    <h1 style="margin: 0; color: #ffffff; font-size: 22px; font-weight: 700; line-height: 1.3;">
-                      ${finalHeading}
-                    </h1>
-                  </td>
-                </tr>
-
-                <!-- Content Body -->
-                <tr>
-                  <td style="padding: 32px 28px;">
-                    ${formattedHtmlBody}
-
-                    ${finalCtaText ? `
-                    <div style="margin-top: 28px; text-align: center;">
-                      <a href="${safeHrefUrl}" target="_blank" style="display: inline-block; background-color: #2563eb; color: #ffffff; font-size: 15px; font-weight: 600; text-decoration: none; padding: 14px 28px; border-radius: 10px; box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);">
-                        ${finalCtaText} →
-                      </a>
-                    </div>
-                    ` : ''}
-                  </td>
-                </tr>
-
-                <!-- Footer -->
-                <tr>
-                  <td style="background-color: #f8fafc; padding: 20px 28px; text-align: center; border-top: 1px solid #e2e8f0;">
-                    <p style="margin: 0 0 6px 0; font-size: 12px; color: #64748b;">
-                      This notification was delivered to <strong>${safeRecipientDisplay}</strong> by the Evalnium CBT System.
-                    </p>
-                    <p style="margin: 0; font-size: 11px; color: #94a3b8;">
-                      © 2026 Evalnium Examination Portal • All Rights Reserved.
-                    </p>
-                  </td>
-                </tr>
-
-              </table>
-            </td>
-          </tr>
-        </table>
-      </body>
-      </html>
-    `;
-
-    // 4. Send via Nodemailer Transporter with Automated Fallback Support
-    const senderEmail = process.env.SMTP_USER || 'evalniumlis@gmail.com';
     const isUrgentOtp = templateId === 'otp_verification';
     const emailHeaders = isUrgentOtp ? {
       'X-Priority': '1',
       'X-MSMail-Priority': 'High',
       'Importance': 'high',
     } : {
-      'List-Unsubscribe': `<mailto:${senderEmail}?subject=Unsubscribe>`,
-      'X-Mailer': 'Evalnium Notification Engine v2.0'
+      'List-Unsubscribe': `<mailto:${primarySender}?subject=Unsubscribe>`,
+      'X-Auto-Response-Suppress': 'OOF, AutoReply',
     };
 
     let info;
@@ -574,44 +1027,46 @@ async function sendTemplatedEmail({
       (process.env.SMTP_FALLBACK_PASS || process.env.SMTP_SECONDARY_PASS)
     );
 
-    try {
-      const transporter = createMailTransporter(false);
-      info = await transporter.sendMail({
-        from: `"Evalnium Assessment Portal" <${senderEmail}>`,
-        to: to,
-        subject: finalSubject,
-        html: htmlEmail,
+    const buildMailPayload = (fromEmail) => {
+      const payload = {
+        from: `"${senderName}" <${fromEmail}>`,
+        to,
+        subject: built.subject,
+        text: built.text,
+        html: built.html,
         priority: isUrgentOtp ? 'high' : 'normal',
         headers: emailHeaders,
-      });
+      };
+      if (replyToAddress && replyToAddress !== fromEmail) {
+        payload.replyTo = replyToAddress;
+      }
+      return payload;
+    };
+
+    try {
+      const transporter = createMailTransporter(false);
+      info = await transporter.sendMail(buildMailPayload(primarySender));
     } catch (primaryErr) {
       if (hasFallback) {
         console.warn(`[SMTP FAILOVER] Primary SMTP failed (${primaryErr.message}). Retrying via secondary fallback transporter...`);
         const fallbackTransporter = createMailTransporter(true);
-        const fallbackSender = process.env.SMTP_FALLBACK_USER || process.env.SMTP_SECONDARY_USER;
-        info = await fallbackTransporter.sendMail({
-          from: `"Evalnium Assessment Portal" <${fallbackSender}>`,
-          to: to,
-          subject: finalSubject,
-          html: htmlEmail,
-          priority: isUrgentOtp ? 'high' : 'normal',
-          headers: emailHeaders,
-        });
-        console.log(`[SMTP FAILOVER DELIVERED] ✅ Sent "${templateId}" to ${to} via fallback SMTP. MessageID: ${info.messageId}`);
+        const fallbackSender = (process.env.SMTP_FALLBACK_FROM || process.env.SMTP_FALLBACK_USER || process.env.SMTP_SECONDARY_USER).trim();
+        info = await fallbackTransporter.sendMail(buildMailPayload(fallbackSender));
+        console.log(`[SMTP FAILOVER DELIVERED] ✅ Sent "${emailLogType}" to ${to} via fallback SMTP. MessageID: ${info.messageId}`);
       } else {
         throw primaryErr;
       }
     }
 
-    console.log(`[TEMPLATED EMAIL DELIVERED] ✅ Sent "${templateId}" to ${to}. MessageID: ${info.messageId}`);
+    console.log(`[TEMPLATED EMAIL DELIVERED] ✅ Sent "${emailLogType}" to ${to}. MessageID: ${info.messageId}`);
 
-    // 5. Asynchronously log successful dispatch to email_logs
+    // 4. Asynchronously log successful dispatch to email_logs
     if (pool) {
       try {
         await pool.query(
           `INSERT INTO email_logs (recipient_email, recipient_name, email_type, subject, status, error_message)
            VALUES (?, ?, ?, ?, 'sent', NULL)`,
-          [to, templateData.candidate_name || null, templateId || 'direct_notice', finalSubject]
+          [to, templateData.candidate_name || null, emailLogType, finalSubject]
         );
       } catch (logErr) {
         console.error('[EMAIL LOG ERROR] Failed to record success telemetry:', logErr.message);
@@ -622,13 +1077,12 @@ async function sendTemplatedEmail({
   } catch (err) {
     console.error(`[TEMPLATED EMAIL FAILED] ❌ Failed to dispatch email to ${to}:`, err);
 
-    // 5. Asynchronously log failed dispatch to email_logs
     if (pool) {
       try {
         await pool.query(
           `INSERT INTO email_logs (recipient_email, recipient_name, email_type, subject, status, error_message)
            VALUES (?, ?, ?, ?, 'failed', ?)`,
-          [to, templateData.candidate_name || null, templateId || 'direct_notice', finalSubject, err.message || String(err)]
+          [to, templateData.candidate_name || null, emailLogType, finalSubject, err.message || String(err)]
         );
       } catch (logErr) {
         console.error('[EMAIL LOG ERROR] Failed to record failure telemetry:', logErr.message);
@@ -1248,34 +1702,37 @@ async function initDatabase(retryCount = 0) {
     try { await pool.query(`CREATE INDEX idx_audit_severity ON activity_audit_logs(severity);`); } catch { }
     try { await pool.query(`CREATE INDEX idx_audit_actor_email ON activity_audit_logs(actor_email);`); } catch { }
 
-    //5. Outgoing Email Templates and Braodcasts Tables 
+    //5. Outgoing Email Templates and Broadcasts Tables
     await pool.query(`
       CREATE TABLE IF NOT EXISTS email_templates(
       id VARCHAR(50) PRIMARY KEY,
       template_name VARCHAR(100) NOT NULL,
       subject VARCHAR(255) NOT NULL,
+      preheader VARCHAR(255) NULL,
       heading VARCHAR(255) NOT NULL,
       body_text TEXT NOT NULL,
-      cta_text VARCHAR(100) DEFAULT 'Open Evalnium Portal',
+      cta_text VARCHAR(100) DEFAULT '',
       cta_url VARCHAR(255) DEFAULT '/',
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;`
-
     );
+    try { await pool.query(`ALTER TABLE email_templates ADD COLUMN preheader VARCHAR(255) NULL AFTER subject`); } catch { }
 
     await pool.query(`
       CREATE TABLE IF NOT EXISTS email_broadcasts (
       id INT AUTO_INCREMENT PRIMARY KEY,
       title VARCHAR(255) NOT NULL,
-      subject VARCHAR(255) NOT NUll,
+      subject VARCHAR(255) NOT NULL,
       message_body TEXT NOT NULL,
       target_audience VARCHAR(50) DEFAULT 'all',
       recipients_count INT DEFAULT 0,
       status VARCHAR(30) DEFAULT 'sent',
       scheduled_for VARCHAR(100) NULL,
-      sent_at VARCHAR(100) NOT NULL       
+      rich_payload_json LONGTEXT NULL,
+      sent_at VARCHAR(100) NOT NULL
        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
     `);
+    try { await pool.query(`ALTER TABLE email_broadcasts ADD COLUMN rich_payload_json LONGTEXT NULL AFTER scheduled_for`); } catch { }
 
     await pool.query(`
       CREATE TABLE IF NOT EXISTS email_logs (
@@ -1294,56 +1751,130 @@ async function initDatabase(retryCount = 0) {
     try { await pool.query(`CREATE INDEX idx_email_logs_recipient ON email_logs(recipient_email);`); } catch { }
     try { await pool.query(`CREATE INDEX idx_email_logs_sent_at ON email_logs(sent_at);`); } catch { }
 
-    // 6. Seed Default Outgoing Email Templates (if not already seeded)
+    // 6. Seed Default Outgoing Email Templates (clean, spam-free, accurate routes, preheaders)
     await pool.query(`
-      INSERT IGNORE INTO email_templates (id, template_name, subject, heading, body_text, cta_text, cta_url)
-      VALUES 
+      INSERT IGNORE INTO email_templates (id, template_name, subject, preheader, heading, body_text, cta_text, cta_url)
+      VALUES
       (
         'new_exam_alert',
-        'New Exam / Quiz Notification',
-        '🎯 New Exam Available: {{quiz_title}}',
-        'A New Mock Assessment is Now Live!',
-        'Dear {{candidate_name}},\n\nA new assessment "{{quiz_title}}" has just been published on Evalnium. It consists of {{question_count}} questions with a duration of {{duration_minutes}} minutes.\n\nLog in now to practice under real NTA CBT exam conditions and assess your All-India ranking.',
-        'Take Exam Now',
-        '/quiz/{{quiz_id}}'
+        'New Exam / Mock Test Alert',
+        'New LIS Mock Test: {{quiz_title}}',
+        '{{question_count}} MCQs · {{duration_minutes}} mins — Practice under NTA CBT conditions',
+        '{{quiz_title}}',
+        'Hello {{candidate_name}},\n\nA new timed CBT mock test, **{{quiz_title}}**, is now live on Evalnium. Attempt it under exam-hall timing to benchmark your accuracy and update your syllabus mastery.',
+        'Start Mock Test',
+        '/exam/{{quiz_id}}'
       ),
       (
         'candidate_notice',
-        'General Announcement & Notice',
-        '📢 Official Notice from Evalnium Administration',
-        'Important Candidate Update',
-        'Dear {{candidate_name}},\n\n{{custom_message}}\n\nPlease review your candidate dashboard for further schedule details and syllabus guidelines.',
-        'Open Candidate Dashboard',
-        '/'
+        'General Announcement & Broadcast',
+        'Update from Evalnium',
+        'Important update for Evalnium LIS aspirants',
+        'Update from Evalnium',
+        'Hello {{candidate_name}},\n\n{{custom_message}}\n\nVisit your Evalnium dashboard anytime to track your progress, active LIS vacancies, and syllabus mastery.',
+        'Open Evalnium',
+        '/dashboard'
       ),
       (
         'otp_verification',
         'OTP Verification Code',
-        'Your Evalnium Verification Code',
-        'Confirm Your Account',
-        'Dear Candidate,\n\nYour one-time security code to verify your Evalnium account is:\n\n{{otp}}\n\nThis code will expire in 5 minutes. If you did not initiate this request, please ignore this email.',
-        'Verify Now',
-        '/login'
+        'Your Evalnium verification code',
+        'Use this 6-digit code within 5 minutes to verify your account',
+        'Verification code',
+        'Hello {{candidate_name}},\n\nEnter the 6-digit verification code below to confirm your Evalnium account:\n\n{{otp}}\n\nThis code expires in **5 minutes**. If you did not request this code, you can safely ignore this email.',
+        '',
+        ''
       ),
       (
         'exam_result',
         'Exam Result & Scorecard Release',
-        '🎯 Result Announced: {{quiz_title}} - Your Scorecard',
-        'Official Examination Scorecard Released',
-        'Dear {{candidate_name}},\n\nYour scorecard for "{{quiz_title}}" has been officially published.\n\nScore: {{score}} / {{max_score}} ({{percentage}}%)\nStatus: {{result_status}}\n\nYou can now log in to review your detailed question-by-question answer key, explanations, and download your Certificate.',
-        'View My Scorecard & Answers',
+        'Your Scorecard: {{quiz_title}} ({{percentage}}%)',
+        'Score: {{score}}/{{max_score}} ({{percentage}}%) · Review answers & Mistake Notebook',
+        'Scorecard Released: {{quiz_title}}',
+        'Hello {{candidate_name}},\n\nYour scorecard for **{{quiz_title}}** is now ready on Evalnium. Review your question-by-question answer key, explanations, and auto-saved Mistake Notebook entries.',
+        'Review Answers & Scorecard',
+        '/dashboard'
+      ),
+      (
+        'welcome_onboarding',
+        'Welcome & Quick-Start Guide',
+        'Welcome to Evalnium — Start your LIS preparation',
+        '32+ free NTA-style CBT mock tests, verified LIS jobs, and Mistake Notebook',
+        'Welcome to Evalnium, {{candidate_name}}',
+        'Thanks for joining Evalnium — a free CBT assessment and career portal built specifically for Library & Information Science (LIS) aspirants across India.\n\nHere are three quick ways to get the most out of your account right away:',
+        'Explore Free Mock Tests',
+        '/exams'
+      ),
+      (
+        'streak_reminder',
+        '7-Day Study & Consistency Reminder',
+        'Keep your LIS preparation moving, {{candidate_name}}',
+        '5 minutes of daily LIS practice keeps your UGC NET & KVS recall sharp',
+        'Ready for a quick 5-minute LIS drill?',
+        'Hello {{candidate_name}},\n\nIt has been a few days since your last session on Evalnium. Consistent short practice sessions build far stronger exam recall than last-minute cramming.\n\nAnswer today''s **Question of the Day** or clear a few items from your Mistake Notebook to restart your study streak.',
+        'Resume Practice on Dashboard',
         '/dashboard'
       );
     `);
 
-    // Clean up any historical template subject that contained spam-triggering emojis
+    // One-time safe v2 template migration: fixes broken /quiz/ & /login links, spam emojis,
+    // OTP 10m->5m mismatch, and populates preheaders without overwriting future admin edits
     try {
-      await pool.query(`
-        UPDATE email_templates 
-        SET subject = 'Your Evalnium Verification Code' 
-        WHERE id = 'otp_verification' AND (subject LIKE '%🔑%' OR subject LIKE '%{{otp}}%')
-      `);
-    } catch { }
+      const [migRows] = await pool.query(
+        "SELECT setting_value FROM system_settings WHERE setting_key = 'email_templates_v2_migrated' LIMIT 1"
+      );
+      if (!migRows || migRows.length === 0) {
+        await pool.query(
+          `UPDATE email_templates
+           SET template_name = 'New Exam / Mock Test Alert',
+               subject = 'New LIS Mock Test: {{quiz_title}}',
+               preheader = '{{question_count}} MCQs · {{duration_minutes}} mins — Practice under NTA CBT conditions',
+               heading = '{{quiz_title}}',
+               body_text = 'Hello {{candidate_name}},\n\nA new timed CBT mock test, **{{quiz_title}}**, is now live on Evalnium. Attempt it under exam-hall timing to benchmark your accuracy and update your syllabus mastery.',
+               cta_text = 'Start Mock Test',
+               cta_url = '/exam/{{quiz_id}}'
+           WHERE id = 'new_exam_alert'`
+        );
+        await pool.query(
+          `UPDATE email_templates
+           SET template_name = 'General Announcement & Broadcast',
+               subject = 'Update from Evalnium',
+               preheader = 'Important update for Evalnium LIS aspirants',
+               heading = 'Update from Evalnium',
+               body_text = 'Hello {{candidate_name}},\n\n{{custom_message}}\n\nVisit your Evalnium dashboard anytime to track your progress, active LIS vacancies, and syllabus mastery.',
+               cta_text = 'Open Evalnium',
+               cta_url = '/dashboard'
+           WHERE id = 'candidate_notice'`
+        );
+        await pool.query(
+          `UPDATE email_templates
+           SET subject = 'Your Evalnium verification code',
+               preheader = 'Use this 6-digit code within 5 minutes to verify your account',
+               heading = 'Verification code',
+               body_text = 'Hello {{candidate_name}},\n\nEnter the 6-digit verification code below to confirm your Evalnium account:\n\n{{otp}}\n\nThis code expires in **5 minutes**. If you did not request this code, you can safely ignore this email.',
+               cta_text = '',
+               cta_url = ''
+           WHERE id = 'otp_verification'`
+        );
+        await pool.query(
+          `UPDATE email_templates
+           SET subject = 'Your Scorecard: {{quiz_title}} ({{percentage}}%)',
+               preheader = 'Score: {{score}}/{{max_score}} ({{percentage}}%) · Review answers & Mistake Notebook',
+               heading = 'Scorecard Released: {{quiz_title}}',
+               body_text = 'Hello {{candidate_name}},\n\nYour scorecard for **{{quiz_title}}** is now ready on Evalnium. Review your question-by-question answer key, explanations, and auto-saved Mistake Notebook entries.',
+               cta_text = 'Review Answers & Scorecard',
+               cta_url = '/dashboard'
+           WHERE id = 'exam_result'`
+        );
+        await pool.query(
+          "INSERT INTO system_settings (setting_key, setting_value) VALUES ('email_templates_v2_migrated', 'true') ON DUPLICATE KEY UPDATE setting_value = 'true'"
+        );
+        invalidateEmailTemplateCache();
+        console.log('✅ [EMAIL V2 MIGRATION] Upgraded live email_templates (fixed broken /quiz/ & /login CTAs, removed spam emojis, added preheaders, seeded Welcome & Streak templates).');
+      }
+    } catch (migErr) {
+      console.warn('⚠️ [EMAIL V2 MIGRATION] Skipped:', migErr.message);
+    }
 
 
     // Seed initial audit log if empty
@@ -1832,13 +2363,14 @@ async function initDatabase(retryCount = 0) {
                       score: cand.score,
                       max_score: cand.max_score,
                       percentage: cand.percentage,
-                      result_status: cand.passed ? 'PASSED ✓' : 'FAILED ✗'
+                      result_status: cand.passed ? 'PASSED' : 'NEEDS REVIEW'
                     },
-                    fallbackSubject: `🎯 Result Announced: ${q.title} - Your Scorecard`,
-                    fallbackHeading: 'Official Examination Scorecard Released',
-                    fallbackBody: `Dear ${cand.candidate_name || 'Candidate'},\n\nYour scorecard for "${q.title}" has been officially published.\n\nScore: ${cand.score} / ${cand.max_score} (${cand.percentage}%)\nResult: ${cand.passed ? 'PASSED ✓' : 'FAILED ✗'}\n\nYou can now log in to review your detailed question-by-question answer key, explanations, and download your Certificate at:\n${appUrl}`,
-                    fallbackCtaText: 'View My Scorecard & Answers',
-                    fallbackCtaUrl: `${appUrl}/#/dashboard`
+                    fallbackSubject: `Your Scorecard: ${q.title} (${cand.percentage}%)`,
+                    fallbackPreheader: `Score: ${cand.score}/${cand.max_score} (${cand.percentage}%) · Review answers & Mistake Notebook`,
+                    fallbackHeading: `Scorecard Released: ${q.title}`,
+                    fallbackBody: `Hello ${cand.candidate_name || 'Candidate'},\n\nYour scorecard for **${q.title}** is now ready on Evalnium. Review your question-by-question answer key, explanations, and Mistake Notebook.`,
+                    fallbackCtaText: 'Review Answers & Scorecard',
+                    fallbackCtaUrl: `${appUrl}/dashboard`
                   });
                   await new Promise(resolve => setTimeout(resolve, 80));
                 } catch (mailErr) {
@@ -2652,6 +3184,26 @@ app.post('/api/users/register', candidateRegistrationLimiter, async (req, res) =
       ipAddress: req.ip || '127.0.0.1'
     });
 
+    // Non-blocking Welcome Quick-Start email (respects Admin enableWelcomeEmail toggle)
+    if (user.email && !String(user.email).endsWith('@evalnium.app')) {
+      (async () => {
+        try {
+          const emailCfg = await getEmailAutomationSettings();
+          if (!emailCfg.enableWelcomeEmail) return;
+          await sendTemplatedEmail({
+            to: user.email,
+            templateId: 'welcome_onboarding',
+            templateData: {
+              candidate_name: user.name || 'Aspirant',
+              target_exam: user.target_exam || 'UGC NET LIS',
+            },
+          });
+        } catch (welcomeErr) {
+          console.warn(`[WELCOME EMAIL] Skipped for ${user.email}:`, welcomeErr.message);
+        }
+      })();
+    }
+
     res.json({
       success: true,
       user: {
@@ -2897,6 +3449,26 @@ app.post('/api/auth/google', googleLoginLimiter, async (req, res) => {
       detailsText: `Method: Google OAuth 2.0 (${isNewUser ? 'New account created' : 'Existing account'}) | Target Exam: ${user.target_exam || 'General / LIS'} | Device: ${describeDevice(req)}`,
       ipAddress: req.ip || '127.0.0.1'
     });
+
+    // Non-blocking Welcome Quick-Start email for brand-new Google signups (respects Admin toggle)
+    if (isNewUser && user.email && !String(user.email).endsWith('@evalnium.app')) {
+      (async () => {
+        try {
+          const emailCfg = await getEmailAutomationSettings();
+          if (!emailCfg.enableWelcomeEmail) return;
+          await sendTemplatedEmail({
+            to: user.email,
+            templateId: 'welcome_onboarding',
+            templateData: {
+              candidate_name: user.name || 'Aspirant',
+              target_exam: user.target_exam || 'UGC NET LIS',
+            },
+          });
+        } catch (welcomeErr) {
+          console.warn(`[WELCOME EMAIL - GOOGLE] Skipped for ${user.email}:`, welcomeErr.message);
+        }
+      })();
+    }
 
     res.json({
       uid: user.uid,
@@ -4299,7 +4871,7 @@ app.post('/api/quizzes', authenticateAdmin, async (req, res) => {
                   quiz_title: q.title,
                   question_count: q.questions?.length || 0,
                   duration_minutes: q.timeLimitMinutes || 15,
-                  quiz_id: q.id
+                  quiz_id: q.slug || q.id
                 }
               });
               // 1200ms cooldown between dispatches to respect Gmail SMTP rate limits and avoid spam bounce
@@ -4372,13 +4944,14 @@ app.post('/api/quizzes/:id/dispatch-results-email', authenticateAdmin, async (re
               score: cand.score,
               max_score: cand.max_score,
               percentage: cand.percentage,
-              result_status: cand.passed ? 'PASSED ✓' : 'FAILED ✗'
+              result_status: cand.passed ? 'PASSED' : 'NEEDS REVIEW'
             },
-            fallbackSubject: `🎯 Result Announced: ${quiz.title} - Your Scorecard`,
-            fallbackHeading: 'Official Examination Scorecard Released',
-            fallbackBody: `Dear ${cand.candidate_name || 'Candidate'},\n\nYour scorecard for "${quiz.title}" has been officially published.\n\nScore: ${cand.score} / ${cand.max_score} (${cand.percentage}%)\nResult: ${cand.passed ? 'PASSED ✓' : 'FAILED ✗'}\n\nYou can now log in to review your detailed question-by-question answer key, explanations, and download your Certificate at:\n${appUrl}`,
-            fallbackCtaText: 'View My Scorecard & Answers',
-            fallbackCtaUrl: `${appUrl}/#/dashboard`
+            fallbackSubject: `Your Scorecard: ${quiz.title} (${cand.percentage}%)`,
+            fallbackPreheader: `Score: ${cand.score}/${cand.max_score} (${cand.percentage}%) · Review answers & Mistake Notebook`,
+            fallbackHeading: `Scorecard Released: ${quiz.title}`,
+            fallbackBody: `Hello ${cand.candidate_name || 'Candidate'},\n\nYour scorecard for **${quiz.title}** is now ready on Evalnium. Review your question-by-question answer key, explanations, and Mistake Notebook.`,
+            fallbackCtaText: 'Review Answers & Scorecard',
+            fallbackCtaUrl: `${appUrl}/dashboard`
           });
           dispatchedCount++;
           // 1200ms cooldown between emails to respect SMTP throughput
@@ -10275,36 +10848,27 @@ app.post('/api/admin/live-reminders/:quizId/email-draft', authenticateAdmin, asy
       ? new Date(q.scheduled_start_datetime).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' }) + ' IST'
       : 'Scheduled Soon';
 
-    const subject = `Reminder: ${q.title} starts on ${whenText} — Evalnium`;
-    const plainText = `Hello Aspirant,
-
-This is your reminder for the upcoming Live CBT Mock Test on Evalnium:
-
-Exam: ${q.title}
-Subject: ${q.topic || 'Library & Information Science'}
-Questions: ${Number(q.q_count || 0)} MCQs | Duration: ${Number(q.time_limit_minutes || 60)} mins
-Start Time: ${whenText}
-
-Direct Exam Link: ${examUrl}
-
-Join on time to compete on the All-India Leaderboard and unlock your instant AI Weakness Diagnosis & Syllabus Mastery breakdown.
-
-Best regards,
-Evalnium Assessment Portal
-https://evalnium.com`;
-
-    const htmlBody = `<div style="font-family:system-ui,-apple-system,sans-serif;max-width:600px;margin:0 auto;color:#0f172a;line-height:1.6;">
-  <h2 style="margin:0 0 8px;color:#1d4ed8;">Live CBT Mock Test Reminder</h2>
-  <p>Hello Aspirant,</p>
-  <p>Your upcoming scheduled exam on <strong>Evalnium</strong> is starting soon:</p>
-  <table style="width:100%;border-collapse:collapse;margin:14px 0;background:#f8fafc;border:1px solid #e2e8f0;">
-    <tr><td style="padding:8px 12px;font-weight:600;">Exam</td><td style="padding:8px 12px;">${escapeHtmlMeta(q.title)}</td></tr>
-    <tr><td style="padding:8px 12px;font-weight:600;">Schedule</td><td style="padding:8px 12px;">${escapeHtmlMeta(whenText)}</td></tr>
-    <tr><td style="padding:8px 12px;font-weight:600;">Format</td><td style="padding:8px 12px;">${Number(q.q_count || 0)} MCQs · ${Number(q.time_limit_minutes || 60)} mins (Bilingual EN/HI)</td></tr>
-  </table>
-  <p><a href="${examUrl}" style="display:inline-block;background:#1d4ed8;color:#ffffff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:700;">Open Exam on Evalnium →</a></p>
-  <p style="font-size:12px;color:#64748b;margin-top:20px;">Evalnium Assessment Portal · https://evalnium.com</p>
-</div>`;
+    const subject = `Reminder: ${q.title} starts on ${whenText}`;
+    const builtReminder = buildEditorialEmail({
+      to: recipients[0] || 'aspirant@evalnium.com',
+      templateId: 'candidate_notice',
+      subject,
+      preheader: `${Number(q.q_count || 0)} MCQs · ${Number(q.time_limit_minutes || 60)} mins · Starts ${whenText}`,
+      heading: `Live Exam Reminder: ${q.title}`,
+      bodyText: `Hello Aspirant,\n\nYour scheduled CBT Mock Test on **Evalnium** is starting soon. Join on time to compete on the All-India Leaderboard and unlock your instant weakness diagnosis.`,
+      ctaText: 'Open Exam on Evalnium',
+      ctaUrl: examUrl,
+      richBlocks: {
+        type: 'live_reminder',
+        examTitle: q.title,
+        subject: q.topic || 'Library & Information Science',
+        whenText,
+        questionCount: Number(q.q_count || 0),
+        durationMinutes: Number(q.time_limit_minutes || 60),
+      },
+    });
+    const plainText = builtReminder.text;
+    const htmlBody = builtReminder.html;
 
     await recordAuditLog({
       eventType: 'admin_reminder_email_draft',
@@ -14654,7 +15218,7 @@ app.get('/api/admin/email/templates', authenticateAdmin, async (req, res) => {
 // Endpoint B: Update an existing email template
 app.put('/api/admin/email/templates/:id', authenticateAdmin, async (req, res) => {
   const { id } = req.params;
-  const { template_name, subject, heading, body_text, cta_text, cta_url } = req.body;
+  const { template_name, subject, preheader, heading, body_text, cta_text, cta_url } = req.body;
 
   if (!subject || !heading || !body_text) {
     return res.status(400).json({
@@ -14665,29 +15229,32 @@ app.put('/api/admin/email/templates/:id', authenticateAdmin, async (req, res) =>
 
   // Enforce string lengths to prevent buffer bloat and database errors
   const safeSubject = String(subject).trim().slice(0, 255);
+  const safePreheader = String(preheader || '').trim().slice(0, 255);
   const safeHeading = String(heading).trim().slice(0, 255);
   const safeBodyText = String(body_text).trim().slice(0, 10000);
-  const safeCtaText = String(cta_text || 'Open Evalnium Portal').trim().slice(0, 100);
+  // Allow intentionally blank CTA text (e.g., minimal OTP verification letter without button)
+  const safeCtaText = cta_text === undefined || cta_text === null ? '' : String(cta_text).trim().slice(0, 100);
   const safeTemplateName = String(template_name || id).trim().slice(0, 100);
 
   // Protocol Whitelist & Phishing / XSS Link Sanitization (CWE-79 / CWE-601)
-  const rawUrl = String(cta_url || '/').trim();
-  if (!rawUrl.startsWith('https://') && !rawUrl.startsWith('http://') && !(rawUrl.startsWith('/') && !rawUrl.startsWith('//'))) {
+  const rawUrl = cta_url === undefined || cta_url === null ? '' : String(cta_url).trim();
+  if (rawUrl && !rawUrl.startsWith('https://') && !rawUrl.startsWith('http://') && !(rawUrl.startsWith('/') && !rawUrl.startsWith('//'))) {
     return res.status(400).json({
       success: false,
-      error: 'Security Violation: CTA URL must use HTTPS, HTTP, or a relative root-scoped path (e.g., "/login"). Pseudo-protocols like javascript: or protocol-relative // links are prohibited.'
+      error: 'Security Violation: CTA URL must use HTTPS, HTTP, or a relative root-scoped path (e.g., "/exam/{{quiz_id}}"). Pseudo-protocols like javascript: or protocol-relative // links are prohibited.'
     });
   }
-  const safeCtaUrl = rawUrl.slice(0, 500);
+  const safeCtaUrl = safeCtaText ? (rawUrl || '/').slice(0, 500) : rawUrl.slice(0, 500);
 
   try {
     const [result] = await pool.query(
       `UPDATE email_templates 
-       SET template_name = ?, subject = ?, heading = ?, body_text = ?, cta_text = ?, cta_url = ? 
+       SET template_name = ?, subject = ?, preheader = ?, heading = ?, body_text = ?, cta_text = ?, cta_url = ? 
        WHERE id = ?`,
       [
         safeTemplateName,
         safeSubject,
+        safePreheader || null,
         safeHeading,
         safeBodyText,
         safeCtaText,
@@ -14708,7 +15275,7 @@ app.put('/api/admin/email/templates/:id', authenticateAdmin, async (req, res) =>
       severity: 'info',
       actorName: 'Admin System',
       actionTitle: `📝 Email Template Updated: ${safeTemplateName}`,
-      detailsText: `Subject updated to: "${safeSubject}". CTA: "${safeCtaText}" -> "${safeCtaUrl}"`
+      detailsText: `Subject: "${safeSubject}" | Preheader: "${safePreheader || '(auto)'}" | CTA: "${safeCtaText || '(none)'}" -> "${safeCtaUrl || '(none)'}"`
     });
 
     res.json({
@@ -14718,6 +15285,7 @@ app.put('/api/admin/email/templates/:id', authenticateAdmin, async (req, res) =>
         id,
         template_name: safeTemplateName,
         subject: safeSubject,
+        preheader: safePreheader,
         heading: safeHeading,
         body_text: safeBodyText,
         cta_text: safeCtaText,
@@ -14729,6 +15297,282 @@ app.put('/api/admin/email/templates/:id', authenticateAdmin, async (req, res) =>
     res.status(500).json({ success: false, error: err.message });
   }
 });
+
+// Endpoint B2: Server-rendered Pixel-Accurate Editorial Preview (HTML + Plain Text)
+app.post('/api/admin/email/preview-html', authenticateAdmin, async (req, res) => {
+  try {
+    const {
+      templateId = 'candidate_notice',
+      subject = '',
+      preheader = '',
+      heading = '',
+      body_text = '',
+      cta_text = '',
+      cta_url = '',
+      richBlocks = null,
+      sampleData = {},
+    } = req.body || {};
+
+    const mergedSample = {
+      candidate_name: 'Priya Sharma',
+      quiz_title: 'UGC NET LIS (Code 59) — Full Mock Test 06',
+      question_count: 100,
+      duration_minutes: 120,
+      quiz_id: 'ugc-net-lis-mock-06',
+      score: 164,
+      max_score: 200,
+      percentage: 82.0,
+      result_status: 'PASSED',
+      custom_message: 'Phase 1 of the All-India UGC NET LIS CBT series is live. Attempt before Sunday 9 PM IST for the national ranking.',
+      otp: '849201',
+      target_exam: 'UGC NET / JRF (LIS)',
+      active_mistakes: 14,
+      ...sampleData,
+    };
+
+    const built = buildEditorialEmail({
+      to: 'priya.sharma@example.com',
+      templateId,
+      subject,
+      preheader,
+      heading,
+      bodyText: body_text,
+      ctaText: cta_text,
+      ctaUrl: cta_url,
+      templateData: mergedSample,
+      richBlocks,
+    });
+
+    return res.json({
+      success: true,
+      subject: built.subject,
+      preheader: built.preheader,
+      html: built.html,
+      text: built.text,
+      ctaUrl: built.ctaUrl,
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Helper: Find inactive registered candidates eligible for 7-day study/streak reminder
+async function findInactiveStreakCandidates(inactivityDays = 7, cooldownDays = 14) {
+  const [rows] = await pool.query(
+    `SELECT u.uid, u.name, u.email, u.target_exam, u.created_at,
+            MAX(r.attempted_at) AS last_attempt_at,
+            (SELECT COUNT(*) FROM user_mistakes um WHERE um.user_email = u.email AND um.status = 'active') AS active_mistakes
+     FROM users u
+     LEFT JOIN results r ON LOWER(r.candidate_email) = LOWER(u.email)
+     WHERE u.email IS NOT NULL
+       AND u.email != ''
+       AND u.email NOT LIKE '%@evalnium.app'
+       AND NOT EXISTS (
+         SELECT 1 FROM email_logs el
+         WHERE LOWER(el.recipient_email) = LOWER(u.email)
+           AND el.email_type = 'streak_reminder'
+           AND el.status = 'sent'
+           AND el.sent_at >= DATE_SUB(NOW(), INTERVAL ? DAY)
+       )
+     GROUP BY u.uid, u.name, u.email, u.target_exam, u.created_at
+     HAVING (
+       (last_attempt_at IS NOT NULL AND STR_TO_DATE(LEFT(REPLACE(last_attempt_at, 'T', ' '), 19), '%Y-%m-%d %H:%i:%s') <= DATE_SUB(NOW(), INTERVAL ? DAY))
+       OR
+       (last_attempt_at IS NULL AND STR_TO_DATE(LEFT(REPLACE(u.created_at, 'T', ' '), 19), '%Y-%m-%d %H:%i:%s') <= DATE_SUB(NOW(), INTERVAL ? DAY))
+     )
+     ORDER BY u.created_at DESC
+     LIMIT 250`,
+    [cooldownDays, inactivityDays, inactivityDays]
+  );
+  return rows || [];
+}
+
+// Endpoint B3: Admin Email Automation Settings & Deliverability Diagnostics
+app.get('/api/admin/email/settings', authenticateAdmin, async (_req, res) => {
+  try {
+    const settings = await getEmailAutomationSettings();
+    const smtpHost = (process.env.SMTP_HOST || 'smtp.gmail.com').trim();
+    const smtpPort = Number(process.env.SMTP_PORT || 587) || 587;
+    const senderEmail = (process.env.SMTP_FROM || process.env.SMTP_USER || '').trim();
+    const senderDomain = senderEmail.includes('@') ? senderEmail.split('@')[1].toLowerCase() : '';
+    const isBrandedDomain = Boolean(senderDomain && senderDomain !== 'gmail.com' && senderDomain !== 'googlemail.com');
+    const hasFallbackSmtp = Boolean(
+      (process.env.SMTP_FALLBACK_USER || process.env.SMTP_SECONDARY_USER) &&
+      (process.env.SMTP_FALLBACK_PASS || process.env.SMTP_SECONDARY_PASS)
+    );
+
+    let eligibleInactiveCount = 0;
+    try {
+      const eligible = await findInactiveStreakCandidates(settings.streakInactivityDays, settings.streakCooldownDays);
+      eligibleInactiveCount = eligible.length;
+    } catch { }
+
+    return res.json({
+      success: true,
+      settings,
+      deliverability: {
+        smtpHost,
+        smtpPort,
+        senderEmail: senderEmail || '(not configured)',
+        senderDomain: senderDomain || 'unknown',
+        isBrandedDomain,
+        hasFallbackSmtp,
+        multipartPlainText: true,
+        hiddenPreheader: true,
+        darkModeSafe: true,
+        editorialWhiteLayout: true,
+        eligibleInactiveCount,
+      },
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Endpoint B4: Update Email Automation Settings (Full Admin Control + Audit Logged)
+app.put('/api/admin/email/settings', authenticateAdmin, async (req, res) => {
+  try {
+    const prev = await getEmailAutomationSettings();
+    const next = {
+      enableWelcomeEmail: req.body.enableWelcomeEmail !== undefined ? Boolean(req.body.enableWelcomeEmail) : prev.enableWelcomeEmail,
+      enableStreakReminder: req.body.enableStreakReminder !== undefined ? Boolean(req.body.enableStreakReminder) : prev.enableStreakReminder,
+      streakInactivityDays: Math.min(60, Math.max(2, Number(req.body.streakInactivityDays ?? prev.streakInactivityDays) || 7)),
+      streakCooldownDays: Math.min(90, Math.max(3, Number(req.body.streakCooldownDays ?? prev.streakCooldownDays) || 14)),
+      senderDisplayName: String(req.body.senderDisplayName ?? prev.senderDisplayName ?? 'Evalnium').trim().slice(0, 60) || 'Evalnium',
+      replyToEmail: String(req.body.replyToEmail ?? prev.replyToEmail ?? '').trim().slice(0, 160),
+    };
+
+    if (next.replyToEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next.replyToEmail)) {
+      return res.status(400).json({ success: false, error: 'Please enter a valid Reply-To email address or leave it blank.' });
+    }
+
+    const serialized = JSON.stringify(next);
+    await pool.query(
+      "INSERT INTO system_settings (setting_key, setting_value) VALUES ('email_automation_settings', ?) ON DUPLICATE KEY UPDATE setting_value = ?",
+      [serialized, serialized]
+    );
+    invalidateEmailAutomationSettingsCache();
+
+    await recordAuditLog({
+      eventType: 'admin_action',
+      severity: 'info',
+      actorName: 'Admin System',
+      actionTitle: 'Email Automation Settings Updated',
+      detailsText: `Welcome Email: ${next.enableWelcomeEmail ? 'ON' : 'OFF'} | Streak Reminder: ${next.enableStreakReminder ? 'ON' : 'OFF'} (${next.streakInactivityDays}d inactive / ${next.streakCooldownDays}d cooldown) | Sender Name: ${next.senderDisplayName}`,
+      ipAddress: req.ip || '127.0.0.1',
+    });
+
+    return res.json({ success: true, settings: next });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Endpoint B5: Run (or Dry-Run Preview) 7-Day Inactivity / Streak Reminder Batch
+app.post('/api/admin/email/streak-reminder/run', authenticateAdmin, async (req, res) => {
+  try {
+    const settings = await getEmailAutomationSettings();
+    const dryRun = Boolean(req.body?.dryRun);
+    const maxBatch = Math.min(100, Math.max(1, Number(req.body?.maxBatch) || 40));
+    const eligible = await findInactiveStreakCandidates(settings.streakInactivityDays, settings.streakCooldownDays);
+
+    if (dryRun) {
+      return res.json({
+        success: true,
+        dryRun: true,
+        eligibleCount: eligible.length,
+        sampleRecipients: eligible.slice(0, 10).map((u) => ({
+          name: u.name,
+          email: u.email,
+          lastAttemptAt: u.last_attempt_at || null,
+          activeMistakes: Number(u.active_mistakes || 0),
+        })),
+      });
+    }
+
+    const batch = eligible.slice(0, maxBatch);
+    if (batch.length === 0) {
+      return res.json({
+        success: true,
+        dispatchedCount: 0,
+        message: 'No inactive candidates currently match the inactivity & cooldown window.',
+      });
+    }
+
+    (async () => {
+      let sent = 0;
+      for (const cand of batch) {
+        try {
+          await sendTemplatedEmail({
+            to: cand.email,
+            templateId: 'streak_reminder',
+            templateData: {
+              candidate_name: cand.name || 'Aspirant',
+              target_exam: cand.target_exam || 'UGC NET LIS',
+              active_mistakes: Number(cand.active_mistakes || 0),
+            },
+          });
+          sent++;
+          await new Promise((r) => setTimeout(r, 1200));
+        } catch (err) {
+          console.error(`[STREAK REMINDER] Failed for ${cand.email}:`, err.message);
+        }
+      }
+      console.log(`[STREAK REMINDER] Dispatched ${sent}/${batch.length} study check-in emails.`);
+    })();
+
+    await recordAuditLog({
+      eventType: 'admin_action',
+      severity: 'success',
+      actorName: 'Admin System',
+      actionTitle: `Study Streak Reminder Batch Initiated (${batch.length} candidates)`,
+      detailsText: `Inactivity >= ${settings.streakInactivityDays}d | Cooldown >= ${settings.streakCooldownDays}d`,
+      ipAddress: req.ip || '127.0.0.1',
+    });
+
+    return res.json({
+      success: true,
+      dispatchedCount: batch.length,
+      message: `Study check-in emails queued in background for ${batch.length} inactive candidate(s).`,
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Background worker: 6-hour automatic inactivity reminder (strictly gated by Admin enableStreakReminder toggle)
+let streakReminderWorkerRunning = false;
+async function processAutomaticStreakReminders() {
+  if (streakReminderWorkerRunning || !pool) return;
+  streakReminderWorkerRunning = true;
+  try {
+    const settings = await getEmailAutomationSettings();
+    if (!settings.enableStreakReminder) return;
+    const eligible = await findInactiveStreakCandidates(settings.streakInactivityDays, settings.streakCooldownDays);
+    const batch = eligible.slice(0, 25);
+    for (const cand of batch) {
+      try {
+        await sendTemplatedEmail({
+          to: cand.email,
+          templateId: 'streak_reminder',
+          templateData: {
+            candidate_name: cand.name || 'Aspirant',
+            target_exam: cand.target_exam || 'UGC NET LIS',
+            active_mistakes: Number(cand.active_mistakes || 0),
+          },
+        });
+        await new Promise((r) => setTimeout(r, 1500));
+      } catch (err) {
+        console.error(`[AUTO STREAK REMINDER] Failed for ${cand.email}:`, err.message);
+      }
+    }
+  } catch {
+    // Ignore early-boot errors before DB tables initialize
+  } finally {
+    streakReminderWorkerRunning = false;
+  }
+}
+setInterval(processAutomaticStreakReminders, 6 * 60 * 60 * 1000).unref();
 
 // ==========================================
 // 6. ADMIN BROADCAST & TEST PREVIEW APIs
@@ -14750,7 +15594,17 @@ app.get('/api/admin/email/broadcasts', authenticateAdmin, async (req, res) => {
 
 // Endpoint D: Send or Schedule Broadcast Announcement to Candidates
 app.post('/api/admin/email/broadcast', authenticateAdmin, async (req, res) => {
-  const { title, subject, message_body, target_audience = 'all', scheduled_for = null } = req.body;
+  const {
+    title,
+    subject,
+    preheader = '',
+    message_body,
+    target_audience = 'all',
+    scheduled_for = null,
+    rich_blocks = null,
+    cta_text = 'Open Evalnium',
+    cta_url = '/dashboard',
+  } = req.body;
 
   if (!title || !subject || !message_body) {
     return res.status(400).json({
@@ -14761,37 +15615,45 @@ app.post('/api/admin/email/broadcast', authenticateAdmin, async (req, res) => {
 
   try {
     // 1. Gather distinct candidate recipients
-    let querySql = `
-      SELECT DISTINCT email, name 
-      FROM users 
-      WHERE email IS NOT NULL 
-        AND email != '' 
-        AND email NOT LIKE '%@evalnium.app'
-    `;
-    const queryParams = [];
-
-    if (target_audience && target_audience !== 'all') {
-      // If targeting candidates of a specific quiz
-      querySql = `
-        SELECT DISTINCT candidate_email AS email, candidate_name AS name 
-        FROM results 
-        WHERE quiz_id = ? 
-          AND candidate_email IS NOT NULL 
-          AND candidate_email != '' 
-          AND candidate_email NOT LIKE '%@evalnium.app'
-      `;
-      queryParams.push(target_audience);
+    let recipients = [];
+    if (target_audience === 'inactive_7d') {
+      const cfg = await getEmailAutomationSettings();
+      const inactiveRows = await findInactiveStreakCandidates(cfg.streakInactivityDays, cfg.streakCooldownDays);
+      recipients = inactiveRows.map((u) => ({ email: u.email, name: u.name }));
+    } else if (target_audience && target_audience !== 'all') {
+      const [quizRows] = await pool.query(
+        `SELECT DISTINCT candidate_email AS email, candidate_name AS name 
+         FROM results 
+         WHERE quiz_id = ? 
+           AND candidate_email IS NOT NULL 
+           AND candidate_email != '' 
+           AND candidate_email NOT LIKE '%@evalnium.app'`,
+        [target_audience]
+      );
+      recipients = quizRows;
+    } else {
+      const [allRows] = await pool.query(
+        `SELECT DISTINCT email, name 
+         FROM users 
+         WHERE email IS NOT NULL 
+           AND email != '' 
+           AND email NOT LIKE '%@evalnium.app'`
+      );
+      recipients = allRows;
     }
 
-    const [recipients] = await pool.query(querySql, queryParams);
     const count = recipients.length;
     const nowIso = new Date().toISOString();
+    const isWeeklyDigest = rich_blocks?.type === 'weekly_digest';
+    const richPayloadObj = rich_blocks || preheader || cta_text || cta_url
+      ? { rich_blocks: rich_blocks || null, preheader: String(preheader || ''), cta_text: String(cta_text || ''), cta_url: String(cta_url || '') }
+      : null;
 
     // 2. Persist broadcast record in MySQL
     const [insertResult] = await pool.query(
       `INSERT INTO email_broadcasts 
-       (title, subject, message_body, target_audience, recipients_count, status, scheduled_for, sent_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+       (title, subject, message_body, target_audience, recipients_count, status, scheduled_for, rich_payload_json, sent_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         title,
         subject,
@@ -14800,11 +15662,12 @@ app.post('/api/admin/email/broadcast', authenticateAdmin, async (req, res) => {
         count,
         scheduled_for ? 'scheduled' : 'sent',
         scheduled_for || null,
+        richPayloadObj ? JSON.stringify(richPayloadObj) : null,
         nowIso
       ]
     );
 
-    // 3. Asynchronous Batch Dispatch (Non-blocking background loop)
+    // 3. Asynchronous Batch Dispatch (Non-blocking background loop, preserves Admin custom Subject & Heading!)
     if (!scheduled_for && count > 0) {
       (async () => {
         console.log(`[BROADCAST START] 📢 Dispatching "${title}" to ${count} candidate(s)...`);
@@ -14815,12 +15678,19 @@ app.post('/api/admin/email/broadcast', authenticateAdmin, async (req, res) => {
               to: recipient.email,
               templateId: 'candidate_notice',
               templateData: {
-                candidate_name: recipient.name || 'Candidate',
+                candidate_name: recipient.name || 'Aspirant',
                 custom_message: message_body
               },
-              fallbackSubject: subject,
-              fallbackHeading: title,
-              fallbackBody: message_body
+              overrideSubject: subject,
+              overridePreheader: String(preheader || ''),
+              overrideHeading: title,
+              overrideBody: isWeeklyDigest
+                ? message_body
+                : `Hello {{candidate_name}},\n\n${message_body}`,
+              overrideCtaText: String(cta_text ?? 'Open Evalnium'),
+              overrideCtaUrl: String(cta_url ?? '/dashboard'),
+              richBlocks: rich_blocks || null,
+              logTypeOverride: isWeeklyDigest ? 'weekly_digest' : 'broadcast',
             });
             successCount++;
             // 1200ms cooldown between emails to respect SMTP throughput and prevent spam block
@@ -14839,7 +15709,7 @@ app.post('/api/admin/email/broadcast', authenticateAdmin, async (req, res) => {
       severity: 'success',
       actorName: 'Admin System',
       actionTitle: `📢 Broadcast Email Dispatched: "${title}"`,
-      detailsText: `Sent to ${count} candidate recipient(s). Subject: "${subject}". Target: ${target_audience}.`
+      detailsText: `Sent to ${count} candidate recipient(s). Subject: "${subject}". Target: ${target_audience}.${isWeeklyDigest ? ' (Structured Weekly Digest cards)' : ''}`
     });
 
     res.json({
@@ -14863,7 +15733,7 @@ async function processScheduledEmailBroadcasts() {
   scheduledBroadcastWorkerRunning = true;
   try {
     const [pendingRows] = await pool.query(
-      `SELECT id, title, subject, message_body, target_audience, scheduled_for
+      `SELECT id, title, subject, message_body, target_audience, scheduled_for, rich_payload_json
        FROM email_broadcasts
        WHERE status = 'scheduled' AND scheduled_for IS NOT NULL`
     );
@@ -14880,22 +15750,35 @@ async function processScheduledEmailBroadcasts() {
       if (!claim || claim.affectedRows === 0) continue;
 
       try {
-        let querySql = `
-          SELECT DISTINCT email, name
-          FROM users
-          WHERE email IS NOT NULL AND email != '' AND email NOT LIKE '%@evalnium.app'
-        `;
-        const queryParams = [];
-        if (b.target_audience && b.target_audience !== 'all') {
-          querySql = `
-            SELECT DISTINCT candidate_email AS email, candidate_name AS name
-            FROM results
-            WHERE quiz_id = ? AND candidate_email IS NOT NULL AND candidate_email != '' AND candidate_email NOT LIKE '%@evalnium.app'
-          `;
-          queryParams.push(b.target_audience);
+        let recipients = [];
+        if (b.target_audience === 'inactive_7d') {
+          const cfg = await getEmailAutomationSettings();
+          const inactiveRows = await findInactiveStreakCandidates(cfg.streakInactivityDays, cfg.streakCooldownDays);
+          recipients = inactiveRows.map((u) => ({ email: u.email, name: u.name }));
+        } else if (b.target_audience && b.target_audience !== 'all') {
+          const [qRows] = await pool.query(
+            `SELECT DISTINCT candidate_email AS email, candidate_name AS name
+             FROM results
+             WHERE quiz_id = ? AND candidate_email IS NOT NULL AND candidate_email != '' AND candidate_email NOT LIKE '%@evalnium.app'`,
+            [b.target_audience]
+          );
+          recipients = qRows;
+        } else {
+          const [allRows] = await pool.query(
+            `SELECT DISTINCT email, name
+             FROM users
+             WHERE email IS NOT NULL AND email != '' AND email NOT LIKE '%@evalnium.app'`
+          );
+          recipients = allRows;
         }
 
-        const [recipients] = await pool.query(querySql, queryParams);
+        let parsedPayload = null;
+        try {
+          if (b.rich_payload_json) parsedPayload = JSON.parse(b.rich_payload_json);
+        } catch { }
+        const richBlocks = parsedPayload?.rich_blocks || null;
+        const isWeeklyDigest = richBlocks?.type === 'weekly_digest';
+
         let successCount = 0;
         for (const recipient of recipients) {
           try {
@@ -14903,12 +15786,19 @@ async function processScheduledEmailBroadcasts() {
               to: recipient.email,
               templateId: 'candidate_notice',
               templateData: {
-                candidate_name: recipient.name || 'Candidate',
+                candidate_name: recipient.name || 'Aspirant',
                 custom_message: b.message_body
               },
-              fallbackSubject: b.subject,
-              fallbackHeading: b.title,
-              fallbackBody: b.message_body
+              overrideSubject: b.subject,
+              overridePreheader: parsedPayload?.preheader || '',
+              overrideHeading: b.title,
+              overrideBody: isWeeklyDigest
+                ? b.message_body
+                : `Hello {{candidate_name}},\n\n${b.message_body}`,
+              overrideCtaText: parsedPayload?.cta_text ?? 'Open Evalnium',
+              overrideCtaUrl: parsedPayload?.cta_url ?? '/dashboard',
+              richBlocks,
+              logTypeOverride: isWeeklyDigest ? 'weekly_digest' : 'broadcast',
             });
             successCount++;
             await new Promise(resolve => setTimeout(resolve, 1200));
@@ -14948,13 +15838,19 @@ app.post('/api/admin/email/test', authenticateAdmin, async (req, res) => {
 
   try {
     const defaultSample = {
-      candidate_name: 'Candidate (Preview Mode)',
-      quiz_title: 'NTA UGC NET Paper 1 - All-India Mock 2026',
-      question_count: 50,
-      duration_minutes: 60,
-      quiz_id: 'test_preview_quiz',
-      custom_message: 'This is a test broadcast preview sent from the Admin Studio.',
+      candidate_name: 'Priya Sharma (Preview)',
+      quiz_title: 'UGC NET LIS (Code 59) — Full Mock Test 06',
+      question_count: 100,
+      duration_minutes: 120,
+      quiz_id: 'ugc-net-lis-mock-06',
+      score: 164,
+      max_score: 200,
+      percentage: 82.0,
+      result_status: 'PASSED',
+      custom_message: 'This is a test broadcast preview sent from the Evalnium Email Hub.',
       otp: '749201',
+      target_exam: 'UGC NET / JRF (LIS)',
+      active_mistakes: 14,
       ...sampleData
     };
 
@@ -17133,10 +18029,10 @@ app.get('/api/admin/email/weekly-digest-draft', authenticateAdmin, async (_req, 
          LIMIT 4`
       ),
       pool.query(
-        `SELECT question_english, question_text, topic
+        `SELECT question_english, topic
          FROM qotd_items
          WHERE is_active = 1
-         ORDER BY publish_date DESC, id DESC
+         ORDER BY scheduled_date DESC, display_order ASC
          LIMIT 1`
       ).catch(() => [[]]),
     ]);
@@ -17144,22 +18040,47 @@ app.get('/api/admin/email/weekly-digest-draft', authenticateAdmin, async (_req, 
     const dateLabel = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
     const title = `Weekly LIS Jobs & Mock Test Digest — ${dateLabel}`;
     const subject = `Evalnium Weekly LIS Digest (${dateLabel}): ${jobs.length} Active Vacancies + Free CBT Mocks`;
+    const preheader = `${jobs.length} verified Librarian vacancies, ${quizzes.length} free NTA-style CBT mocks & today's QOTD`;
 
-    const jobsSection = jobs.length > 0
-      ? `LATEST ACTIVE LIS VACANCIES & TRAINEESHIPS:\n${jobs.map((j, i) => `${i + 1}. ${j.title} — ${j.organization} (${j.location || j.state || 'India'})${j.last_date ? ` | Last Date: ${j.last_date}` : ''}\n   Apply & AI Eligibility Check: https://evalnium.com/jobs/${encodeURIComponent(j.slug || j.id)}`).join('\n')}`
-      : 'Browse all latest Librarian & Trainee vacancies: https://evalnium.com/jobs';
-
-    const quizzesSection = quizzes.length > 0
-      ? `RECOMMENDED FREE NTA-STYLE CBT MOCK TESTS:\n${quizzes.map((q, i) => `${i + 1}. ${q.title} (${q.topic || 'LIS'})\n   Attempt Free: https://evalnium.com/exam/${encodeURIComponent(q.slug || q.id)}`).join('\n')}`
-      : 'Explore all free LIS Mock Tests: https://evalnium.com/exams';
-
-    const qotdText = qotdRows && qotdRows[0]
-      ? `\nTODAY'S QUESTION OF THE DAY:\n"${String(qotdRows[0].question_english || qotdRows[0].question_text || '').slice(0, 220)}"\nAnswer & keep your study streak alive: https://evalnium.com/\n`
+    const qotdTextRaw = qotdRows && qotdRows[0]
+      ? String(qotdRows[0].question_english || '').trim()
       : '';
 
-    const body = `Hello LIS Aspirant,\n\nHere is your weekly Library & Information Science preparation & career roundup from Evalnium:\n\n${jobsSection}\n\n${quizzesSection}${qotdText}\nEXPLORE 200+ TOPIC-WISE LIS MCQs (NO LOGIN NEEDED):\nhttps://evalnium.com/topics\n\nKeep practicing consistently — even 10 minutes a day compounds into UGC NET JRF & IIT/KVS selection.\n\nWarm regards,\nEvalnium Team\nhttps://evalnium.com`;
+    const richBlocks = {
+      type: 'weekly_digest',
+      jobs: jobs.map((j) => ({
+        id: j.id,
+        slug: j.slug || j.id,
+        title: j.title,
+        organization: j.organization,
+        location: j.location || '',
+        state: j.state || '',
+        last_date: j.last_date ? String(j.last_date).slice(0, 10) : '',
+      })),
+      quizzes: quizzes.map((q) => ({
+        id: q.id,
+        slug: q.slug || q.id,
+        title: q.title,
+        topic: q.topic || 'Library & Information Science',
+        time_limit_minutes: Number(q.time_limit_minutes || 60),
+      })),
+      qotd: qotdTextRaw ? { question: qotdTextRaw.slice(0, 240), topic: qotdRows[0].topic || 'LIS' } : null,
+    };
 
-    return res.json({ success: true, title, subject, body, jobsCount: jobs.length, quizzesCount: quizzes.length });
+    const body = `Hello {{candidate_name}},\n\nHere is your weekly Library & Information Science preparation and career roundup from Evalnium. Click any vacancy below to check your clause-by-clause AI eligibility, or jump directly into a timed bilingual CBT mock test.`;
+
+    return res.json({
+      success: true,
+      title,
+      subject,
+      preheader,
+      body,
+      cta_text: 'Explore 200+ Open Topic MCQs',
+      cta_url: '/topics',
+      richBlocks,
+      jobsCount: jobs.length,
+      quizzesCount: quizzes.length,
+    });
   } catch (err) {
     console.error('Weekly digest draft error:', err);
     return res.status(500).json({ error: 'Could not build weekly digest draft.' });
