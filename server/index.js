@@ -2164,6 +2164,20 @@ async function initDatabase(retryCount = 0) {
         INDEX idx_qrep_user_q (reported_by_email, question_id)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
     `);
+    // P1 #3: LIS Free Tools Hub Usage Telemetry
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS lis_tool_events (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        tool_id VARCHAR(60) NOT NULL,
+        action_type VARCHAR(40) NOT NULL DEFAULT 'view',
+        meta_summary VARCHAR(255) NULL,
+        user_email VARCHAR(255) NULL,
+        ip_address VARCHAR(80) NULL,
+        created_at VARCHAR(60) NOT NULL,
+        INDEX idx_tool_ev_tool (tool_id, created_at),
+        INDEX idx_tool_ev_time (created_at)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `);
     try {
       const [[ecCnt]] = await pool.query('SELECT COUNT(*) AS cnt FROM exam_countdowns');
       if (Number(ecCnt?.cnt || 0) === 0) {
@@ -16160,6 +16174,170 @@ app.delete('/api/admin/question-reports/:id', authenticateAdmin, async (req, res
 });
 
 // ==========================================
+// 7C. LIS FREE TOOLS HUB (/tools) CONFIG, TELEMETRY & ADMIN CONTROL
+// ==========================================
+const DEFAULT_LIS_TOOLS_CONFIG = {
+  enabled: true,
+  enableExperienceCalculator: true,
+  enableChronoAtlas: true,
+  enableMarcDdcFinder: true,
+  noticeBanner: '',
+  customMilestones: [],
+};
+
+async function getLisToolsConfig() {
+  const merged = { ...DEFAULT_LIS_TOOLS_CONFIG, customMilestones: [] };
+  if (pool) {
+    try {
+      const [rows] = await pool.query(
+        "SELECT setting_value FROM system_settings WHERE setting_key = 'lis_tools_settings' LIMIT 1"
+      );
+      if (rows && rows.length > 0 && rows[0].setting_value) {
+        const parsed = JSON.parse(rows[0].setting_value);
+        if (parsed && typeof parsed === 'object') {
+          merged.enabled = parsed.enabled !== false;
+          merged.enableExperienceCalculator = parsed.enableExperienceCalculator !== false;
+          merged.enableChronoAtlas = parsed.enableChronoAtlas !== false;
+          merged.enableMarcDdcFinder = parsed.enableMarcDdcFinder !== false;
+          merged.noticeBanner = String(parsed.noticeBanner || '').trim().slice(0, 300);
+          merged.customMilestones = Array.isArray(parsed.customMilestones) ? parsed.customMilestones.slice(0, 200) : [];
+        }
+      }
+    } catch { }
+  }
+  return merged;
+}
+
+app.get('/api/tools/config', async (_req, res) => {
+  try {
+    const config = await getLisToolsConfig();
+    res.setHeader('Cache-Control', 'public, max-age=60');
+    return res.json({ success: true, config });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/tools/event', async (req, res) => {
+  try {
+    const validTools = new Set(['experience-calculator', 'chrono-atlas', 'marc-ddc-finder']);
+    const toolId = String(req.body?.toolId || '').trim();
+    if (!validTools.has(toolId)) return res.json({ ok: false });
+    const actionType = String(req.body?.actionType || 'view').trim().slice(0, 40);
+    const metaSummary = String(req.body?.metaSummary || '').trim().slice(0, 250);
+    const candidate = getAuthenticatedCandidate(req);
+    const userEmail = candidate?.email ? String(candidate.email).toLowerCase().trim() : null;
+    await pool.query(
+      `INSERT INTO lis_tool_events (tool_id, action_type, meta_summary, user_email, ip_address, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [toolId, actionType, metaSummary || null, userEmail, String(req.ip || '').slice(0, 80), new Date().toISOString()]
+    );
+    return res.json({ ok: true });
+  } catch {
+    return res.json({ ok: false });
+  }
+});
+
+app.get('/api/admin/tools/overview', authenticateAdmin, async (_req, res) => {
+  try {
+    const since7dIso = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+    const [config, [toolCounts], [recentRows]] = await Promise.all([
+      getLisToolsConfig(),
+      pool.query(
+        `SELECT tool_id,
+                COUNT(*) AS total_events,
+                SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS last_7d,
+                SUM(CASE WHEN action_type = 'quiz_attempt' THEN 1 ELSE 0 END) AS quiz_attempts,
+                SUM(CASE WHEN action_type IN ('copy', 'calculate') THEN 1 ELSE 0 END) AS utility_actions
+         FROM lis_tool_events
+         GROUP BY tool_id`,
+        [since7dIso]
+      ),
+      pool.query(
+        `SELECT id, tool_id, action_type, meta_summary, user_email, created_at
+         FROM lis_tool_events
+         ORDER BY id DESC
+         LIMIT 25`
+      ),
+    ]);
+
+    const byTool = {};
+    let totalAll = 0;
+    let total7d = 0;
+    for (const row of toolCounts) {
+      const t = Number(row.total_events || 0);
+      const d7 = Number(row.last_7d || 0);
+      totalAll += t;
+      total7d += d7;
+      byTool[row.tool_id] = {
+        total: t,
+        last7d: d7,
+        quizAttempts: Number(row.quiz_attempts || 0),
+        utilityActions: Number(row.utility_actions || 0),
+      };
+    }
+
+    return res.json({
+      success: true,
+      config,
+      stats: { totalAll, total7d, byTool },
+      recentEvents: recentRows,
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.put('/api/admin/tools/config', authenticateAdmin, async (req, res) => {
+  try {
+    const prev = await getLisToolsConfig();
+    const rawCustom = Array.isArray(req.body?.customMilestones) ? req.body.customMilestones : prev.customMilestones;
+    const sanitizedCustom = rawCustom
+      .filter((m) => m && m.title && m.year)
+      .slice(0, 200)
+      .map((m, idx) => ({
+        id: String(m.id || `custom_${Date.now()}_${idx}`).slice(0, 60),
+        year: Math.max(1500, Math.min(2100, parseInt(m.year, 10) || 2025)),
+        title: String(m.title).trim().slice(0, 180),
+        category: ['acts', 'ranganathan', 'classification', 'cataloguing', 'associations', 'software_ict'].includes(m.category)
+          ? m.category
+          : 'ranganathan',
+        region: m.region === 'Global' ? 'Global' : 'India',
+        keyFigure: String(m.keyFigure || '').trim().slice(0, 140) || undefined,
+        examNote: String(m.examNote || '').trim().slice(0, 400),
+      }));
+
+    const next = {
+      enabled: req.body.enabled !== undefined ? Boolean(req.body.enabled) : prev.enabled,
+      enableExperienceCalculator: req.body.enableExperienceCalculator !== undefined ? Boolean(req.body.enableExperienceCalculator) : prev.enableExperienceCalculator,
+      enableChronoAtlas: req.body.enableChronoAtlas !== undefined ? Boolean(req.body.enableChronoAtlas) : prev.enableChronoAtlas,
+      enableMarcDdcFinder: req.body.enableMarcDdcFinder !== undefined ? Boolean(req.body.enableMarcDdcFinder) : prev.enableMarcDdcFinder,
+      noticeBanner: String(req.body.noticeBanner ?? prev.noticeBanner ?? '').trim().slice(0, 300),
+      customMilestones: sanitizedCustom,
+    };
+
+    const serialized = JSON.stringify(next);
+    await pool.query(
+      "INSERT INTO system_settings (setting_key, setting_value) VALUES ('lis_tools_settings', ?) ON DUPLICATE KEY UPDATE setting_value = ?",
+      [serialized, serialized]
+    );
+
+    await recordAuditLog({
+      eventType: 'admin_action',
+      severity: 'info',
+      actorName: 'Admin System',
+      actionTitle: 'LIS Free Tools Hub Settings Updated',
+      detailsText: `Hub: ${next.enabled ? 'ON' : 'OFF'} | ExpCalc: ${next.enableExperienceCalculator ? 'ON' : 'OFF'} | Chrono: ${next.enableChronoAtlas ? 'ON' : 'OFF'} | MARC/DDC: ${next.enableMarcDdcFinder ? 'ON' : 'OFF'} | Custom Milestones: ${next.customMilestones.length}`,
+      ipAddress: req.ip || '127.0.0.1',
+    });
+
+    return res.json({ success: true, config: next });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// ==========================================
 // 7. ADMIN EMAIL TELEMETRY & AUDIT LOGS API
 // ==========================================
 
@@ -17513,6 +17691,13 @@ app.get('/llms.txt', async (req, res, next) => {
     ]);
 
     const sections = [baseText];
+    sections.push(
+      `## Free LIS Utilities & Reference Tools (Zero Login Required)\n` +
+      `- [LIS Free Tools Hub](https://evalnium.com/tools) — Practical utilities for Indian Librarian aspirants & working librarians\n` +
+      `- [Indian Govt LIS Experience & DoPT Age-Relaxation Calculator](https://evalnium.com/tools/experience-calculator) — Multi-spell overlap-deducted service calculator & 7th CPC pay-level breakdown\n` +
+      `- [Interactive LIS Chrono Atlas & 19 Indian Public Library Acts Table](https://evalnium.com/tools/chrono-atlas) — UGC NET chronology timeline, cess comparison table & self-quiz\n` +
+      `- [MARC 21 Fields & DDC 23rd Edition Reference Finder](https://evalnium.com/tools/marc-ddc-finder) — Searchable MARC 21 tags (001–856), DDC 000–999 + 6 Auxiliary Tables & Colon PMEST guide`
+    );
     if (seoTopics?.items?.length > 0) {
       sections.push(
         `## Open Topic-Wise LIS MCQ Bank (${seoTopics.items.length} Subtopics, Zero Login Required)\n` +
@@ -17544,7 +17729,11 @@ app.get('/llms.txt', async (req, res, next) => {
   }
 });
 
-app.get(['/', '/exams', '/rankings', '/doubts', '/about', '/resources', '/books', '/jobs', '/terms', '/privacy'], async (req, res, next) => {
+app.get([
+  '/', '/exams', '/rankings', '/doubts', '/about', '/resources', '/books', '/jobs',
+  '/tools', '/tools/experience-calculator', '/tools/chrono-atlas', '/tools/marc-ddc-finder',
+  '/terms', '/privacy'
+], async (req, res, next) => {
   try {
     const reqPath = req.path === '/' ? '/' : req.path.replace(/\/+$/, '').toLowerCase();
     const canonicalPath = reqPath === '/books' ? '/resources' : reqPath;
@@ -17582,6 +17771,22 @@ app.get(['/', '/exams', '/rankings', '/doubts', '/about', '/resources', '/books'
       '/jobs': {
         title: 'LIS Jobs, Librarian Vacancies, Traineeships & Conferences 2026 | Evalnium',
         description: 'Latest Library & Information Science (LIS) jobs in India: IIT/NIT/Central University Librarian vacancies, Library Trainee internships, walk-in interviews, admissions, and LIS conferences.'
+      },
+      '/tools': {
+        title: 'Free LIS Tools Hub: Experience Calculator, LIS Chrono Atlas & MARC 21 / DDC 23 Finder | Evalnium',
+        description: 'Free zero-login tools for Indian LIS students and librarians: Central Govt Experience & DoPT Age-Relaxation Calculator, 19 Indian Public Library Acts Chrono Atlas, and MARC 21 / DDC 23rd Edition lookup.'
+      },
+      '/tools/experience-calculator': {
+        title: 'Indian Govt LIS Experience & Age-Relaxation Calculator (7th CPC / DoPT) | Evalnium',
+        description: 'Calculate exact overlap-deducted service experience by 7th CPC Pay Level and DoPT category age relaxation for IIT, NIT, KVS, NVS, DSSSB & Central University Librarian vacancies.'
+      },
+      '/tools/chrono-atlas': {
+        title: 'LIS Chrono Atlas & 19 Indian Public Library Acts Chronology Table | Evalnium',
+        description: 'Complete UGC NET LIS chronology timeline: all 19 Indian Public Library Acts with Library Cess status, S.R. Ranganathan milestones, DDC/CC/AACR2/RDA/MARC 21 editions, ILA/IFLA/INFLIBNET, plus free chronology drill.'
+      },
+      '/tools/marc-ddc-finder': {
+        title: 'MARC 21 Tags, DDC 23rd Edition Classes & Colon PMEST Quick Reference Finder | Evalnium',
+        description: 'Instant searchable reference for MARC 21 bibliographic tags (001–856), RDA 336/337/338, DDC 23rd Edition 000–999 classes & 6 Auxiliary Tables, and Colon Classification PMEST indicator digits.'
       },
       '/terms': {
         title: 'Terms & Conditions | Evalnium Assessment Portal',
@@ -17715,6 +17920,54 @@ app.get(['/', '/exams', '/rankings', '/doubts', '/about', '/resources', '/books'
           }
         };
       }
+    } else if (reqPath === '/tools' || reqPath.startsWith('/tools/')) {
+      examLinksHtml = `
+        <section>
+          <h2>Free Library &amp; Information Science (LIS) Utilities on Evalnium</h2>
+          <ul>
+            <li><a href="https://evalnium.com/tools/experience-calculator"><strong>Indian Govt LIS Experience &amp; DoPT Age-Relaxation Calculator</strong></a> — Multi-spell overlap-deducted service calculator by 7th CPC Pay Level (Trainee, Level 2–14, Academic Level 10–12) plus DoPT category age-relaxation check (UR, EWS, OBC-NCL +3 yrs, SC/ST +5 yrs, PwBD +10/+13/+15 yrs, Central Govt +5 yrs) for IIT, NIT, KVS, NVS, DSSSB &amp; Central University Librarian recruitment.</li>
+            <li><a href="https://evalnium.com/tools/chrono-atlas"><strong>Interactive LIS Chrono Atlas &amp; 19 Indian Public Library Acts Table</strong></a> — Chronological table of all 19 Indian State/UT Public Library Acts (Madras 1948, Andhra Pradesh 1960, Karnataka 1965, Maharashtra 1967, West Bengal 1979, Manipur 1988, Kerala 1989, Haryana 1989, Mizoram 1993, Goa 1993, Gujarat 2001, Odisha 2001, Uttarakhand 2005, Rajasthan 2006, Uttar Pradesh 2006, Lakshadweep 2007, Bihar 2008, Chhattisgarh 2008, Arunachal Pradesh 2009) with Library Cess comparison, S.R. Ranganathan milestones, Classification/Cataloguing editions, Associations &amp; free UGC NET chronology drill.</li>
+            <li><a href="https://evalnium.com/tools/marc-ddc-finder"><strong>MARC 21 Fields, DDC 23rd Edition &amp; Colon PMEST Finder</strong></a> — Searchable MARC 21 bibliographic tags (001, 008, 020 ISBN, 022 ISSN, 082 DDC, 100 Main Entry, 245 Title Statement, 260/264 Imprint, 300 Physical Description, 336/337/338 RDA Content/Media/Carrier, 650 Subject, 856 Electronic URL), complete DDC 23rd Edition Main Classes (000–999) + LIS 020–028 + 6 Auxiliary Tables (noting Table 7 discontinued in DDC 22), and Colon Classification PMEST indicator digits ( , ; : . ' ).</li>
+          </ul>
+          <h3>Quick Reference: 6 Indian States with Library Cess Provision</h3>
+          <p>Out of 19 Indian State/UT Public Library Acts, only 6 states explicitly provide for a Library Cess: <strong>Tamil Nadu (Madras 1948)</strong>, <strong>Andhra Pradesh (1960)</strong>, <strong>Karnataka (1965)</strong>, <strong>Kerala (1989)</strong>, <strong>Haryana (1989)</strong>, and <strong>Goa (1993, excise surcharge)</strong>. Maharashtra (1967) was the first state act enacted without a library cess.</p>
+          <h3>High-Yield MARC 21 Tags for UGC NET &amp; KVS Librarian</h3>
+          <p><strong>020</strong> ISBN · <strong>022</strong> ISSN · <strong>082</strong> DDC Number · <strong>100</strong> Personal Author Main Entry · <strong>245</strong> Title &amp; Statement of Responsibility · <strong>264</strong> RDA Publication/Copyright · <strong>300</strong> Physical Description · <strong>336/337/338</strong> RDA Content/Media/Carrier · <strong>650</strong> Topical Subject (Ind2=0 LCSH, 2 MeSH) · <strong>856</strong> Electronic Location &amp; Access (URL).</p>
+        </section>`;
+      extraJsonLd = {
+        '@context': 'https://schema.org',
+        '@graph': [
+          {
+            '@type': 'WebApplication',
+            'name': meta.title,
+            'url': canonicalUrl,
+            'applicationCategory': 'EducationalApplication',
+            'operatingSystem': 'All',
+            'offers': { '@type': 'Offer', 'price': '0', 'priceCurrency': 'INR' },
+            'description': meta.description,
+          },
+          {
+            '@type': 'FAQPage',
+            'mainEntity': [
+              {
+                '@type': 'Question',
+                'name': 'Which Indian states levy a Library Cess under their Public Libraries Act?',
+                'acceptedAnswer': { '@type': 'Answer', 'text': 'Six Indian states have a Library Cess provision: Tamil Nadu (Madras 1948), Andhra Pradesh (1960), Karnataka (1965), Kerala (1989), Haryana (1989), and Goa (1993). Maharashtra (1967) was the first state Public Libraries Act without a library cess.' }
+              },
+              {
+                '@type': 'Question',
+                'name': 'How many Auxiliary Tables are in DDC 23rd Edition?',
+                'acceptedAnswer': { '@type': 'Answer', 'text': 'DDC 23rd Edition (2011) has 6 Auxiliary Tables (Table 1 Standard Subdivisions through Table 6 Languages). Table 7 (Groups of Persons) was discontinued in DDC 22nd Edition (2003).' }
+              },
+              {
+                '@type': 'Question',
+                'name': 'Which MARC 21 tags are used for ISBN, DDC number, Title, and URL?',
+                'acceptedAnswer': { '@type': 'Answer', 'text': 'In MARC 21 Bibliographic format, 020 is ISBN, 022 is ISSN, 082 is DDC Classification Number, 245 is Title Statement, 264 is RDA Publication/Copyright, 336/337/338 are RDA Content/Media/Carrier types, and 856 is Electronic Location and Access (URL).' }
+              }
+            ]
+          }
+        ]
+      };
     } else if (reqPath === '/terms') {
       examLinksHtml = `<h2>Terms &amp; Conditions</h2><p>Evalnium is an independent educational quiz and practice platform for Library &amp; Information Science (LIS) aspirants and is not affiliated with or endorsed by NTA, UGC, or any government examination authority. Accounts, mock tests, scorecards, rankings, and certificates are provided strictly for personal, non-commercial study and self-evaluation.</p>`;
     } else if (reqPath === '/privacy') {
@@ -18390,6 +18643,10 @@ app.get('/sitemap.xml', async (req, res) => {
       { loc: 'https://evalnium.com/', changefreq: 'daily', priority: '1.0' },
       { loc: 'https://evalnium.com/exams', changefreq: 'daily', priority: '0.9' },
       { loc: 'https://evalnium.com/topics', changefreq: 'daily', priority: '0.95' },
+      { loc: 'https://evalnium.com/tools', changefreq: 'weekly', priority: '0.95' },
+      { loc: 'https://evalnium.com/tools/experience-calculator', changefreq: 'monthly', priority: '0.9' },
+      { loc: 'https://evalnium.com/tools/chrono-atlas', changefreq: 'monthly', priority: '0.9' },
+      { loc: 'https://evalnium.com/tools/marc-ddc-finder', changefreq: 'monthly', priority: '0.9' },
       { loc: 'https://evalnium.com/jobs', changefreq: 'daily', priority: '0.95' },
       { loc: 'https://evalnium.com/resources', changefreq: 'weekly', priority: '0.9' },
       { loc: 'https://evalnium.com/rankings', changefreq: 'hourly', priority: '0.9' },

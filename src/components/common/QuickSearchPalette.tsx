@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   MessageSquare,
   Trophy,
+  Wrench,
 } from 'lucide-react';
 import type { Quiz } from '../../types/quiz';
 
@@ -33,7 +34,7 @@ interface QuickSearchPaletteProps {
   quizzes: Quiz[];
   onSelectQuiz: (quiz: Quiz) => void;
   onOpenJob: (slug: string) => void;
-  onNavigateTab: (tab: 'user' | 'dashboard' | 'jobs' | 'resources' | 'doubts' | 'leaderboard') => void;
+  onNavigateTab: (tab: 'user' | 'dashboard' | 'jobs' | 'resources' | 'tools' | 'doubts' | 'leaderboard') => void;
   onLaunchSubtopic?: (subtopic: string) => void;
 }
 
@@ -146,10 +147,11 @@ export const QuickSearchPalette: React.FC<QuickSearchPaletteProps> = ({
           {!q && (
             <div className="space-y-1.5">
               <div className="px-2 text-[10.5px] font-bold uppercase tracking-wider text-slate-400">Quick Navigation</div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
                 {[
                   { label: 'Dashboard', icon: LayoutDashboard, tab: 'dashboard' as const },
                   { label: 'LIS Jobs', icon: Briefcase, tab: 'jobs' as const },
+                  { label: 'LIS Tools', icon: Wrench, tab: 'tools' as const },
                   { label: 'Doubts Hub', icon: MessageSquare, tab: 'doubts' as const },
                   { label: 'Rankings', icon: Trophy, tab: 'leaderboard' as const },
                 ].map((nav) => (

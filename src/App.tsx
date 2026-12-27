@@ -57,6 +57,8 @@ const AboutPage = lazyWithRetry(() => import('./components/common/AboutPage').th
 const DoubtsHubView = lazyWithRetry(() => import('./components/user/DoubtsHubView').then(m => ({ default: m.DoubtsHubView })));
 const LisResourcesPage = lazyWithRetry(() => import('./components/user/LisResourcesPage').then(m => ({ default: m.LisResourcesPage })));
 const LisJobsPage = lazyWithRetry(() => import('./components/user/LisJobsPage').then(m => ({ default: m.LisJobsPage })));
+const LisToolsPage = lazyWithRetry(() => import('./components/user/LisToolsPage').then(m => ({ default: m.LisToolsPage })));
+import type { LisToolId } from './components/user/LisToolsPage';
 const AdminLockModal = lazyWithRetry(() => import('./components/admin/AdminLockModal').then(m => ({ default: m.AdminLockModal })));
 const EditProfileModal = lazyWithRetry(() => import('./components/auth/EditProfileModal').then(m => ({ default: m.EditProfileModal })));
 const LegalPolicyModal = lazyWithRetry(() => import('./components/common/LegalPolicyModal').then(m => ({ default: m.LegalPolicyModal })));
@@ -64,7 +66,8 @@ const LegalPolicyPage = lazyWithRetry(() => import('./components/common/LegalPol
 
 function MainAppContent() {
   const { isAdminAuthenticated, logoutAdmin, currentUser } = useAuth();
-  const [activeTab, setActiveTab] = useState<'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'jobs' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin'>('user');
+  const [activeTab, setActiveTab] = useState<'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'jobs' | 'tools' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin'>('user');
+  const [activeTool, setActiveTool] = useState<LisToolId>('experience-calculator');
   const [dashboardInitialTab, setDashboardInitialTab] = useState<'overview' | 'mistakes' | 'saved' | 'career' | 'interview'>('overview');
   const [dashboardInterviewPost, setDashboardInterviewPost] = useState<string | null>(null);
   const [quickSearchOpen, setQuickSearchOpen] = useState<boolean>(false);
@@ -236,13 +239,14 @@ function MainAppContent() {
     }
   };
 
-  const getPathForTab = (tab: 'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'jobs' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin') => {
+  const getPathForTab = (tab: 'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'jobs' | 'tools' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin') => {
     switch (tab) {
       case 'dashboard': return '/dashboard';
       case 'leaderboard': return '/rankings';
       case 'doubts': return '/doubts';
       case 'resources': return '/resources';
       case 'jobs': return '/jobs';
+      case 'tools': return '/tools';
       case 'about': return '/about';
       case 'saved': return '/saved';
       case 'terms': return '/terms';
@@ -317,6 +321,20 @@ function MainAppContent() {
     if (jobMatch && jobMatch[1]) {
       setActiveTab('jobs');
       setActiveJobSlug(decodeURIComponent(jobMatch[1]));
+      examPhaseRef.current = 'catalog';
+      setExamPhase('catalog');
+      setSelectedQuiz(null);
+      return;
+    }
+    if (pathname === '/tools' || pathname.startsWith('/tools/') || hash === '#/tools' || hash.startsWith('#/tools/')) {
+      setActiveTab('tools');
+      if (pathname.includes('chrono-atlas') || hash.includes('chrono-atlas')) {
+        setActiveTool('chrono-atlas');
+      } else if (pathname.includes('marc-ddc') || hash.includes('marc-ddc')) {
+        setActiveTool('marc-ddc-finder');
+      } else {
+        setActiveTool('experience-calculator');
+      }
       examPhaseRef.current = 'catalog';
       setExamPhase('catalog');
       setSelectedQuiz(null);
@@ -862,6 +880,12 @@ function MainAppContent() {
       document.title = 'LIS Books, UGC NET Syllabus & Study Guides | Evalnium';
     } else if (activeTab === 'jobs') {
       document.title = 'LIS Jobs, Librarian Vacancies, Traineeships & Conferences | Evalnium';
+    } else if (activeTab === 'tools') {
+      document.title = activeTool === 'chrono-atlas'
+        ? 'LIS Chrono Atlas & 19 Indian Public Library Acts Table | Evalnium'
+        : activeTool === 'marc-ddc-finder'
+          ? 'MARC 21 Fields, DDC 23rd Edition & Colon PMEST Finder | Evalnium'
+          : 'Indian Govt LIS Experience & DoPT Age-Relaxation Calculator | Evalnium';
     } else if (activeTab === 'about') {
       document.title = 'About Evalnium Assessment Portal | Evalnium';
     } else if (activeTab === 'terms') {
@@ -899,6 +923,9 @@ function MainAppContent() {
       } else if (activeTab === 'jobs') {
         path = activeJobSlug ? `/jobs/${encodeURIComponent(activeJobSlug)}` : '/jobs';
         metaDescText = 'Latest Library & Information Science (LIS) jobs in India: IIT/NIT/Central University Librarian vacancies, Library Trainee internships, walk-in interviews, admissions, and LIS conferences.';
+      } else if (activeTab === 'tools') {
+        path = activeTool ? `/tools/${activeTool}` : '/tools';
+        metaDescText = 'Free LIS utilities: Indian Govt Experience & DoPT Age-Relaxation Calculator, Interactive LIS Chrono Atlas (19 Library Acts), and MARC 21 / DDC 23rd Edition lookup on Evalnium.';
       } else if (activeTab === 'about') {
         path = '/about';
         metaDescText = 'Learn about Evalnium — authentic NTA-style CBT exam simulation and document-to-MCQ studio for LIS aspirants.';
@@ -926,10 +953,10 @@ function MainAppContent() {
       }
       metaDesc.content = metaDescText;
     } catch { }
-  }, [examPhase, selectedQuiz, activeTab]);
+  }, [examPhase, selectedQuiz, activeTab, activeTool]);
 
   const handleTabChange = (
-    tab: 'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'jobs' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin',
+    tab: 'user' | 'dashboard' | 'leaderboard' | 'doubts' | 'resources' | 'jobs' | 'tools' | 'about' | 'saved' | 'terms' | 'privacy' | 'admin',
     skipUrlSync = false,
     options?: { scrollToTop?: boolean }
   ) => {
@@ -1414,6 +1441,24 @@ function MainAppContent() {
             </div>
           )}
 
+          {visitedTabs.has('tools') && (
+            <div className={activeTab === 'tools' ? '' : 'hidden'}>
+              <LisToolsPage
+                initialTool={activeTool}
+                onToolChange={(tool) => {
+                  setActiveTool(tool);
+                  syncUrl(`/tools/${tool}`);
+                }}
+                onLaunchSubtopicPractice={(topic) => {
+                  handleTabChange('user', false, { scrollToTop: true });
+                  setTimeout(() => {
+                    window.dispatchEvent(new CustomEvent('evalnium:launch-topic-practice', { detail: { topic, source: 'tools_hub' } }));
+                  }, 100);
+                }}
+              />
+            </div>
+          )}
+
           {visitedTabs.has('about') && (
             <div className={activeTab === 'about' ? '' : 'hidden'}>
               <AboutPage
@@ -1690,6 +1735,15 @@ function MainAppContent() {
                       className="hover:text-indigo-600 transition-colors cursor-pointer"
                     >
                       LIS Jobs &amp; Events
+                    </a>
+                  </li>
+                  <li>
+                    <a
+                      href="/tools"
+                      onClick={(e) => { e.preventDefault(); handleTabChange('tools', false, { scrollToTop: true }); }}
+                      className="hover:text-indigo-600 transition-colors cursor-pointer"
+                    >
+                      LIS Free Tools Hub
                     </a>
                   </li>
                   <li>

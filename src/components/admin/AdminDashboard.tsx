@@ -22,6 +22,7 @@ import { LiveRemindersManager } from './LiveRemindersManager';
 import { QuizPreviewModal } from './QuizPreviewModal';
 import { StudentDoubtsManager } from './StudentDoubtsManager';
 import { QuestionReportsManager } from './QuestionReportsManager';
+import { LisToolsManager } from './LisToolsManager';
 import { BannerManager } from './BannerManager';
 import { AnnouncementManager } from './AnnouncementManager';
 import { EmailManager } from './EmailManager';
@@ -32,7 +33,7 @@ import { AuditLogsManager } from './AuditLogsManager';
 const QuizImporter = lazyWithRetry(() => import('./QuizImporter').then(m => ({ default: m.QuizImporter })));
 const CandidateResponseModal = lazyWithRetry(() => import('./CandidateResponseModal').then(m => ({ default: m.CandidateResponseModal })));
 const CandidateBookmarksModal = lazyWithRetry(() => import('./CandidateBookmarksModal').then(m => ({ default: m.CandidateBookmarksModal })));
-export type AdminSubTab = 'overview' | 'import' | 'manage' | 'exam_responses' | 'candidates' | 'announcements' | 'mysql' | 'live' | 'users' | 'visitors' | 'banners' | 'catalog_display' | 'qotd' | 'mistakes' | 'ai_studio' | 'syllabus' | 'exam_countdowns' | 'live_reminders' | 'audit' | 'emails' | 'discussions' | 'question_reports' | 'resources' | 'jobs';
+export type AdminSubTab = 'overview' | 'import' | 'manage' | 'exam_responses' | 'candidates' | 'announcements' | 'mysql' | 'live' | 'users' | 'visitors' | 'banners' | 'catalog_display' | 'qotd' | 'mistakes' | 'ai_studio' | 'syllabus' | 'exam_countdowns' | 'live_reminders' | 'audit' | 'emails' | 'discussions' | 'question_reports' | 'lis_tools' | 'resources' | 'jobs';
 
 interface AdminDashboardProps {
   quizzes: Quiz[];
@@ -976,6 +977,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               { id: 'question_reports', label: 'Question Reports' },
               { id: 'jobs', label: 'Jobs & Events' },
               { id: 'resources', label: 'Books & Resources' },
+              { id: 'lis_tools', label: 'LIS Free Tools Hub' },
               { id: 'catalog_display', label: 'Home Discovery' },
               { id: 'banners', label: 'Banners & Ads' },
               { id: 'announcements', label: 'Bulletins & Notices', count: announcements.length },
@@ -2916,6 +2918,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 {visitedSubTabs.has('question_reports') && (
                   <div className={activeSubTab === 'question_reports' ? '' : 'hidden'}>
                     <QuestionReportsManager quizzes={quizzes} onEditQuiz={handleEditQuizClick} />
+                  </div>
+                )}
+
+                {visitedSubTabs.has('lis_tools') && (
+                  <div className={activeSubTab === 'lis_tools' ? '' : 'hidden'}>
+                    <LisToolsManager />
                   </div>
                 )}
 
